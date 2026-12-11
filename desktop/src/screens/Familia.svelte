@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
+  import Topbar from "../components/Topbar.svelte";
+  import Kpi from "../components/Kpi.svelte";
+  import Icon from "../components/Icon.svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
   import { familyPayment, familyMonthTotal } from "../lib/family";
@@ -17,7 +20,23 @@
   let amount = $state("");
   let date = $state("");
   let today = $state("");
-  let kind = $state<"expense" | "subscription">("expense");
+  type Editor = "expense" | "subscription" | "member" | "card";
+  let editor = $state<Editor | null>(null);
+  let editorInput = $state<HTMLInputElement>();
+  let editorTrigger: HTMLButtonElement | undefined;
+  async function openEditor(next: Editor, trigger: HTMLButtonElement) {
+    editorTrigger = trigger;
+    editor = next;
+    error = "";
+    await tick();
+    editorInput?.focus();
+  }
+  async function closeEditor() {
+    editor = null;
+    await tick();
+    if (editorTrigger?.isConnected) editorTrigger.focus();
+    else document.getElementById("family-person")?.focus();
+  }
   let frequency = $state<api.Frequency>("monthly");
   let autoPost = $state(false);
   let busy = $state(false);
@@ -79,6 +98,7 @@
       selectMember(member.id);
       name = "";
       notice = "Familiar agregado";
+      await closeEditor();
     });
   }
 
@@ -92,6 +112,7 @@
       method = `external:${card.id}`;
       alias = "";
       notice = "Tarjeta externa agregada";
+      await closeEditor();
     });
   }
 
@@ -102,7 +123,7 @@
     const payment = familyPayment(method);
     const draftName = concept;
     const draftDate = date;
-    const draftKind = kind;
+    const draftKind = editor;
     void run(async () => {
       const cents = parseCents(amount);
       if (!cents || cents <= 0) throw new Error("Escribe un importe mayor que cero.");
@@ -112,6 +133,7 @@
       else await api.addFamilySubscription(id, { ...draft, start: draftDate, frequency, autoPost });
       concept = amount = "";
       notice = draftKind === "expense" ? "Gasto registrado" : "Suscripción guardada";
+      await closeEditor();
       await refresh();
     });
   }
@@ -137,48 +159,81 @@
   }
 </script>
 
-<header class="family-heading">
-  <h1>Familia</h1>
-  <p class="muted">Lleva los gastos y las suscripciones de otras personas sin cambiar de perfil.</p>
-</header>
+<div class="family-topbar">
+  <Topbar title="Familia" sub="Gastos y suscripciones">
+    {#snippet actions()}
+      {#if details}
+        <button class="btn" type="button" disabled={busy} aria-expanded={editor === "subscription"}
+          onclick={e => openEditor("subscription", e.currentTarget)}><Icon name="repeat" /> Suscripción</button>
+        <button class="btn primary" type="button" disabled={busy} aria-expanded={editor === "expense"}
+          onclick={e => openEditor("expense", e.currentTarget)}><Icon name="plus" /> Gasto</button>
+      {:else if !loading && members.length === 0}
+        <button class="btn primary" type="button" disabled={busy} aria-expanded={editor === "member"}
+          onclick={e => openEditor("member", e.currentTarget)}><Icon name="plus" /> Agregar familiar</button>
+      {/if}
+    {/snippet}
+  </Topbar>
+</div>
 
-<div class="family-grid">
-  <section class="card family-people" aria-labelledby="family-people-title">
-    <h2 id="family-people-title">Familiares</h2>
-    {#if loading}
-      <p class="muted">Cargando…</p>
-    {:else if members.length === 0}
-      <p class="muted">Agrega a la primera persona cuyos gastos quieres llevar.</p>
-    {:else}
-      <label for="family-person">Ver gastos de</label>
-      <select id="family-person" value={memberId} disabled={busy} onchange={event => selectMember(Number(event.currentTarget.value))}>
-        {#each members as member (member.id)}
-          <option value={member.id}>{member.name}</option>
-        {/each}
+{#if editor === null && error}<p class="err" role="alert">{error}</p>{/if}
+<p class="muted status" aria-live="polite">{notice}</p>
+
+{#if members.length}
+  <section class="card family-context" aria-label="Familiares">
+    <div class="field">
+      <label for="family-person">Familiar</label>
+      <select class="input" id="family-person" value={memberId} disabled={busy}
+        onchange={event => { editor = null; selectMember(Number(event.currentTarget.value)); }}>
+        {#each members as member (member.id)}<option value={member.id}>{member.name}</option>{/each}
       </select>
-    {/if}
-    <form aria-labelledby="family-people-title" onsubmit={createMember}>
-      <label for="family-name">Nombre del familiar</label>
-      <input id="family-name" name="name" bind:value={name} maxlength="80" placeholder="Ej. Mamá" required />
-      <button type="submit" disabled={busy}>Agregar familiar</button>
-    </form>
+    </div>
+    <div class="family-actions">
+      <button class="btn" type="button" disabled={busy} aria-expanded={editor === "member"}
+        onclick={e => openEditor("member", e.currentTarget)}><Icon name="plus" /> Familiar</button>
+      {#if details}
+        <button class="btn" type="button" disabled={busy} aria-expanded={editor === "card"}
+          onclick={e => openEditor("card", e.currentTarget)}><Icon name="card" /> Tarjeta externa</button>
+      {/if}
+    </div>
   </section>
+{:else if !loading && editor === null}
+  <section class="card" aria-labelledby="family-empty-title">
+    <div class="card-h"><h2 id="family-empty-title">Aún no hay familiares</h2></div>
+    <p class="muted">Agrega un familiar para registrar sus gastos y suscripciones por separado.</p>
+  </section>
+{/if}
 
-  {#if memberId !== undefined && details}
-    <section class="card" aria-labelledby="family-add-title">
-      <h2 id="family-add-title">Nuevo registro</h2>
-      <form class="family-form" aria-labelledby="family-add-title" onsubmit={addItem}>
-        <fieldset>
-          <legend>Tipo de registro</legend>
-          <label><input name="kind" type="radio" bind:group={kind} value="expense" disabled={busy} /> Gasto</label>
-          <label><input name="kind" type="radio" bind:group={kind} value="subscription" disabled={busy} /> Suscripción</label>
-        </fieldset>
+{#if editor !== null}
+  <section class="card editor" aria-labelledby="family-editor-title">
+    <div class="card-h">
+      <h2 id="family-editor-title">{editor === "expense" ? "Registrar gasto" : editor === "subscription" ? "Nueva suscripción" : editor === "member" ? "Agregar familiar" : "Agregar tarjeta externa"}</h2>
+    </div>
+    {#if error}<p class="err" role="alert">{error}</p>{/if}
+    {#if editor === "member" || editor === "card"}
+      <form aria-labelledby="family-editor-title" onsubmit={editor === "member" ? createMember : createCard}>
+        {#if editor === "member"}
+          <label class="field narrow" for="family-name">Nombre del familiar
+            <input class="input" bind:this={editorInput} id="family-name" name="name" bind:value={name} maxlength="80" placeholder="Ej. Mamá" required />
+          </label>
+        {:else}
+          <label class="field narrow" for="family-card">Alias de la tarjeta
+            <input class="input" bind:this={editorInput} id="family-card" name="alias" aria-describedby="family-card-hint" bind:value={alias} maxlength="80" placeholder="Ej. Tarjeta de mamá" required />
+            <small id="family-card-hint">Usa un nombre que reconozcas, no el número de la tarjeta.</small>
+          </label>
+        {/if}
+        <div class="family-actions form-actions">
+          <button class="btn ghost" type="button" disabled={busy} onclick={closeEditor}>Cancelar</button>
+          <button class="btn primary" type="submit" disabled={busy}>{editor === "member" ? "Guardar familiar" : "Guardar tarjeta externa"}</button>
+        </div>
+      </form>
+    {:else if details}
+      <form aria-labelledby="family-editor-title" onsubmit={addItem}>
         <div class="fields">
-          <label for="family-concept">Concepto<input id="family-concept" name="concept" bind:value={concept} required /></label>
-          <label for="family-amount">Importe<input id="family-amount" name="amount" inputmode="decimal" bind:value={amount} required /></label>
-          <label for="family-date">{kind === "subscription" ? "Primer cobro" : "Fecha del gasto"}<input id="family-date" name="date" type="date" bind:value={date} required /></label>
-          <label for="family-method">Método de pago
-            <select id="family-method" name="payment" bind:value={method} required>
+          <label class="field" for="family-concept">Concepto<input class="input" bind:this={editorInput} id="family-concept" name="concept" bind:value={concept} required /></label>
+          <label class="field" for="family-amount">Importe<input class="input num" id="family-amount" name="amount" inputmode="decimal" bind:value={amount} required /></label>
+          <label class="field" for="family-date">{editor === "subscription" ? "Primer cobro" : "Fecha"}<input class="input" id="family-date" name="date" type="date" bind:value={date} required /></label>
+          <label class="field" for="family-method">Método de pago
+            <select class="input" id="family-method" name="payment" bind:value={method} required>
               <option value="" disabled>Seleccionar</option>
               {#if accounts.length}
                 <optgroup label="Mis cuentas y tarjetas">
@@ -193,91 +248,94 @@
             </select>
           </label>
         </div>
-        {#if kind === "subscription"}
-          <label for="family-frequency">Frecuencia
-            <select id="family-frequency" name="frequency" bind:value={frequency}>
-              {#each Object.entries(frequencies) as [value, label]}<option {value}>{label}</option>{/each}
-            </select>
-          </label>
-          <label><input name="autoPost" type="checkbox" bind:checked={autoPost} /> Registrar en la app automáticamente</label>
-          <p class="muted">La app registra el gasto; no realiza el cobro.</p>
+        {#if editor === "subscription"}
+          <div class="family-actions recurrence">
+            <label class="field" for="family-frequency">Frecuencia
+              <select class="input" id="family-frequency" name="frequency" bind:value={frequency}>
+                {#each Object.entries(frequencies) as [value, label]}<option {value}>{label}</option>{/each}
+              </select>
+            </label>
+            <div>
+              <label class="auto"><input name="autoPost" type="checkbox" bind:checked={autoPost} /> Registrar automáticamente</label>
+              <p class="muted meta">Finanzas registra el gasto; no realiza el cobro.</p>
+            </div>
+          </div>
         {/if}
         {#if !accounts.length && !details.cards.length}<p class="muted">Agrega una tarjeta externa o crea una cuenta para elegir el método de pago.</p>{/if}
-        <button class="primary" type="submit" disabled={busy || (!accounts.length && !details.cards.length)}>{kind === "expense" ? "Registrar gasto" : "Guardar suscripción"}</button>
+        <div class="family-actions form-actions">
+          <button class="btn ghost" type="button" disabled={busy} onclick={closeEditor}>Cancelar</button>
+          <button class="btn primary" type="submit" disabled={busy || (!accounts.length && !details.cards.length)}>{editor === "expense" ? "Registrar gasto" : "Guardar suscripción"}</button>
+        </div>
       </form>
-      <details>
-        <summary id="family-card-title">Agregar tarjeta externa</summary>
-        <form aria-labelledby="family-card-title" onsubmit={createCard}>
-          <label for="family-card">Alias de la tarjeta</label>
-          <p id="family-card-hint" class="muted">Usa un nombre que reconozcas, no el número de la tarjeta.</p>
-          <input id="family-card" name="alias" aria-describedby="family-card-hint" bind:value={alias} maxlength="80" required />
-          <button type="submit" disabled={busy}>Guardar tarjeta externa</button>
-        </form>
-      </details>
-    </section>
+    {/if}
+  </section>
+{/if}
 
-    <section class="card" aria-labelledby="family-subscriptions-title">
-      <h2 id="family-subscriptions-title">Suscripciones</h2>
-      {#if details.subscriptions.length === 0}
-        <p class="muted">Todavía no hay suscripciones.</p>
-      {:else}
-        <ul class="items">
-          {#each details.subscriptions as subscription (subscription.id)}
-            <li>
-              <div>
-                <strong>{subscription.name}</strong> · {money(subscription.amount)}
-                <p class="muted">
-                  {subscription.paymentLabel}{subscription.frequency ? ` · ${frequencies[subscription.frequency]}` : ""}
-                  · {subscription.nextDate ? `Próximo cobro: ${dateLabel(subscription.nextDate)}` : "Sin próximo cobro"}
-                  {subscription.autoPost && subscription.nextDate ? " · Registro automático" : ""}
-                </p>
+{#if loading || (memberId !== undefined && !details && !error)}
+  <p class="muted">Cargando gastos familiares…</p>
+{:else if details && memberId !== undefined}
+  <section class="kpis family-kpis" aria-label="Resumen familiar">
+    <Kpi label="Gastado este mes" cents={today ? monthTotal : undefined} value="—" />
+    <Kpi label="Suscripciones activas" value={String(details.subscriptions.filter(s => s.nextDate).length)} />
+  </section>
+
+  <section class="card" aria-labelledby="family-subscriptions-title">
+    <div class="card-h"><h2 id="family-subscriptions-title">Suscripciones</h2><span class="chip">{details.subscriptions.length}</span></div>
+    {#if details.subscriptions.length}
+      <ul class="list family-list">
+        {#each details.subscriptions as subscription (subscription.id)}
+          <li class="row family-row">
+            <span class="merchant"><Icon name="repeat" /></span>
+            <div class="grow">
+              <p class="title">{subscription.name}</p>
+              <p class="meta">{subscription.paymentLabel}{subscription.frequency ? ` · ${frequencies[subscription.frequency]}` : ""}
+                · {subscription.nextDate ? `Próximo cobro: ${dateLabel(subscription.nextDate)}` : "Sin próximo cobro"}
+                {subscription.autoPost && subscription.nextDate ? " · Registro automático" : ""}</p>
+            </div>
+            <b class="num">{money(subscription.amount)}</b>
+            {#if subscription.nextDate}
+              <div class="family-actions">
+                <button class="btn sm" type="button" disabled={busy} onclick={() => register(subscription.id)} aria-label={`Registrar cobro de ${subscription.name}`}>Registrar cobro</button>
+                <button class="btn sm ghost" type="button" disabled={busy} onclick={() => stopSubscription(subscription.id)} aria-label={`Detener suscripción de ${subscription.name}`}>Detener</button>
               </div>
-              {#if subscription.nextDate}
-                <div class="row-actions">
-                  <button type="button" disabled={busy} onclick={() => register(subscription.id)} aria-label={`Registrar cobro de ${subscription.name}`}>Registrar cobro</button>
-                  <button type="button" disabled={busy} onclick={() => stopSubscription(subscription.id)} aria-label={`Detener suscripción de ${subscription.name}`}>Detener</button>
-                </div>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {:else}<p class="muted">Todavía no hay suscripciones.</p>{/if}
+  </section>
 
-    <section class="card" aria-labelledby="family-expenses-title">
-      <h2 id="family-expenses-title">Gastos</h2>
-      {#if today}<p>Este mes: <strong>{money(monthTotal)}</strong></p>{/if}
-      {#if details.charges.length === 0}
-        <p class="muted">Todavía no hay gastos registrados.</p>
-      {:else}
-        <ul class="items">
-          {#each details.charges as charge (charge.id)}
-            <li><div><strong>{charge.name}</strong><p class="muted">{dateLabel(charge.date)} · {charge.paymentLabel}{charge.entryId === null ? " · Externo" : ""}</p></div><span>{money(charge.amount)}</span></li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
-  {/if}
-</div>
-<div class="family-status" aria-live="polite">{error || notice}</div>
+  <section class="card" aria-labelledby="family-expenses-title">
+    <div class="card-h"><h2 id="family-expenses-title">Gastos</h2></div>
+    {#if details.charges.length}
+      <ul class="list family-list">
+        {#each details.charges as charge (charge.id)}
+          <li class="row family-row">
+            <span class="merchant"><Icon name="card" /></span>
+            <div class="grow"><p class="title">{charge.name}</p><p class="meta">{dateLabel(charge.date)} · {charge.paymentLabel}{charge.entryId === null ? " · Externo" : ""}</p></div>
+            <b class="num">{money(charge.amount)}</b>
+          </li>
+        {/each}
+      </ul>
+    {:else}<p class="muted">Todavía no hay gastos registrados.</p>{/if}
+  </section>
+{/if}
 
 <style>
-  .family-heading { margin-bottom: 1.25rem; }
-  .family-heading p, .card p { margin: .35rem 0; }
-  .family-grid, .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
-  .family-grid { align-items: start; }
-  .card { padding: 1rem; min-width: 0; }
-  form, .fields label { display: grid; gap: .45rem; }
-  form { margin-top: .65rem; }
-  button { width: fit-content; }
-  .family-people select, .fields input, .fields select { width: 100%; }
-  fieldset { padding: .35rem .6rem; min-width: 0; }
-  fieldset label { display: inline-block; margin-inline-end: .75rem; }
-  details { margin-top: 1rem; }
-  summary { cursor: pointer; }
-  .items { display: grid; gap: .85rem; padding: 0; list-style: none; margin: .85rem 0 0; }
-  .items li { display: flex; justify-content: space-between; gap: .6rem; align-items: start; }
-  .items li div { min-width: 0; overflow-wrap: anywhere; }
-  .row-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .35rem; }
-  .family-status { min-height: 1.5em; margin-top: .6rem; }
+  .family-topbar :global(.topbar), .family-topbar :global(.actions) { flex-wrap: wrap; }
+  .family-context, .family-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
+  .family-context > .field { flex: 1 1 12rem; max-width: 20rem; }
+  .family-context, .editor, .family-kpis, section.card { margin-bottom: var(--space-3); }
+  .family-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-3); }
+  .narrow { max-width: 27rem; }
+  .form-actions { justify-content: flex-end; margin-top: var(--space-3); }
+  .recurrence { margin: var(--space-3) 0; }
+  .auto { display: inline-flex; gap: var(--space-2); align-items: center; }
+  .family-list { padding: 0; list-style: none; }
+  .family-row { flex-wrap: wrap; }
+  .family-row .grow { min-width: min(8rem, 100%); overflow-wrap: anywhere; }
+  .family-row .merchant { --c: var(--brand); }
+  .family-row .num { white-space: nowrap; }
+  .status:empty { margin: 0; }
 </style>

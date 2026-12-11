@@ -1,0 +1,61 @@
+use super::AppState;
+use finanzas_core::{service, store::{FamilyCard, FamilyCharge, FamilyMember}};
+use tauri::State;
+
+#[derive(serde::Serialize)]
+pub struct FamilyDetails {
+    cards: Vec<FamilyCard>,
+    charges: Vec<FamilyCharge>,
+    subscriptions: Vec<service::FamilySubscription>,
+}
+
+#[tauri::command(async)]
+pub fn family_members(state: State<'_, AppState>) -> Result<Vec<FamilyMember>, String> {
+    state.with_store(|s| s.family_members().map_err(|e| e.to_string()))
+}
+
+#[tauri::command(async)]
+pub fn family_details(state: State<'_, AppState>, member_id: i64) -> Result<FamilyDetails, String> {
+    state.with_store(|s| Ok(FamilyDetails {
+        cards: s.family_cards(member_id).map_err(|e| e.to_string())?,
+        charges: s.family_charges(member_id).map_err(|e| e.to_string())?,
+        subscriptions: service::family_subscriptions(s, member_id).map_err(|e| e.to_string())?,
+    }))
+}
+
+#[tauri::command(async)]
+pub fn add_family_member(state: State<'_, AppState>, name: String) -> Result<FamilyMember, String> {
+    if name.trim().is_empty() { return Err("Escribe el nombre del familiar".into()); }
+    let member = state.with_store(|s| s.add_family_member(&name).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(member)
+}
+
+#[tauri::command(async)]
+pub fn add_family_card(state: State<'_, AppState>, member_id: i64, alias: String) -> Result<FamilyCard, String> {
+    if alias.trim().is_empty() { return Err("Escribe un alias para la tarjeta".into()); }
+    let card = state.with_store(|s| s.add_family_card(member_id, &alias).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(card)
+}
+
+#[tauri::command(async)]
+pub fn add_family_charge(state: State<'_, AppState>, member_id: i64, draft: service::FamilyChargeDraft) -> Result<FamilyCharge, String> {
+    let charge = state.with_store(|s| service::add_family_charge(s, member_id, draft).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(charge)
+}
+
+#[tauri::command(async)]
+pub fn add_family_subscription(state: State<'_, AppState>, member_id: i64, draft: service::FamilySubscriptionDraft) -> Result<i64, String> {
+    let id = state.with_store(|s| service::add_family_subscription(s, member_id, draft).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(id)
+}
+
+#[tauri::command(async)]
+pub fn post_family_subscription(state: State<'_, AppState>, member_id: i64, id: i64) -> Result<FamilyCharge, String> {
+    let charge = state.with_store(|s| service::post_family_subscription(s, member_id, id).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(charge)
+}

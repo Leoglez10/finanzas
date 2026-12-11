@@ -17,6 +17,7 @@
   import EntryDialog from "./components/EntryDialog.svelte";
   import Toast from "./components/Toast.svelte";
   import Resumen from "./screens/Resumen.svelte";
+  import Familia from "./screens/Familia.svelte";
   import Movimientos from "./screens/Movimientos.svelte";
   import Presupuesto from "./screens/Presupuesto.svelte";
   import Proximos from "./screens/Proximos.svelte";
@@ -96,6 +97,8 @@
           <Deudas />
         {:else if screen === "proximos"}
           <Proximos />
+        {:else if screen === "familia"}
+          {#key app.profiles.active}<Familia />{/key}
         {:else if screen === "presupuesto"}
           <Presupuesto />
         {:else if screen === "movimientos"}

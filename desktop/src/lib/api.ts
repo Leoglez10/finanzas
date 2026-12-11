@@ -31,6 +31,19 @@ export type Frequency = "daily" | "weekly" | "monthly" | "yearly";
 export interface Recurrence { start: string; frequency: Frequency; interval: number; skipWeekend: boolean; weekendMode: string; endDate: string | null }
 export interface Schedule { id: number; name: string; amount: number; autoPost: boolean; completed: boolean; nextDate: string | null; recurrence: Recurrence | null; accountId: number | null; categoryId: number | null; payeeId: number | null }
 export interface ScheduleView { schedule: Schedule; nextDate: string | null; label: string; payee: string | null; account: string | null }
+export interface FamilyMember { id: number; name: string }
+export interface FamilyCard { id: number; memberId: number; alias: string }
+export interface FamilyCharge { id: number; memberId: number; entryId: number | null; date: string; amount: number; name: string; paymentLabel: string }
+export interface FamilySubscription { id: number; name: string; amount: number; paymentLabel: string; frequency: Frequency | null; nextDate: string | null; autoPost: boolean }
+export interface FamilyDetails { cards: FamilyCard[]; charges: FamilyCharge[]; subscriptions: FamilySubscription[] }
+interface FamilyDraft { name: string; amount: number; payment: import("./family").FamilyPayment }
+export const familyMembers = () => invoke<FamilyMember[]>("family_members");
+export const familyDetails = (memberId: number) => invoke<FamilyDetails>("family_details", { memberId });
+export const addFamilyMember = (name: string) => invoke<FamilyMember>("add_family_member", { name });
+export const addFamilyCard = (memberId: number, alias: string) => invoke<FamilyCard>("add_family_card", { memberId, alias });
+export const addFamilyCharge = (memberId: number, draft: FamilyDraft & { date: string }) => invoke<FamilyCharge>("add_family_charge", { memberId, draft });
+export const addFamilySubscription = (memberId: number, draft: FamilyDraft & { start: string; frequency: Frequency; autoPost: boolean }) => invoke<number>("add_family_subscription", { memberId, draft });
+export const postFamilySubscription = (memberId: number, id: number) => invoke<FamilyCharge>("post_family_subscription", { memberId, id });
 export interface ScheduleDraft { name: string; amount: number; accountId: number; categoryId: number | null; payee: string; frequency: Frequency; interval: number; start: string; skipWeekend: boolean; autoPost: boolean }
 export interface Settings { enabled: boolean; days: number; hour: number; hidden_profiles: string[]; dark: boolean | null; palette: string; tray: boolean; autostart: boolean; auto_update: boolean; profile: string; profile_colors: Record<string, string>; debts_page: boolean }
 export interface ProfileView { slug: string; label: string; hidden: boolean; color: string | null }

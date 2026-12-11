@@ -3,6 +3,8 @@
 mod crud;
 mod wishes;
 mod debts;
+mod family;
+pub use family::{FamilyCard, FamilyMember};
 mod records;
 mod entries;
 pub use entries::{EntryFilter, EntryRow};

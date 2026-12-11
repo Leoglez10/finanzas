@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Result};
 
-pub(super) const CURRENT_VERSION: i64 = 9;
+pub(super) const CURRENT_VERSION: i64 = 10;
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -134,7 +134,24 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
                 CHECK((image IS NULL) = (image_type IS NULL))
             );"
         )?;
-        tx.pragma_update(None, "user_version", CURRENT_VERSION)?;
+        tx.pragma_update(None, "user_version", 9)?;
+        tx.commit()?;
+    }
+    if version < 10 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE family_member (
+                id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL CHECK(length(trim(name)) > 0)
+            );
+            CREATE TABLE family_card (
+                id INTEGER PRIMARY KEY,
+                member_id INTEGER NOT NULL REFERENCES family_member(id) ON DELETE RESTRICT,
+                alias TEXT NOT NULL CHECK(length(trim(alias)) > 0),
+                UNIQUE(member_id, alias)
+            );"
+        )?;
+        tx.pragma_update(None, "user_version", 10)?;
         tx.commit()?;
     }
     Ok(())

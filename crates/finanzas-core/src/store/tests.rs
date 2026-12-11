@@ -92,6 +92,47 @@ fn open_reopens_existing_finanzas_database() {
 }
 
 #[test]
+fn family_catalog_upgrades_v9_and_persists_alongside_personal_accounts() {
+    let path = unique_db_path("family-v9");
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE account (id INTEGER PRIMARY KEY, name TEXT NOT NULL, off_budget INTEGER NOT NULL, closed INTEGER NOT NULL, sort_order REAL NOT NULL);
+         CREATE TABLE category_group (id INTEGER PRIMARY KEY);
+         CREATE TABLE category (id INTEGER PRIMARY KEY);
+         CREATE TABLE payee (id INTEGER PRIMARY KEY);
+         CREATE TABLE entry (id INTEGER PRIMARY KEY);
+         CREATE TABLE schedule (id INTEGER PRIMARY KEY);
+         CREATE TABLE budget_amount (id INTEGER PRIMARY KEY);
+         CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+         INSERT INTO account VALUES (1, 'Personal', 0, 0, 0);
+         PRAGMA user_version = 9;",
+    ).unwrap();
+    drop(conn);
+
+    let store = Store::open(&path).unwrap();
+    assert!(store.family_members().unwrap().is_empty());
+    let mom = store.add_family_member(" Mamá ").unwrap();
+    let dad = store.add_family_member("Papá").unwrap();
+    let card = store.add_family_card(mom.id, " Tarjeta externa ").unwrap();
+    assert_eq!(mom.name, "Mamá");
+    assert_eq!(card.alias, "Tarjeta externa");
+    assert!(store.add_family_member(" \t ").is_err());
+    assert!(store.add_family_card(mom.id, "").is_err());
+    assert!(store.add_family_card(999, "Not a member").is_err());
+    drop(store);
+
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.family_members().unwrap(), vec![mom.clone(), dad.clone()]);
+    assert_eq!(store.family_cards(mom.id).unwrap(), vec![card]);
+    assert!(store.family_cards(dad.id).unwrap().is_empty());
+    let accounts = store.list_accounts().unwrap();
+    assert_eq!(accounts.len(), 1);
+    assert_eq!((accounts[0].id, accounts[0].name.as_str()), (1, "Personal"));
+    drop(store);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn open_initializes_empty_file() {
     let path = unique_db_path("empty");
     std::fs::File::create(&path).unwrap();
@@ -364,7 +405,7 @@ fn version_2_wishes_become_purchases_without_a_date() {
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
     // Rebuild the version-2 wish table and mark the file as version 2.
-    conn.execute_batch("DROP TABLE wish;
+    conn.execute_batch("DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish;
         CREATE TABLE wish (id INTEGER PRIMARY KEY, name TEXT NOT NULL, price INTEGER NOT NULL CHECK(price > 0), url TEXT NOT NULL, notes TEXT NOT NULL,
             category_id INTEGER REFERENCES category(id) ON DELETE SET NULL, reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved >= 0 AND reserved <= price),
             archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)));
@@ -378,7 +419,7 @@ fn version_2_wishes_become_purchases_without_a_date() {
     assert!(wishes.iter().all(|w| w.kind == crate::service::WishKind::Compra && w.target_date.is_none()));
     assert_eq!((wishes[1].reserved, wishes[1].archived, wishes[2].archived), (400, false, true));
     let version: i64 = store.conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, super::schema::CURRENT_VERSION);
     let tags: i64 = store.conn.query_row("SELECT COUNT(*) FROM wish_entry", [], |r| r.get(0)).unwrap();
     assert_eq!(tags, 0);
     let cards: i64 = store.conn.query_row("SELECT (SELECT COUNT(*) FROM credit_card) + (SELECT COUNT(*) FROM installment)", [], |r| r.get(0)).unwrap();
@@ -398,7 +439,7 @@ fn money_already_set_aside_starts_the_history() {
     let path = unique_db_path("wish-v4");
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
-    conn.execute_batch("DROP TABLE wish_entry; DROP TABLE wish_contribution; ALTER TABLE wish DROP COLUMN achieved_date; INSERT INTO wish(name, price, url, notes, reserved) VALUES ('Tele', 1000, '', '', 400), ('Bici', 900, '', '', 0); PRAGMA user_version = 4;").unwrap();
+    conn.execute_batch("DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish_entry; DROP TABLE wish_contribution; ALTER TABLE wish DROP COLUMN achieved_date; INSERT INTO wish(name, price, url, notes, reserved) VALUES ('Tele', 1000, '', '', 400), ('Bici', 900, '', '', 0); PRAGMA user_version = 4;").unwrap();
     drop(conn);
     let store = Store::open(&path).unwrap();
     let log = store.wish_contributions().unwrap();

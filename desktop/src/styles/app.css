@@ -414,6 +414,24 @@ dialog.import { width: min(760px, calc(100vw - 32px)); }
 /* WebKit draws native selects shorter than inputs; give them the field look and a chevron. */
 select.input { -webkit-appearance: none; appearance: none; padding-right: 32px; background-repeat: no-repeat; background-position: right 10px center; background-size: 14px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238193a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
+/* Draw the option list in the app's style instead of the macOS menu. WebKit without
+   base-select keeps the native menu above. */
+@supports (appearance: base-select) {
+  select.input, select.input::picker(select) { appearance: base-select; }
+  select.input { display: flex; align-items: center; }
+  select.input::picker-icon { display: none; } /* the background chevron above stays */
+  select.input::picker(select) {
+    margin-block: var(--space-1); padding: var(--space-1); max-height: 320px;
+    border: 1px solid var(--border); border-radius: var(--r-panel);
+    background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float);
+  }
+  select.input option { gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--r-control); cursor: pointer; }
+  select.input option:hover, select.input option:focus-visible { background: var(--brand-soft); outline: none; }
+  select.input option:checked { font-weight: 600; }
+  select.input option::checkmark { color: var(--brand); }
+  select.input option:disabled { color: var(--muted); cursor: default; }
+  select.input optgroup { padding-top: var(--space-1); }
+}
 
 /* Inline text button that reads as a link. */
 /* A name that opens its edit dialog (edit-name) or what it names (text-link): text until hovered or focused. */

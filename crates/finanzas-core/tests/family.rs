@@ -61,7 +61,9 @@ fn recurring_family_charges_share_advancement_without_external_ledger_entries() 
     assert_eq!(subscriptions.len(), 2);
     assert!(subscriptions.iter().all(|s| s.next_date == Some(date)));
     assert_eq!(subscriptions.iter().find(|s| s.id == external).unwrap().payment_label, "Tarjeta de mamá");
-    assert!(!service::upcoming(&db, date, 1).unwrap().iter().any(|s| s.schedule_id == external));
+    let upcoming = service::upcoming(&db, date, 1).unwrap();
+    assert!(!upcoming.iter().any(|s| s.schedule_id == external));
+    assert_eq!(upcoming.iter().find(|s| s.schedule_id == personal).unwrap().family_member_id, Some(member.id));
     assert!(service::post_schedule(&mut db, external, date).is_err());
     assert!(db.family_charges(member.id).unwrap().is_empty());
 
@@ -77,6 +79,15 @@ fn recurring_family_charges_share_advancement_without_external_ledger_entries() 
     assert!(service::family_subscriptions(&db, member.id).unwrap().iter().all(|s| s.next_date == Some(next)));
     let external_charge = service::post_family_subscription(&mut db, member.id, external).unwrap();
     assert_eq!((external_charge.date, external_charge.entry_id), (next, None));
+    assert_eq!(db.entries(&EntryFilter::default()).unwrap().1, 1);
+
+    assert!(service::stop_family_subscription(&mut db, 999, external).is_err());
+    service::stop_family_subscription(&mut db, member.id, external).unwrap();
+    let stopped = service::family_subscriptions(&db, member.id).unwrap().into_iter().find(|s| s.id == external).unwrap();
+    assert_eq!(stopped.next_date, None);
+    assert!(!stopped.auto_post);
+    assert_eq!(service::auto_post_due(&mut db, NaiveDate::from_ymd_opt(2027, 2, 15).unwrap()).unwrap(), 0);
+    assert_eq!(db.family_charges(member.id).unwrap().len(), 3);
     assert_eq!(db.entries(&EntryFilter::default()).unwrap().1, 1);
 }
 

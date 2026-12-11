@@ -16,7 +16,7 @@ export interface Overview {
   firstRun: { hasAccount: boolean; hasCategorizedIncome: boolean; hasBudget: boolean };
 }
 export interface EntriesResult { rows: EntryRow[]; total: number; sum: number }
-export interface UpcomingItem { scheduleId: number; name: string; date: string; amount: number; accountId: number | null; account: string | null; autoPost: boolean; overdue: boolean; projectedBalance: number | null }
+export interface UpcomingItem { scheduleId: number; name: string; date: string; amount: number; accountId: number | null; account: string | null; autoPost: boolean; overdue: boolean; projectedBalance: number | null; familyMemberId?: number }
 export interface Wish { id: number; name: string; price: number; url: string; notes: string; categoryId: number | null; reserved: number; archived: boolean; kind: Kind; targetDate: string | null; paid: number; achievedDate: string | null }
 export interface WishEvaluation { status: string; availableForWish: number | null; budgetShortfall: number | null; reservationDeficit: number; cashBalance: number | null; upcomingOutflows: number; cashShortfall: number | null; reasons: string[] }
 export interface WishItem { id: number; wishId: number; name: string; amount: number; paid: boolean }
@@ -44,6 +44,7 @@ export const addFamilyCard = (memberId: number, alias: string) => invoke<FamilyC
 export const addFamilyCharge = (memberId: number, draft: FamilyDraft & { date: string }) => invoke<FamilyCharge>("add_family_charge", { memberId, draft });
 export const addFamilySubscription = (memberId: number, draft: FamilyDraft & { start: string; frequency: Frequency; autoPost: boolean }) => invoke<number>("add_family_subscription", { memberId, draft });
 export const postFamilySubscription = (memberId: number, id: number) => invoke<FamilyCharge>("post_family_subscription", { memberId, id });
+export const stopFamilySubscription = (memberId: number, id: number) => invoke<void>("stop_family_subscription", { memberId, id });
 export interface ScheduleDraft { name: string; amount: number; accountId: number; categoryId: number | null; payee: string; frequency: Frequency; interval: number; start: string; skipWeekend: boolean; autoPost: boolean }
 export interface Settings { enabled: boolean; days: number; hour: number; hidden_profiles: string[]; dark: boolean | null; palette: string; tray: boolean; autostart: boolean; auto_update: boolean; profile: string; profile_colors: Record<string, string>; debts_page: boolean }
 export interface ProfileView { slug: string; label: string; hidden: boolean; color: string | null }

@@ -109,6 +109,21 @@ pub fn add_family_subscription(store: &mut Store, member_id: Id, draft: FamilySu
     })
 }
 
+/// Stop future occurrences without touching any recorded charge.
+pub fn stop_family_subscription(store: &mut Store, member_id: Id, id: Id) -> Result<()> {
+    store.transaction(|store| {
+        if !store.family_schedule(id)?.is_some_and(|(member, _)| member == member_id) {
+            return Err(ServiceError::NotFound);
+        }
+        let mut schedule = store.get_schedule(id)?.ok_or(ServiceError::NotFound)?;
+        schedule.completed = true;
+        schedule.next_date = None;
+        schedule.auto_post = false;
+        store.update_schedule(&schedule)?;
+        Ok(())
+    })
+}
+
 pub fn family_subscriptions(store: &Store, member_id: Id) -> Result<Vec<FamilySubscription>> {
     store.family_schedule_labels(member_id)?.into_iter().map(|(id, payment_label)| {
         let s = store.get_schedule(id)?.ok_or(ServiceError::NotFound)?;

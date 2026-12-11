@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 pub struct ScheduleView { pub schedule: Schedule, pub next_date: Option<NaiveDate>, pub label: String, pub payee: Option<String>, pub account: Option<String> }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct UpcomingView { pub schedule_id: Id, pub name: String, pub date: NaiveDate, pub amount: i64, pub account_id: Option<Id>, pub account: Option<String>, pub auto_post: bool, pub overdue: bool, pub projected_balance: Option<i64> }
+pub struct UpcomingView { pub schedule_id: Id, pub name: String, pub date: NaiveDate, pub amount: i64, pub account_id: Option<Id>, pub account: Option<String>, pub auto_post: bool, pub overdue: bool, pub projected_balance: Option<i64>, #[serde(skip_serializing_if = "Option::is_none")] pub family_member_id: Option<Id> }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReminderView { pub id: String, pub title: String, pub body: String, pub fire_at: NaiveDateTime }
@@ -35,7 +35,8 @@ pub fn schedule_views(store: &Store) -> Result<Vec<ScheduleView>> {
 }
 pub fn upcoming(store: &Store, today: NaiveDate, days: i64) -> Result<Vec<UpcomingView>> {
     let names = account_names(store)?;
-    Ok(upcoming_items(store, today, days)?.into_iter().map(|i| UpcomingView { schedule_id: i.schedule_id, name: i.name, date: i.date, amount: i.amount, account_id: i.account_id, account: i.account_id.and_then(|id| names.get(&id).cloned()), auto_post: i.auto_post, overdue: i.overdue, projected_balance: i.projected_balance }).collect())
+    let family = store.personal_family_schedule_members()?;
+    Ok(upcoming_items(store, today, days)?.into_iter().map(|i| UpcomingView { schedule_id: i.schedule_id, name: i.name, date: i.date, amount: i.amount, account_id: i.account_id, account: i.account_id.and_then(|id| names.get(&id).cloned()), auto_post: i.auto_post, overdue: i.overdue, projected_balance: i.projected_balance, family_member_id: family.get(&i.schedule_id).copied() }).collect())
 }
 pub fn reminders(store: &Store, now: NaiveDateTime, days_before: i64, hour: u32) -> Result<Vec<ReminderView>> {
     Ok(crate::domain::reminders::plan(&upcoming_items(store, now.date(), 60)?, &account_names(store)?, days_before, hour, now).into_iter().map(|r| ReminderView { id: r.id, title: r.title, body: r.body, fire_at: r.fire_at }).collect())

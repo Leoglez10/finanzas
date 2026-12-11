@@ -8,7 +8,8 @@
 
   let members = $state<api.FamilyMember[]>([]);
   let details = $state<api.FamilyDetails | null>(null);
-  let memberId = $state<number | undefined>();
+  const requestedMember = Number(new URLSearchParams(app.route.split("?")[1] ?? "").get("familiar"));
+  let memberId = $state<number | undefined>(requestedMember > 0 ? requestedMember : undefined);
   let name = $state("");
   let alias = $state("");
   let concept = $state("");
@@ -111,6 +112,16 @@
       else await api.addFamilySubscription(id, { ...draft, start: draftDate, frequency, autoPost });
       concept = amount = "";
       notice = draftKind === "expense" ? "Gasto registrado" : "Suscripción guardada";
+      await refresh();
+    });
+  }
+
+  function stopSubscription(id: number) {
+    const member = memberId;
+    if (member === undefined) return;
+    void run(async () => {
+      await api.stopFamilySubscription(member, id);
+      notice = "Suscripción detenida. Los cobros anteriores se conservan.";
       await refresh();
     });
   }
@@ -222,7 +233,10 @@
                 </p>
               </div>
               {#if subscription.nextDate}
-                <button type="button" disabled={busy} onclick={() => register(subscription.id)} aria-label={`Registrar cobro de ${subscription.name}`}>Registrar cobro</button>
+                <div class="row-actions">
+                  <button type="button" disabled={busy} onclick={() => register(subscription.id)} aria-label={`Registrar cobro de ${subscription.name}`}>Registrar cobro</button>
+                  <button type="button" disabled={busy} onclick={() => stopSubscription(subscription.id)} aria-label={`Detener suscripción de ${subscription.name}`}>Detener</button>
+                </div>
               {/if}
             </li>
           {/each}
@@ -264,5 +278,6 @@
   .items { display: grid; gap: .85rem; padding: 0; list-style: none; margin: .85rem 0 0; }
   .items li { display: flex; justify-content: space-between; gap: .6rem; align-items: start; }
   .items li div { min-width: 0; overflow-wrap: anywhere; }
+  .row-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .35rem; }
   .family-status { min-height: 1.5em; margin-top: .6rem; }
 </style>

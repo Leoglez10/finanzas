@@ -272,7 +272,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![startup_error, accounts_overview, data_version, overview, entries, add_entry, update_entry, delete_entry, payee_suggestions, suggested_category, categories_grouped, wishes, save_wish, reserve_wish, set_wish_item_paid, complete_wish, tag_entry, archive_wish, restore_wish, today, parse_amount, qa_log, qa_sleep,
             family::family_members, family::family_details, family::add_family_member, family::add_family_card,
-            family::add_family_charge, family::add_family_subscription, family::post_family_subscription,
+            family::add_family_charge, family::add_family_subscription, family::post_family_subscription, family::stop_family_subscription,
             features::budget, features::assign_budget, features::create_account, features::debts, features::set_account_style, features::pick_account_image, features::clear_account_image, features::set_card_terms, features::save_installment, features::delete_installment, features::change_category, features::change_group, features::create_category, features::upcoming, features::schedules, features::save_schedule, features::post_schedule, features::skip_schedule, features::delete_schedule, features::restore_schedule, prefs::get_settings, prefs::update_settings, prefs::profiles, prefs::switch_profile, prefs::create_profile, prefs::rename_profile, prefs::delete_profile, prefs::test_notification, prefs::agents, prefs::database_path, features::import_availability, features::import_data, features::read_csv, features::pick_csv, features::import_entries, tray::refresh_tray, menu::show_quick, menu::hide_quick])
         .build(tauri::generate_context!()).expect("error al iniciar la aplicación")
         .run(|app, event| {

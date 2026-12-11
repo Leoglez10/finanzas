@@ -54,6 +54,13 @@ pub fn add_family_subscription(state: State<'_, AppState>, member_id: i64, draft
 }
 
 #[tauri::command(async)]
+pub fn stop_family_subscription(state: State<'_, AppState>, member_id: i64, id: i64) -> Result<(), String> {
+    state.with_store(|s| service::stop_family_subscription(s, member_id, id).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(())
+}
+
+#[tauri::command(async)]
 pub fn post_family_subscription(state: State<'_, AppState>, member_id: i64, id: i64) -> Result<FamilyCharge, String> {
     let charge = state.with_store(|s| service::post_family_subscription(s, member_id, id).map_err(|e| e.to_string()))?;
     state.changed();

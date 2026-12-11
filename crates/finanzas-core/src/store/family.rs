@@ -3,7 +3,7 @@ use crate::models::{Cents, Id};
 use chrono::NaiveDate;
 use rusqlite::{params, OptionalExtension, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -100,6 +100,12 @@ impl Store {
             "SELECT schedule_id FROM family_schedule WHERE NOT ?1 OR card_id IS NOT NULL",
         )?;
         let rows = stmt.query_map([external_only], |r| r.get(0))?;
+        rows.collect()
+    }
+
+    pub(crate) fn personal_family_schedule_members(&self) -> Result<HashMap<Id, Id>> {
+        let mut stmt = self.conn.prepare("SELECT schedule_id, member_id FROM family_schedule WHERE card_id IS NULL")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect()
     }
 

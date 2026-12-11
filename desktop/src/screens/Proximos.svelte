@@ -36,6 +36,15 @@
     try { const revert = await run(); remember(label, () => revert().then(refresh)); await refresh(); }
     catch (e) { toast(String(e)); } finally { busy = false; }
   }
+  function openUpcoming(u: api.UpcomingItem) {
+    if (u.familyMemberId !== undefined) {
+      go(`familia?familiar=${u.familyMemberId}`);
+      return;
+    }
+    const view = schedules.find(v => v.schedule.id === u.scheduleId);
+    if (view) openSchedule(view);
+  }
+
   const register = (u: api.UpcomingItem) => act(`Registrado: ${u.name} ${money(u.amount, true)}`, async () => {
     const { entry, before } = await api.postSchedule(u.scheduleId);
     return async () => { await api.deleteEntry(entry.id); await api.restoreSchedule(before); };
@@ -56,12 +65,12 @@
     canAct && ["Registrar", () => register(u)],
     canAct && ["Saltar esta vez", () => skip(u)],
     canAct && null,
-    ["Editar pago programado…", () => openSchedule(schedules.find(v => v.schedule.id === u.scheduleId) ?? null)],
+    [u.familyMemberId === undefined ? "Editar pago programado…" : "Ver en Familia", () => openUpcoming(u)],
     u.accountId !== null && [`Abrir ${u.account ?? "la cuenta"}`, () => go(`cuenta-${u.accountId}`)],
   ])}>
     <div class="date" class:over={u.overdue}><b>{dayNumber(d)}</b><small>{dayMonth(d)}</small></div>
     <div class="grow">
-      <p class="title"><button class="edit-name" title="Editar pago programado" onclick={() => openSchedule(schedules.find(v => v.schedule.id === u.scheduleId) ?? null)}>{u.name}</button></p>
+      <p class="title"><button class="edit-name" title={u.familyMemberId === undefined ? "Editar pago programado" : "Ver en Familia"} onclick={() => openUpcoming(u)}>{u.name}</button></p>
       <p class="meta">{#if u.accountId !== null}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${u.accountId}`)}>{u.account}</button>{:else}Sin cuenta{/if} · {#if u.overdue}<span class="chip bad">Vencido hace {-n} d</span>{:else if n === 0}<span class="chip warn">Hoy</span>{:else}en {n} días{/if}{#if u.autoPost}{" · se registra solo"}{/if}</p>
     </div>
     <div style="display:grid;justify-items:end;gap:2px">

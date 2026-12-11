@@ -3,7 +3,7 @@ use crate::models::{BudgetAmount, Entry, Id, Schedule};
 use chrono::NaiveDate;
 use rusqlite::{params, types::Type, OptionalExtension, Result, Row};
 
-fn date(row: &Row<'_>, index: usize) -> Result<Option<NaiveDate>> {
+pub(super) fn date(row: &Row<'_>, index: usize) -> Result<Option<NaiveDate>> {
     let text: Option<String> = row.get(index)?;
     text.map(|s| NaiveDate::parse_from_str(&s, "%Y-%m-%d").map_err(|e| rusqlite::Error::FromSqlConversionFailure(index, Type::Text, Box::new(e)))).transpose()
 }

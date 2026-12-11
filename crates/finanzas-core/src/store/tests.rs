@@ -405,7 +405,7 @@ fn version_2_wishes_become_purchases_without_a_date() {
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
     // Rebuild the version-2 wish table and mark the file as version 2.
-    conn.execute_batch("DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish;
+    conn.execute_batch("DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish;
         CREATE TABLE wish (id INTEGER PRIMARY KEY, name TEXT NOT NULL, price INTEGER NOT NULL CHECK(price > 0), url TEXT NOT NULL, notes TEXT NOT NULL,
             category_id INTEGER REFERENCES category(id) ON DELETE SET NULL, reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved >= 0 AND reserved <= price),
             archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)));
@@ -439,7 +439,7 @@ fn money_already_set_aside_starts_the_history() {
     let path = unique_db_path("wish-v4");
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
-    conn.execute_batch("DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish_entry; DROP TABLE wish_contribution; ALTER TABLE wish DROP COLUMN achieved_date; INSERT INTO wish(name, price, url, notes, reserved) VALUES ('Tele', 1000, '', '', 400), ('Bici', 900, '', '', 0); PRAGMA user_version = 4;").unwrap();
+    conn.execute_batch("DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish_entry; DROP TABLE wish_contribution; ALTER TABLE wish DROP COLUMN achieved_date; INSERT INTO wish(name, price, url, notes, reserved) VALUES ('Tele', 1000, '', '', 400), ('Bici', 900, '', '', 0); PRAGMA user_version = 4;").unwrap();
     drop(conn);
     let store = Store::open(&path).unwrap();
     let log = store.wish_contributions().unwrap();

@@ -4,7 +4,7 @@ mod crud;
 mod wishes;
 mod debts;
 mod family;
-pub use family::{FamilyCard, FamilyMember};
+pub use family::{FamilyCard, FamilyCharge, FamilyMember};
 mod records;
 mod entries;
 pub use entries::{EntryFilter, EntryRow};

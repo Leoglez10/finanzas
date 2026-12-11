@@ -1,6 +1,7 @@
-use super::Store;
-use crate::models::Id;
-use rusqlite::{params, Result};
+use super::{records, Store};
+use crate::models::{Cents, Id};
+use chrono::NaiveDate;
+use rusqlite::{params, OptionalExtension, Result};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,7 +19,66 @@ pub struct FamilyCard {
     pub alias: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FamilyCharge {
+    pub id: Id,
+    pub member_id: Id,
+    pub entry_id: Option<Id>,
+    pub date: NaiveDate,
+    pub amount: Cents,
+    pub name: String,
+    pub payment_label: String,
+}
+
+// A personal expense projects current values from its movement rather than duplicating the amount.
+const CHARGES: &str =
+    "SELECT f.id, f.member_id, f.entry_id, COALESCE(e.date, f.external_date),
+            COALESCE(-e.amount, f.external_amount), COALESCE(p.name, f.external_name, NULLIF(e.notes, ''), 'Gasto'),
+            COALESCE(a.name, c.alias, 'Sin cuenta')
+     FROM family_charge f LEFT JOIN entry e ON e.id = f.entry_id
+     LEFT JOIN account a ON a.id = e.account_id LEFT JOIN payee p ON p.id = e.payee_id
+     LEFT JOIN family_card c ON c.id = f.card_id";
+
+fn charge_row(r: &rusqlite::Row<'_>) -> Result<FamilyCharge> {
+    Ok(FamilyCharge {
+        id: r.get(0)?, member_id: r.get(1)?, entry_id: r.get(2)?,
+        date: records::date(r, 3)?.ok_or(rusqlite::Error::InvalidQuery)?, amount: r.get(4)?, name: r.get(5)?, payment_label: r.get(6)?,
+    })
+}
+
 impl Store {
+    pub fn family_charges(&self, member_id: Id) -> Result<Vec<FamilyCharge>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "{CHARGES} WHERE f.member_id = ?1 AND (e.id IS NULL OR e.amount < 0) ORDER BY 4 DESC, f.id DESC"
+        ))?;
+        let rows = stmt.query_map([member_id], charge_row)?;
+        rows.collect()
+    }
+
+    pub(crate) fn family_charge(&self, id: Id) -> Result<Option<FamilyCharge>> {
+        self.conn.query_row(&format!("{CHARGES} WHERE f.id = ?1"), [id], charge_row).optional()
+    }
+
+    pub(crate) fn attach_family_charge(&self, member_id: Id, entry_id: Id) -> Result<Id> {
+        self.conn.query_row(
+            "INSERT INTO family_charge(member_id, entry_id) VALUES (?1, ?2) RETURNING id",
+            params![member_id, entry_id],
+            |r| r.get(0),
+        )
+    }
+
+    pub(crate) fn insert_external_charge(
+        &self, member_id: Id, card_id: Id, date: NaiveDate, name: &str, amount: Cents,
+    ) -> Result<Option<Id>> {
+        self.conn.query_row(
+            "INSERT INTO family_charge(member_id, card_id, external_date, external_name, external_amount)
+             SELECT member_id, id, ?3, ?4, ?5 FROM family_card WHERE member_id = ?1 AND id = ?2 RETURNING id",
+            params![member_id, card_id, date.to_string(), name, amount],
+            |r| r.get(0),
+        ).optional()
+    }
+
     pub fn family_members(&self) -> Result<Vec<FamilyMember>> {
         let mut stmt = self.conn.prepare("SELECT id, name FROM family_member ORDER BY id")?;
         let rows = stmt.query_map([], |r| Ok(FamilyMember { id: r.get(0)?, name: r.get(1)? }))?;

@@ -5,6 +5,8 @@ use serde::Serialize;
 mod wishes;
 pub use wishes::*;
 mod entries;
+mod family;
+pub use family::*;
 mod debts;
 pub use debts::*;
 mod catalog;

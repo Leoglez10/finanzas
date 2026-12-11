@@ -11,3 +11,12 @@ export function familyPayment(value: string): FamilyPayment | null {
 export function familyMonthTotal(charges: { date: string; amount: number }[], month: string): number {
   return charges.reduce((total, charge) => charge.date.startsWith(month + "-") ? total + charge.amount : total, 0);
 }
+
+export const duplicateCard = "Este familiar ya tiene una tarjeta con ese alias. Puedes usarla en Gasto o Suscripción, o escribir otro alias.";
+
+export function validateFamilyAlias(value: string, cards: readonly { alias: string }[]): string {
+  const alias = value.trim();
+  if (!alias) throw new Error("Escribe un alias para la tarjeta.");
+  if (cards.some(card => card.alias === alias)) throw new Error(duplicateCard);
+  return alias;
+}

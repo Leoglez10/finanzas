@@ -45,7 +45,7 @@ pub fn reminders(store: &Store, now: NaiveDateTime, days_before: i64, hour: u32)
 #[serde(rename_all = "camelCase")]
 pub struct SkipResult { pub previous_next_date: Option<NaiveDate>, pub next_date: Option<NaiveDate>, pub completed: bool, pub skipped: usize }
 enum Posted {
-    Movement { entry: EntryRow, family_charge: Option<Id> },
+    Movement { entry: Box<EntryRow>, family_charge: Option<Id> },
     External(Id),
 }
 
@@ -67,7 +67,7 @@ fn post(store: &Store, id: Id) -> Result<Posted> {
         let entry_id = store.insert_entry(&entry)?;
         let family_charge = link.map(|(member, _)| store.attach_family_charge(member, entry_id)).transpose()?;
         let entry = store.entry_row(entry_id)?.ok_or(ServiceError::NotFound)?;
-        Posted::Movement { entry, family_charge }
+        Posted::Movement { entry: Box::new(entry), family_charge }
     };
     schedule::advance(&mut s);
     store.update_schedule(&s)?;
@@ -76,7 +76,7 @@ fn post(store: &Store, id: Id) -> Result<Posted> {
 
 pub fn post_schedule(store: &mut Store, id: Id, _today: NaiveDate) -> Result<EntryRow> {
     store.transaction(|store| match post(store, id)? {
-        Posted::Movement { entry, .. } => Ok(entry),
+        Posted::Movement { entry, .. } => Ok(*entry),
         Posted::External(_) => Err(ServiceError::Invalid("Registra ese cobro en Familia")),
     })
 }

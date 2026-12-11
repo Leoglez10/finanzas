@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Result};
 
-pub(super) const CURRENT_VERSION: i64 = 11;
+pub(super) const CURRENT_VERSION: i64 = 12;
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -171,6 +171,26 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
             CREATE INDEX family_charge_member_idx ON family_charge(member_id);"
         )?;
         tx.pragma_update(None, "user_version", 11)?;
+        tx.commit()?;
+    }
+    if version < 12 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE family_schedule (
+                schedule_id INTEGER PRIMARY KEY REFERENCES schedule(id) ON DELETE CASCADE,
+                member_id INTEGER NOT NULL REFERENCES family_member(id) ON DELETE RESTRICT,
+                card_id INTEGER REFERENCES family_card(id) ON DELETE RESTRICT
+            );
+            CREATE INDEX family_schedule_member_idx ON family_schedule(member_id);
+            CREATE TRIGGER stop_family_schedule_on_account_removal
+            AFTER UPDATE OF account_id ON schedule
+            WHEN OLD.account_id IS NOT NULL AND NEW.account_id IS NULL
+              AND EXISTS(SELECT 1 FROM family_schedule WHERE schedule_id = NEW.id AND card_id IS NULL)
+            BEGIN
+                UPDATE schedule SET completed = 1, next_date = NULL WHERE id = NEW.id;
+            END;"
+        )?;
+        tx.pragma_update(None, "user_version", 12)?;
         tx.commit()?;
     }
     Ok(())

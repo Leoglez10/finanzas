@@ -3,6 +3,7 @@ use crate::models::{Cents, Id};
 use chrono::NaiveDate;
 use rusqlite::{params, OptionalExtension, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +78,39 @@ impl Store {
             params![member_id, card_id, date.to_string(), name, amount],
             |r| r.get(0),
         ).optional()
+    }
+
+    pub(crate) fn link_family_schedule(&self, schedule_id: Id, member_id: Id, card_id: Option<Id>) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO family_schedule(schedule_id, member_id, card_id) VALUES (?1, ?2, ?3)",
+            params![schedule_id, member_id, card_id],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn family_schedule(&self, schedule_id: Id) -> Result<Option<(Id, Option<Id>)>> {
+        self.conn.query_row(
+            "SELECT member_id, card_id FROM family_schedule WHERE schedule_id = ?1",
+            [schedule_id], |r| Ok((r.get(0)?, r.get(1)?)),
+        ).optional()
+    }
+
+    pub(crate) fn family_schedule_ids(&self, external_only: bool) -> Result<HashSet<Id>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT schedule_id FROM family_schedule WHERE NOT ?1 OR card_id IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([external_only], |r| r.get(0))?;
+        rows.collect()
+    }
+
+    pub(crate) fn family_schedule_labels(&self, member_id: Id) -> Result<Vec<(Id, String)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT f.schedule_id, COALESCE(a.name, c.alias, 'Sin cuenta') FROM family_schedule f
+             JOIN schedule s ON s.id = f.schedule_id LEFT JOIN account a ON a.id = s.account_id
+             LEFT JOIN family_card c ON c.id = f.card_id WHERE f.member_id = ?1 ORDER BY f.schedule_id",
+        )?;
+        let rows = stmt.query_map([member_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
     }
 
     pub fn family_members(&self) -> Result<Vec<FamilyMember>> {

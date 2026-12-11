@@ -1,5 +1,5 @@
 use super::{Result, ServiceError};
-use crate::{Entry, Frequency, Id, Recurrence, Schedule, WeekendMode, domain::schedule, store::{EntryRow, Store}};
+use crate::{Entry, Frequency, Id, Recurrence, Schedule, WeekendMode, domain::schedule, store::{EntryRow, FamilyCharge, Store}};
 use chrono::{Months, NaiveDate, NaiveDateTime};
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
@@ -14,11 +14,17 @@ pub struct UpcomingView { pub schedule_id: Id, pub name: String, pub date: Naive
 #[serde(rename_all = "camelCase")]
 pub struct ReminderView { pub id: String, pub title: String, pub body: String, pub fire_at: NaiveDateTime }
 fn account_names(store: &Store) -> Result<HashMap<Id, String>> { Ok(store.list_accounts()?.into_iter().map(|a| (a.id, a.name)).collect()) }
-fn upcoming_items(store: &Store, today: NaiveDate, days: i64) -> Result<Vec<schedule::UpcomingItem>> { Ok(schedule::upcoming(&store.list_schedules()?, &store.account_balances()?, today, days)) }
+fn upcoming_items(store: &Store, today: NaiveDate, days: i64) -> Result<Vec<schedule::UpcomingItem>> {
+    let external = store.family_schedule_ids(true)?;
+    let mut schedules = store.list_schedules()?;
+    schedules.retain(|s| !external.contains(&s.id));
+    Ok(schedule::upcoming(&schedules, &store.account_balances()?, today, days))
+}
 pub fn schedule_views(store: &Store) -> Result<Vec<ScheduleView>> {
     let accounts = account_names(store)?;
     let payees: HashMap<_, _> = store.list_payees()?.into_iter().map(|p| (p.id, p.name)).collect();
-    Ok(store.list_schedules()?.into_iter().map(|schedule| {
+    let family = store.family_schedule_ids(false)?;
+    Ok(store.list_schedules()?.into_iter().filter(|s| !family.contains(&s.id)).map(|schedule| {
         let next_date = schedule::effective_next_date(&schedule);
         let label = if schedule.completed { "Terminado".to_owned() } else { let mut label = schedule.recurrence.as_ref().map(|r| r.describe()).unwrap_or_default(); if let Some(date) = next_date { label.push_str(&format!(" · próximo {}", date.format("%d.%m.%Y"))); }
         if schedule.auto_post { label.push_str(" · automático"); } label };
@@ -37,17 +43,55 @@ pub fn reminders(store: &Store, now: NaiveDateTime, days_before: i64, hour: u32)
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkipResult { pub previous_next_date: Option<NaiveDate>, pub next_date: Option<NaiveDate>, pub completed: bool, pub skipped: usize }
-fn post(store: &Store, id: Id) -> Result<EntryRow> {
+enum Posted {
+    Movement { entry: EntryRow, family_charge: Option<Id> },
+    External(Id),
+}
+
+fn post(store: &Store, id: Id) -> Result<Posted> {
     let mut s = store.get_schedule(id)?.ok_or(ServiceError::NotFound)?;
     let date = schedule::effective_next_date(&s).ok_or(ServiceError::CompletedSchedule)?;
-    let category_id = match (s.category_id, s.payee_id) { (None, Some(id)) => store.suggested_category(id)?, (category, _) => category };
-    let entry = Entry { id: 0, date, amount: s.amount, notes: String::new(), cleared: false, account_id: s.account_id, category_id, payee_id: s.payee_id, schedule_id: Some(id) };
-    let entry_id = store.insert_entry(&entry)?;
+    let link = store.family_schedule(id)?;
+    let result = if let Some((member, Some(card))) = link {
+        let amount = s.amount.checked_neg().ok_or(ServiceError::Invalid("Importe fuera de rango"))?;
+        let id = store.insert_external_charge(member, card, date, &s.name, amount)?
+            .ok_or(ServiceError::Invalid("La tarjeta no pertenece a este familiar"))?;
+        Posted::External(id)
+    } else {
+        if link.is_some() && (s.account_id.is_none() || s.amount >= 0) {
+            return Err(ServiceError::Invalid("La suscripción familiar necesita una cuenta y un importe de gasto"));
+        }
+        let category_id = match (s.category_id, s.payee_id) { (None, Some(id)) => store.suggested_category(id)?, (category, _) => category };
+        let entry = Entry { id: 0, date, amount: s.amount, notes: String::new(), cleared: false, account_id: s.account_id, category_id, payee_id: s.payee_id, schedule_id: Some(id) };
+        let entry_id = store.insert_entry(&entry)?;
+        let family_charge = link.map(|(member, _)| store.attach_family_charge(member, entry_id)).transpose()?;
+        let entry = store.entry_row(entry_id)?.ok_or(ServiceError::NotFound)?;
+        Posted::Movement { entry, family_charge }
+    };
     schedule::advance(&mut s);
     store.update_schedule(&s)?;
-    store.entry_row(entry_id)?.ok_or(ServiceError::NotFound)
+    Ok(result)
 }
-pub fn post_schedule(store: &mut Store, id: Id, _today: NaiveDate) -> Result<EntryRow> { store.transaction(|store| post(store, id)) }
+
+pub fn post_schedule(store: &mut Store, id: Id, _today: NaiveDate) -> Result<EntryRow> {
+    store.transaction(|store| match post(store, id)? {
+        Posted::Movement { entry, .. } => Ok(entry),
+        Posted::External(_) => Err(ServiceError::Invalid("Registra ese cobro en Familia")),
+    })
+}
+
+pub fn post_family_subscription(store: &mut Store, member_id: Id, id: Id) -> Result<FamilyCharge> {
+    store.transaction(|store| {
+        if !store.family_schedule(id)?.is_some_and(|(member, _)| member == member_id) {
+            return Err(ServiceError::NotFound);
+        }
+        let charge_id = match post(store, id)? {
+            Posted::Movement { family_charge: Some(id), .. } | Posted::External(id) => id,
+            Posted::Movement { family_charge: None, .. } => return Err(ServiceError::NotFound),
+        };
+        store.family_charge(charge_id)?.ok_or(ServiceError::NotFound)
+    })
+}
 pub fn skip_schedule(store: &mut Store, id: Id, through: Option<NaiveDate>) -> Result<SkipResult> {
     store.transaction(|store| {
         let mut s = store.get_schedule(id)?.ok_or(ServiceError::NotFound)?;

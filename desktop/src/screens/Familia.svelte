@@ -5,7 +5,7 @@
   import Icon from "../components/Icon.svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
-  import { familyPayment, familyMonthTotal } from "../lib/family";
+  import { familyPayment, familyMonthTotal, validateFamilyAlias, duplicateCard } from "../lib/family";
   import { money } from "../lib/format";
   import { parseCents } from "../lib/quick-parse";
 
@@ -25,6 +25,11 @@
   let editorInput = $state<HTMLInputElement>();
   let editorTrigger: HTMLButtonElement | undefined;
   async function openEditor(next: Editor, trigger: HTMLButtonElement) {
+    notice = "";
+    if (editor !== next && (next === "expense" || next === "subscription")) {
+      frequency = "monthly";
+      autoPost = false;
+    }
     editorTrigger = trigger;
     editor = next;
     error = "";
@@ -33,9 +38,19 @@
   }
   async function closeEditor() {
     editor = null;
+    error = "";
+    name = alias = concept = amount = "";
+    frequency = "monthly";
+    autoPost = false;
+    date = today;
     await tick();
+    if (!busy) restoreFocus();
+  }
+
+  function restoreFocus() {
     if (editorTrigger?.isConnected) editorTrigger.focus();
     else document.getElementById("family-person")?.focus();
+    editorTrigger = undefined;
   }
   let frequency = $state<api.Frequency>("monthly");
   let autoPost = $state(false);
@@ -50,7 +65,25 @@
   const dateLabel = (value: string) => value.split("-").reverse().join("/");
 
   onMount(() => { void api.today().then(value => { today = date = value; }).catch(report); });
-  const report = (err: unknown) => { error = String(err); };
+  function report(err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("UNIQUE constraint failed: family_card.member_id, family_card.alias")) {
+      error = duplicateCard;
+    } else if (/constraint failed|SQLITE_/i.test(message)) {
+      error = "No se pudo completar la operación. Revisa los datos e inténtalo de nuevo.";
+    } else {
+      error = message;
+    }
+    if (editor === "card" && error === duplicateCard) editorInput?.select();
+  }
+
+  function escapeEditor(event: KeyboardEvent) {
+    if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented && editor && !busy
+      && event.target instanceof Element && event.target.closest(".editor")) {
+      event.preventDefault();
+      void closeEditor();
+    }
+  }
 
   $effect(() => {
     void app.version; void revision;
@@ -75,6 +108,10 @@
 
   function selectMember(id: number) {
     if (id === memberId) return;
+    editorTrigger = undefined;
+    notice = error = name = "";
+    frequency = "monthly";
+    autoPost = false;
     details = null;
     method = "";
     concept = amount = alias = "";
@@ -87,13 +124,18 @@
     busy = true; error = ""; notice = "";
     try { await work(); revision += 1; }
     catch (err) { report(err); }
-    finally { busy = false; }
+    finally {
+      busy = false;
+      await tick();
+      if (!editor && editorTrigger) restoreFocus();
+    }
   }
 
   function createMember(event: SubmitEvent) {
     event.preventDefault();
     void run(async () => {
-      const member = await api.addFamilyMember(name);
+      if (!name.trim()) throw new Error("Escribe el nombre del familiar.");
+      const member = await api.addFamilyMember(name.trim());
       members = [...members, member];
       selectMember(member.id);
       name = "";
@@ -107,11 +149,12 @@
     const id = memberId;
     if (id === undefined) return;
     void run(async () => {
-      const card = await api.addFamilyCard(id, alias);
+      const label = validateFamilyAlias(alias, details?.cards ?? []);
+      const card = await api.addFamilyCard(id, label);
       if (details) details.cards = [...details.cards, card];
       method = `external:${card.id}`;
       alias = "";
-      notice = "Tarjeta externa agregada";
+      notice = `Tarjeta «${card.alias}» guardada y seleccionada como método de pago.`;
       await closeEditor();
     });
   }
@@ -121,10 +164,11 @@
     const id = memberId;
     if (id === undefined) return;
     const payment = familyPayment(method);
-    const draftName = concept;
+    const draftName = concept.trim();
     const draftDate = date;
     const draftKind = editor;
     void run(async () => {
+      if (!draftName) throw new Error("Escribe el concepto.");
       const cents = parseCents(amount);
       if (!cents || cents <= 0) throw new Error("Escribe un importe mayor que cero.");
       if (!payment) throw new Error("Selecciona un método de pago.");
@@ -158,6 +202,8 @@
     });
   }
 </script>
+
+<svelte:window onkeydown={escapeEditor} />
 
 <div class="family-topbar">
   <Topbar title="Familia" sub="Gastos y suscripciones">
@@ -195,6 +241,16 @@
           onclick={e => openEditor("card", e.currentTarget)}><Icon name="card" /> Tarjeta externa</button>
       {/if}
     </div>
+    {#if details}
+      <div class="cards-summary">
+        <span class="muted">Tarjetas externas ({details.cards.length})</span>
+        {#each details.cards as card (card.id)}
+          <span class="card-alias"><Icon name="card" />{card.alias}</span>
+        {:else}
+          <span class="muted">Sin tarjetas guardadas</span>
+        {/each}
+      </div>
+    {/if}
   </section>
 {:else if !loading && editor === null}
   <section class="card" aria-labelledby="family-empty-title">
@@ -208,16 +264,16 @@
     <div class="card-h">
       <h2 id="family-editor-title">{editor === "expense" ? "Registrar gasto" : editor === "subscription" ? "Nueva suscripción" : editor === "member" ? "Agregar familiar" : "Agregar tarjeta externa"}</h2>
     </div>
-    {#if error}<p class="err" role="alert">{error}</p>{/if}
+    {#if error}<p id="family-error" class="err" role="alert">{error}</p>{/if}
     {#if editor === "member" || editor === "card"}
-      <form aria-labelledby="family-editor-title" onsubmit={editor === "member" ? createMember : createCard}>
+      <form class="compact" aria-labelledby="family-editor-title" onsubmit={editor === "member" ? createMember : createCard}>
         {#if editor === "member"}
           <label class="field narrow" for="family-name">Nombre del familiar
             <input class="input" bind:this={editorInput} id="family-name" name="name" bind:value={name} maxlength="80" placeholder="Ej. Mamá" required />
           </label>
         {:else}
           <label class="field narrow" for="family-card">Alias de la tarjeta
-            <input class="input" bind:this={editorInput} id="family-card" name="alias" aria-describedby="family-card-hint" bind:value={alias} maxlength="80" placeholder="Ej. Tarjeta de mamá" required />
+            <input class="input" bind:this={editorInput} id="family-card" name="alias" aria-invalid={error ? "true" : undefined} aria-describedby={error ? "family-card-hint family-error" : "family-card-hint"} oninput={() => error = ""} bind:value={alias} maxlength="80" placeholder="Ej. Tarjeta de mamá" required />
             <small id="family-card-hint">Usa un nombre que reconozcas, no el número de la tarjeta.</small>
           </label>
         {/if}
@@ -337,5 +393,10 @@
   .family-row .grow { min-width: min(8rem, 100%); overflow-wrap: anywhere; }
   .family-row .merchant { --c: var(--brand); }
   .family-row .num { white-space: nowrap; }
-  .status:empty { margin: 0; }
+  .cards-summary, .card-alias { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+  .cards-summary { flex-basis: 100%; margin-top: var(--space-2); column-gap: var(--space-3); }
+  .card-alias, .status { overflow-wrap: anywhere; }
+  .compact .form-actions { justify-content: flex-start; }
+  .status:empty { display: none; }
+  .status:not(:empty) { margin-bottom: var(--space-3); }
 </style>

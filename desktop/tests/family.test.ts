@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { familyPayment, familyMonthTotal } from "../src/lib/family.ts";
+import { familyPayment, familyMonthTotal, validateFamilyAlias } from "../src/lib/family.ts";
 
 test("same numeric id remains distinct across personal and external payment menus", () => {
   assert.deepEqual(familyPayment("personal:2"), { kind: "personal", accountId: 2 });
@@ -16,4 +16,10 @@ test("the family monthly total includes both payment methods and only the select
     { date: "2027-01-01", amount: 9_900 },
     { date: "2026-11-30", amount: 1_000 },
   ], "2026-12"), 29_800);
+});
+
+test("card aliases are trimmed and unique within the selected family member", () => {
+  assert.equal(validateFamilyAlias(" Banco ", []), "Banco");
+  assert.throws(() => validateFamilyAlias(" Banco ", [{ alias: "Banco" }]), /ya tiene una tarjeta/);
+  assert.throws(() => validateFamilyAlias("  ", []), /Escribe un alias/);
 });

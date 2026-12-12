@@ -69,6 +69,63 @@ pub struct FamilySubscription {
     pub frequency: Option<Frequency>,
     pub next_date: Option<NaiveDate>,
     pub auto_post: bool,
+    pub start: Option<NaiveDate>,
+    pub account_id: Option<Id>,
+    pub card_id: Option<Id>,
+    pub active: bool,
+}
+
+/// Edits only a subscription belonging to the selected family member.
+/// Completed subscriptions stay completed even when their recurrence is edited.
+pub fn update_family_subscription(store: &mut Store, member_id: Id, id: Id, draft: FamilySubscriptionDraft) -> Result<()> {
+    let name = draft.name.trim();
+    if name.is_empty() { return Err(ServiceError::Invalid("Escribe el nombre de la suscripción")); }
+    if draft.amount <= 0 { return Err(ServiceError::Invalid("El importe debe ser mayor que cero")); }
+    store.transaction(|store| {
+        let (_, old_card) = store.family_schedule(id)?.filter(|(member, _)| *member == member_id).ok_or(ServiceError::NotFound)?;
+        let schedule = store.get_schedule(id)?.ok_or(ServiceError::NotFound)?;
+        let was_completed = schedule.completed;
+        let (account_id, card_id, payee_id) = match draft.payment {
+            FamilyPayment::Personal { account_id } => {
+                let account = store.get_account(account_id)?.ok_or(ServiceError::NotFound)?;
+                if account.closed { return Err(ServiceError::Invalid("La cuenta está cerrada")); }
+                (Some(account_id), None, store.find_or_create_payee(name)?)
+            }
+            FamilyPayment::External { card_id } => {
+                if !store.family_cards(member_id)?.iter().any(|card| card.id == card_id) {
+                    return Err(ServiceError::Invalid("La tarjeta no pertenece a este familiar"));
+                }
+                (None, Some(card_id), None)
+            }
+        };
+        let mut updated = super::schedules::apply_draft(Some(schedule.clone()), payee_id, &super::schedules::ScheduleDraft {
+            name: name.to_owned(), amount: -draft.amount, account_id: account_id.unwrap_or(0), category_id: None,
+            payee: String::new(), frequency: draft.frequency, interval: 1, start: draft.start,
+            skip_weekend: false, auto_post: draft.auto_post,
+        });
+        updated.account_id = account_id;
+        updated.payee_id = payee_id;
+        if was_completed {
+            updated.completed = true;
+            updated.next_date = None;
+            updated.auto_post = false;
+        }
+        // Link the card first so clearing account_id is not mistaken for account removal.
+        if old_card != card_id { store.update_family_schedule_card(id, member_id, card_id)?; }
+        store.update_schedule(&updated)?;
+        Ok(())
+    })
+}
+
+/// Removes a recurring definition while leaving previously recorded charges untouched.
+pub fn delete_family_subscription(store: &mut Store, member_id: Id, id: Id) -> Result<()> {
+    store.transaction(|store| {
+        if !store.family_schedule(id)?.is_some_and(|(member, _)| member == member_id) {
+            return Err(ServiceError::NotFound);
+        }
+        store.delete_schedule(id)?;
+        Ok(())
+    })
 }
 
 pub fn add_family_subscription(store: &mut Store, member_id: Id, draft: FamilySubscriptionDraft) -> Result<Id> {
@@ -131,6 +188,8 @@ pub fn family_subscriptions(store: &Store, member_id: Id) -> Result<Vec<FamilySu
             id, name: s.name.clone(), amount: s.amount.saturating_neg(), payment_label,
             next_date: schedule::effective_next_date(&s),
             frequency: s.recurrence.as_ref().map(|rule| rule.frequency), auto_post: s.auto_post,
+            start: s.recurrence.as_ref().map(|rule| rule.start), account_id: s.account_id,
+            card_id: store.family_schedule(id)?.and_then(|(_, card_id)| card_id), active: !s.completed,
         })
     }).collect()
 }

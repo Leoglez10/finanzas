@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import Topbar from "../components/Topbar.svelte";
   import Kpi from "../components/Kpi.svelte";
   import Icon from "../components/Icon.svelte";
+  import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
   import { familyPayment, familyMonthTotal, validateFamilyAlias, duplicateCard } from "../lib/family";
@@ -59,10 +60,39 @@
   let error = $state("");
   let notice = $state("");
   let revision = $state(0);
+  let selectedSubscription = $state<api.FamilySubscription | null>(null);
+  let subscriptionTrigger: HTMLButtonElement | undefined;
+  let subscriptionHoverTimer: ReturnType<typeof setTimeout> | undefined;
   const accounts = $derived(app.accounts.filter(account => !account.closed));
   const monthTotal = $derived(familyMonthTotal(details?.charges ?? [], today.slice(0, 7)));
   const frequencies: Record<api.Frequency, string> = { daily: "Diaria", weekly: "Semanal", monthly: "Mensual", yearly: "Anual" };
   const dateLabel = (value: string) => value.split("-").reverse().join("/");
+
+  function openSubscription(subscription: api.FamilySubscription, trigger: HTMLButtonElement) {
+    clearTimeout(subscriptionHoverTimer);
+    subscriptionHoverTimer = undefined;
+    if (!trigger.isConnected || busy || selectedSubscription) return;
+    subscriptionTrigger = trigger;
+    selectedSubscription = subscription;
+  }
+
+  async function closeSubscription() {
+    clearTimeout(subscriptionHoverTimer);
+    subscriptionHoverTimer = undefined;
+    selectedSubscription = null;
+    await tick();
+    if (subscriptionTrigger?.isConnected) subscriptionTrigger.focus();
+    else document.getElementById("family-person")?.focus();
+    subscriptionTrigger = undefined;
+  }
+
+  onDestroy(() => clearTimeout(subscriptionHoverTimer));
+
+
+  function hoverSubscription(subscription: api.FamilySubscription, trigger: HTMLButtonElement) {
+    if (subscriptionHoverTimer || selectedSubscription) return;
+    subscriptionHoverTimer = setTimeout(() => openSubscription(subscription, trigger), 350);
+  }
 
   onMount(() => { void api.today().then(value => { today = date = value; }).catch(report); });
   function report(err: unknown) {
@@ -343,7 +373,11 @@
           <li class="row family-row">
             <span class="merchant"><Icon name="repeat" /></span>
             <div class="grow">
-              <p class="title">{subscription.name}</p>
+              <p class="title"><button class="subscription-open" type="button" aria-haspopup="dialog" disabled={busy} aria-label={`Ver y editar ${subscription.name}`}
+                onclick={event => openSubscription(subscription, event.currentTarget)}
+                onpointermove={event => { if (event.pointerType !== "touch") hoverSubscription(subscription, event.currentTarget); }}
+                onpointerleave={() => { clearTimeout(subscriptionHoverTimer); subscriptionHoverTimer = undefined; }}
+                >{subscription.name}</button></p>
               <p class="meta">{subscription.paymentLabel}{subscription.frequency ? ` · ${frequencies[subscription.frequency]}` : ""}
                 · {subscription.nextDate ? `Próximo cobro: ${dateLabel(subscription.nextDate)}` : "Sin próximo cobro"}
                 {subscription.autoPost && subscription.nextDate ? " · Registro automático" : ""}</p>
@@ -377,11 +411,24 @@
   </section>
 {/if}
 
+{#if selectedSubscription && memberId !== undefined}
+  <FamilySubscriptionDialog subscription={selectedSubscription} {memberId} {accounts} cards={details?.cards ?? []}
+    onClose={closeSubscription}
+    onSaved={deleted => {
+      if (deleted) subscriptionTrigger = undefined;
+      notice = deleted ? "Suscripción eliminada. Los cobros anteriores se conservaron." : "Suscripción actualizada.";
+      revision += 1;
+    }} />
+{/if}
+
 <style>
   .family-topbar :global(.topbar), .family-topbar :global(.actions) { flex-wrap: wrap; }
   .family-context, .family-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
   .family-context > .field { flex: 1 1 12rem; max-width: 20rem; }
   .family-context, .editor, .family-kpis, section.card { margin-bottom: var(--space-3); }
+  .subscription-open { padding: 0; border: 0; color: inherit; background: none; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
+  .subscription-open:hover { text-decoration: underline; text-underline-offset: .15em; }
+  .subscription-open:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 2px; }
   .family-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-3); }
   .narrow { max-width: 27rem; }

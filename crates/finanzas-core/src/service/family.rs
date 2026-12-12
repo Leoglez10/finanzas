@@ -3,6 +3,24 @@ use crate::{Cents, Frequency, Id, Recurrence, Schedule, WeekendMode, domain::sch
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
+pub fn update_family_card(
+    store: &mut Store, member_id: Id, id: Id, alias: &str, last_four: Option<&str>,
+) -> Result<crate::store::FamilyCard> {
+    let alias = alias.trim();
+    if alias.is_empty() { return Err(ServiceError::Invalid("Escribe un alias para la tarjeta")); }
+    super::validate_last_four(last_four)?;
+    store.update_family_card(member_id, id, alias, last_four)?.ok_or(ServiceError::NotFound)
+}
+
+pub fn add_family_card(
+    store: &mut Store, member_id: Id, alias: &str, last_four: Option<&str>,
+) -> Result<crate::store::FamilyCard> {
+    let alias = alias.trim();
+    if alias.is_empty() { return Err(ServiceError::Invalid("Escribe un alias para la tarjeta")); }
+    super::validate_last_four(last_four)?;
+    store.add_family_card_with_last_four(member_id, alias, last_four).map_err(Into::into)
+}
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FamilyPayment {

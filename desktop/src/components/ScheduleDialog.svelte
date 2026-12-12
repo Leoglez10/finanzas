@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cardLabel } from "../lib/card-number";
   import { untrack } from "svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
@@ -67,7 +68,7 @@
         <!-- svelte-ignore a11y_autofocus (inside a modal <dialog> autofocus picks the first field, as intended) -->
         <label class="field">Nombre<input class="input" bind:value={name} placeholder="Renta" autofocus /></label>
         <label class="field">Monto<input class="input num" bind:value={amount} inputmode="decimal" placeholder="1,250.50" aria-describedby="schedule-hint" /><small id="schedule-hint">Coma para miles, punto para centavos</small></label>
-        <label class="field">Cuenta<select class="input" bind:value={accountId}>{#each app.accounts.filter(a => !a.closed) as a (a.id)}<option value={a.id}>{a.name}</option>{/each}</select></label>
+        <label class="field">Cuenta<select class="input" bind:value={accountId}>{#each app.accounts.filter(a => !a.closed) as a (a.id)}<option value={a.id}>{cardLabel(a.name, a.lastFour)}</option>{/each}</select></label>
         <label class="field">Categoría
           <select class="input" bind:value={categoryId}>
             <option value={null}>Sin categoría</option>

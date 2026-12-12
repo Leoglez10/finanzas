@@ -14,7 +14,7 @@ const IVA: f64 = 1.16;
 #[serde(rename_all = "camelCase", default)]
 pub struct CardTerms {
     pub credit_limit: Option<Cents>, pub cut_day: Option<u32>, pub due_day: Option<u32>,
-    pub annual_rate: Option<i64>, pub min_payment: Option<i64>,
+    pub annual_rate: Option<i64>, pub min_payment: Option<i64>, pub last_four: Option<String>,
 }
 /// A purchase split into monthly charges; `annual_rate` 0 means without interest (MSI).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -140,6 +140,7 @@ pub fn debts(store: &Store, today: NaiveDate) -> Result<DebtsView> {
 pub fn set_card_terms(store: &Store, account_id: Id, terms: Option<CardTerms>) -> Result<()> {
     if !store.account_exists(account_id)? { return Err(ServiceError::NotFound); }
     if let Some(t) = &terms {
+        super::validate_last_four(t.last_four.as_deref())?;
         if t.credit_limit.is_some_and(|l| l <= 0) { return Err(invalid("El límite debe ser mayor a cero")); }
         if [t.cut_day, t.due_day].into_iter().flatten().any(|d| !(1..=31).contains(&d)) { return Err(invalid("El día debe estar entre 1 y 31")); }
         if t.annual_rate.is_some_and(|r| !(0..=100_000).contains(&r)) { return Err(invalid("La tasa debe estar entre 0% y 1000%")); }
@@ -163,3 +164,13 @@ pub fn save_installment(store: &mut Store, id: Option<Id>, draft: InstallmentDra
 
 /// Returns the removed plan, for undo.
 pub fn delete_installment(store: &mut Store, id: Id) -> Result<Installment> { store.remove_installment(id)?.ok_or(ServiceError::NotFound) }
+
+/// Clients that edit only financial terms must not overwrite the card identifier.
+pub fn set_financial_terms(store: &mut Store, account_id: Id, mut terms: Option<CardTerms>) -> Result<()> {
+    store.transaction(|store| {
+        if let Some(t) = &mut terms {
+            t.last_four = store.card_terms()?.remove(&account_id).and_then(|old| old.last_four);
+        }
+        set_card_terms(store, account_id, terms)
+    })
+}

@@ -19,6 +19,13 @@ pub use overview::*;
 pub use schedules::*;
 pub use entries::{add_entry, update_entry, delete_entry, EntryChanges, NewEntry};
 
+fn validate_last_four(value: Option<&str>) -> Result<()> {
+    if value.is_some_and(|digits| digits.len() != 4 || !digits.bytes().all(|byte| byte.is_ascii_digit())) {
+        return Err(ServiceError::Invalid("Escribe exactamente 4 dígitos del 0 al 9"));
+    }
+    Ok(())
+}
+
 #[derive(Debug)]
 pub enum ServiceError {
     Store(rusqlite::Error),

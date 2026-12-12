@@ -127,7 +127,7 @@ fn v1_migration_preserves_ledger_and_new_wishes_survive_reopen() {
     store.insert_entry(&Entry { id: 0, date: today(), amount: 12345, notes: "Preserve".into(), cleared: true, account_id: Some(account), category_id: None, payee_id: None, schedule_id: None }).unwrap();
     drop(store);
     let conn = rusqlite::Connection::open(&path).unwrap();
-    conn.execute_batch("DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish; PRAGMA user_version=1;").unwrap();
+    conn.execute_batch("DROP TABLE credit_card; DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish; PRAGMA user_version=1;").unwrap();
     drop(conn);
     let mut migrated = Store::open(&path).unwrap();
     assert_eq!(migrated.account_balances().unwrap()[&account], 12345);
@@ -138,7 +138,7 @@ fn v1_migration_preserves_ledger_and_new_wishes_survive_reopen() {
     assert_eq!(reopened.account_balances().unwrap()[&account], 12345);
     drop(reopened);
     let conn = rusqlite::Connection::open(&path).unwrap();
-    assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 12);
+    assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 13);
     drop(conn);
     std::fs::remove_file(path).unwrap();
 }

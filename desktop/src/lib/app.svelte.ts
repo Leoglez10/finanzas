@@ -26,7 +26,10 @@ export function applyAppearance(settings: api.Settings) {
 
 async function refreshAccounts() {
   const [accounts, upcoming, profiles, debts] = await Promise.all([api.accountsOverview(), api.upcoming(), api.profiles(), api.debts()]);
-  app.accounts = accounts; app.cards = debts.debts.filter(d => d.isCard); app.overdue = upcoming.filter(u => u.overdue).length; app.profiles = profiles;
+  app.cards = debts.debts.filter(d => d.isCard);
+  const suffixes = new Map(app.cards.map(card => [card.accountId, card.terms?.lastFour]));
+  app.accounts = accounts.map(account => ({ ...account, lastFour: suffixes.get(account.id) }));
+  app.overdue = upcoming.filter(u => u.overdue).length; app.profiles = profiles;
 }
 async function tick() {
   // The app stays open for days in the tray: roll `today` over at midnight, or new entries keep the launch date.

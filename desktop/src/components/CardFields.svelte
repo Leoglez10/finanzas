@@ -2,7 +2,7 @@
   // Credit-card terms: every field optional. Used when creating an account and when editing a card.
   import type { CardForm } from "../lib/debts";
   let { form = $bindable() }: { form: CardForm } = $props();
-  let incomplete = $derived(Object.values(form).some(v => !v.trim()));
+  let incomplete = $derived([form.limit, form.cutDay, form.dueDay, form.rate, form.minPayment].some(v => !v.trim()));
 </script>
 
 <div class="two">
@@ -15,6 +15,8 @@
   <label class="field"><span>Día límite de pago <span class="opt">· opcional</span></span><input class="input num" bind:value={form.dueDay} inputmode="numeric" placeholder="25" /></label>
   <label class="field"><span>Pago mínimo <span class="opt">· opcional</span></span><input class="input num" bind:value={form.minPayment} inputmode="decimal" placeholder="10 %" /></label>
 </div>
+<label class="field"><span>Últimos 4 dígitos <span class="opt">· opcional</span></span><input class="input num" bind:value={form.lastFour} inputmode="numeric" autocomplete="off" placeholder="0042" />
+  <small>Solo guardamos estos 4 dígitos para identificar la tarjeta.</small></label>
 {#if incomplete}<p class="card-note" role="note">Todo es opcional. Si agregas el límite, las fechas y la tasa, la app puede recomendarte cuánto pagar y cómo evitar intereses.</p>{/if}
 
 <style>

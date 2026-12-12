@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import * as api from "../lib/api";
   import { familyPayment, familyPaymentKey } from "../lib/family";
+  import { cardLabel } from "../lib/card-number";
   import { parseCents } from "../lib/quick-parse";
   import { money } from "../lib/format";
 
@@ -95,8 +96,8 @@
       </select></div>
       <div class="field"><label for="subscription-payment">Método de pago</label><select id="subscription-payment" class="input" bind:value={paymentValue} disabled={busy} required>
         <option value="">Selecciona un método</option>
-        {#if accounts.length}<optgroup label="Cuentas personales">{#each accounts as account}<option value={`personal:${account.id}`}>{account.name}</option>{/each}</optgroup>{/if}
-        {#if cards.length}<optgroup label="Tarjetas externas">{#each cards as card}<option value={`external:${card.id}`}>{card.alias}</option>{/each}</optgroup>{/if}
+        {#if accounts.length}<optgroup label="Cuentas personales">{#each accounts as account}<option value={`personal:${account.id}`}>{cardLabel(account.name, account.lastFour)}</option>{/each}</optgroup>{/if}
+        {#if cards.length}<optgroup label="Tarjetas externas">{#each cards as card}<option value={`external:${card.id}`}>{cardLabel(card.alias, card.lastFour)}</option>{/each}</optgroup>{/if}
       </select></div>
     </div>
     <label class="auto"><input type="checkbox" bind:checked={autoPost} disabled={busy || !subscription.active} /> Registrar cobros automáticamente</label>

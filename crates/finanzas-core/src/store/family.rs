@@ -18,6 +18,7 @@ pub struct FamilyCard {
     pub id: Id,
     pub member_id: Id,
     pub alias: String,
+    pub last_four: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -144,20 +145,35 @@ impl Store {
 
     pub fn family_cards(&self, member_id: Id) -> Result<Vec<FamilyCard>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, member_id, alias FROM family_card WHERE member_id = ?1 ORDER BY id",
+            "SELECT id, member_id, alias, last_four FROM family_card WHERE member_id = ?1 ORDER BY id",
         )?;
         let rows = stmt.query_map([member_id], |r| {
-            Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)? })
+            Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)? })
         })?;
         rows.collect()
     }
 
     pub fn add_family_card(&self, member_id: Id, alias: &str) -> Result<FamilyCard> {
+        self.add_family_card_with_last_four(member_id, alias, None)
+    }
+
+    pub fn add_family_card_with_last_four(&self, member_id: Id, alias: &str, last_four: Option<&str>) -> Result<FamilyCard> {
         let alias = alias.trim();
         self.conn.query_row(
-            "INSERT INTO family_card(member_id, alias) VALUES (?1, ?2) RETURNING id, member_id, alias",
-            params![member_id, alias],
-            |r| Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)? }),
+            "INSERT INTO family_card(member_id, alias, last_four) VALUES (?1, ?2, ?3) RETURNING id, member_id, alias, last_four",
+            params![member_id, alias, last_four],
+            |r| Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)? }),
         )
+    }
+
+    pub(crate) fn update_family_card(
+        &self, member_id: Id, id: Id, alias: &str, last_four: Option<&str>,
+    ) -> Result<Option<FamilyCard>> {
+        self.conn.query_row(
+            "UPDATE family_card SET alias = ?3, last_four = ?4 WHERE member_id = ?1 AND id = ?2
+             RETURNING id, member_id, alias, last_four",
+            params![member_id, id, alias.trim(), last_four],
+            |r| Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)? }),
+        ).optional()
     }
 }

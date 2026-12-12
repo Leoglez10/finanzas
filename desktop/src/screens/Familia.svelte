@@ -7,6 +7,7 @@
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
   import { familyPayment, familyMonthTotal, validateFamilyAlias, duplicateCard } from "../lib/family";
+  import { cardLabel, parseLastFour } from "../lib/card-number";
   import { money } from "../lib/format";
   import { parseCents } from "../lib/quick-parse";
 
@@ -16,6 +17,8 @@
   let memberId = $state<number | undefined>(requestedMember > 0 ? requestedMember : undefined);
   let name = $state("");
   let alias = $state("");
+  let lastFour = $state("");
+  let editingCardId = $state<number | null>(null);
   let concept = $state("");
   let method = $state("");
   let amount = $state("");
@@ -41,6 +44,8 @@
     editor = null;
     error = "";
     name = alias = concept = amount = "";
+    lastFour = "";
+    editingCardId = null;
     frequency = "monthly";
     autoPost = false;
     date = today;
@@ -144,7 +149,8 @@
     autoPost = false;
     details = null;
     method = "";
-    concept = amount = alias = "";
+    concept = amount = alias = lastFour = "";
+    editingCardId = null;
     date = today;
     memberId = id;
   }
@@ -179,14 +185,27 @@
     const id = memberId;
     if (id === undefined) return;
     void run(async () => {
-      const label = validateFamilyAlias(alias, details?.cards ?? []);
-      const card = await api.addFamilyCard(id, label);
-      if (details) details.cards = [...details.cards, card];
-      method = `external:${card.id}`;
-      alias = "";
-      notice = `Tarjeta «${card.alias}» guardada y seleccionada como método de pago.`;
+      const label = validateFamilyAlias(alias, details?.cards ?? [], editingCardId ?? undefined);
+      const digits = parseLastFour(lastFour);
+      const card = editingCardId === null
+        ? await api.addFamilyCard(id, label, digits)
+        : await api.updateFamilyCard(id, editingCardId, label, digits);
+      if (details) details.cards = editingCardId === null
+        ? [...details.cards, card]
+        : details.cards.map(existing => existing.id === card.id ? card : existing);
+      if (editingCardId === null) method = `external:${card.id}`;
+      notice = editingCardId === null
+        ? `Tarjeta «${card.alias}» guardada y seleccionada como método de pago.`
+        : `Tarjeta «${card.alias}» actualizada.`;
       await closeEditor();
     });
+  }
+
+  function editCard(card: api.FamilyCard, trigger: HTMLButtonElement) {
+    void openEditor("card", trigger);
+    alias = card.alias;
+    lastFour = card.lastFour ?? "";
+    editingCardId = card.id;
   }
 
   function addItem(event: SubmitEvent) {
@@ -268,14 +287,15 @@
         onclick={e => openEditor("member", e.currentTarget)}><Icon name="plus" /> Familiar</button>
       {#if details}
         <button class="btn" type="button" disabled={busy} aria-expanded={editor === "card"}
-          onclick={e => openEditor("card", e.currentTarget)}><Icon name="card" /> Tarjeta externa</button>
+          onclick={e => { editingCardId = null; alias = lastFour = ""; openEditor("card", e.currentTarget); }}><Icon name="card" /> Tarjeta externa</button>
       {/if}
     </div>
     {#if details}
       <div class="cards-summary">
         <span class="muted">Tarjetas externas ({details.cards.length})</span>
         {#each details.cards as card (card.id)}
-          <span class="card-alias"><Icon name="card" />{card.alias}</span>
+          <button class="card-alias card-edit" type="button" disabled={busy} aria-label={`Editar ${cardLabel(card.alias, card.lastFour)}`}
+            onclick={event => editCard(card, event.currentTarget)}><Icon name="card" />{cardLabel(card.alias, card.lastFour)}</button>
         {:else}
           <span class="muted">Sin tarjetas guardadas</span>
         {/each}
@@ -292,7 +312,7 @@
 {#if editor !== null}
   <section class="card editor" aria-labelledby="family-editor-title">
     <div class="card-h">
-      <h2 id="family-editor-title">{editor === "expense" ? "Registrar gasto" : editor === "subscription" ? "Nueva suscripción" : editor === "member" ? "Agregar familiar" : "Agregar tarjeta externa"}</h2>
+      <h2 id="family-editor-title">{editor === "expense" ? "Registrar gasto" : editor === "subscription" ? "Nueva suscripción" : editor === "member" ? "Agregar familiar" : editingCardId === null ? "Agregar tarjeta externa" : "Editar tarjeta externa"}</h2>
     </div>
     {#if error}<p id="family-error" class="err" role="alert">{error}</p>{/if}
     {#if editor === "member" || editor === "card"}
@@ -303,13 +323,19 @@
           </label>
         {:else}
           <label class="field narrow" for="family-card">Alias de la tarjeta
-            <input class="input" bind:this={editorInput} id="family-card" name="alias" aria-invalid={error ? "true" : undefined} aria-describedby={error ? "family-card-hint family-error" : "family-card-hint"} oninput={() => error = ""} bind:value={alias} maxlength="80" placeholder="Ej. Tarjeta de mamá" required />
-            <small id="family-card-hint">Usa un nombre que reconozcas, no el número de la tarjeta.</small>
+            <input class="input" bind:this={editorInput} id="family-card" name="alias" aria-invalid={error && !error.includes("últimos 4 dígitos") ? "true" : undefined} aria-describedby={error ? "family-card-hint family-error" : "family-card-hint"} oninput={() => error = ""} bind:value={alias} maxlength="80" placeholder="Ej. Tarjeta de mamá" required />
+            <small id="family-card-hint">Usa un nombre que reconozcas. No escribas el número completo.</small>
+          </label>
+          <label class="field narrow" for="family-card-last-four">Últimos 4 dígitos (opcional)
+            <input class="input num" id="family-card-last-four" name="lastFour" inputmode="numeric" autocomplete="off"
+              aria-invalid={error.includes("últimos 4 dígitos") ? "true" : undefined} aria-describedby={error.includes("últimos 4 dígitos") ? "family-card-last-four-hint family-error" : "family-card-last-four-hint"}
+              oninput={() => error = ""} bind:value={lastFour} placeholder="Ej. 0042" />
+            <small id="family-card-last-four-hint">Solo los cuatro dígitos finales; puedes dejarlo vacío.</small>
           </label>
         {/if}
         <div class="family-actions form-actions">
           <button class="btn ghost" type="button" disabled={busy} onclick={closeEditor}>Cancelar</button>
-          <button class="btn primary" type="submit" disabled={busy}>{editor === "member" ? "Guardar familiar" : "Guardar tarjeta externa"}</button>
+          <button class="btn primary" type="submit" disabled={busy}>{editor === "member" ? "Guardar familiar" : editingCardId === null ? "Guardar tarjeta externa" : "Guardar cambios"}</button>
         </div>
       </form>
     {:else if details}
@@ -323,12 +349,12 @@
               <option value="" disabled>Seleccionar</option>
               {#if accounts.length}
                 <optgroup label="Mis cuentas y tarjetas">
-                  {#each accounts as account (account.id)}<option value={`personal:${account.id}`}>{account.name}</option>{/each}
+                  {#each accounts as account (account.id)}<option value={`personal:${account.id}`}>{cardLabel(account.name, account.lastFour)}</option>{/each}
                 </optgroup>
               {/if}
               {#if details.cards.length}
                 <optgroup label="Tarjetas del familiar">
-                  {#each details.cards as card (card.id)}<option value={`external:${card.id}`}>{card.alias}</option>{/each}
+                  {#each details.cards as card (card.id)}<option value={`external:${card.id}`}>{cardLabel(card.alias, card.lastFour)}</option>{/each}
                 </optgroup>
               {/if}
             </select>
@@ -443,6 +469,8 @@
   .cards-summary, .card-alias { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .cards-summary { flex-basis: 100%; margin-top: var(--space-2); column-gap: var(--space-3); }
   .card-alias, .status { overflow-wrap: anywhere; }
+  .card-edit { padding: 0; border: 0; color: inherit; background: none; font: inherit; text-align: left; cursor: pointer; }
+  .card-edit:hover { text-decoration: underline; text-underline-offset: .15em; }
   .compact .form-actions { justify-content: flex-start; }
   .status:empty { display: none; }
   .status:not(:empty) { margin-bottom: var(--space-3); }

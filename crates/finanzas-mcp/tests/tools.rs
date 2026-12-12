@@ -316,7 +316,7 @@ fn get_debts_reports_cards_with_their_payments_and_loans() {
     let store = Store::open_in_memory().unwrap();
     let card = store.insert_account(&Account { id:0, name:"Visa".into(), off_budget:false, closed:false, sort_order:1.0 }).unwrap();
     store.insert_entry(&Entry { id:0, date:day(11,2), amount:-300000, notes:String::new(), cleared:true, account_id:Some(card), category_id:None, payee_id:None, schedule_id:None }).unwrap();
-    finanzas_core::service::set_card_terms(&store, card, Some(finanzas_core::service::CardTerms { credit_limit:Some(5000000), cut_day:Some(5), due_day:Some(25), annual_rate:Some(6000), min_payment:Some(1000) })).unwrap();
+    finanzas_core::service::set_card_terms(&store, card, Some(finanzas_core::service::CardTerms { credit_limit:Some(5000000), cut_day:Some(5), due_day:Some(25), annual_rate:Some(6000), min_payment:Some(1000), last_four: None })).unwrap();
     let mut store = store;
     let r = call(&mut store, "get_debts", &json!({}), day(11,10)).unwrap();
     assert_eq!(r["total"], 3000.0);
@@ -379,6 +379,22 @@ fn card_terms_and_installments_can_be_managed_through_tools() {
     let tools = specs();
     let flags = |n: &str| { let t = tools.iter().find(|t| t.name == n).unwrap(); (t.read_only, t.destructive) };
     assert_eq!((flags("set_card_terms"), flags("save_installment"), flags("delete_installment")), ((false,false),(false,false),(false,true)));
+}
+
+#[test]
+fn mcp_card_term_updates_preserve_private_last_four_without_exposing_it() {
+    let mut store = Store::open_in_memory().unwrap();
+    let card = store.insert_account(&Account { id:0, name:"Nu".into(), off_budget:false, closed:false, sort_order:1.0 }).unwrap();
+    let today = day(11,10);
+    finanzas_core::service::set_card_terms(&store, card, Some(finanzas_core::service::CardTerms {
+        last_four: Some("0042".into()), ..Default::default()
+    })).unwrap();
+
+    let account = format!("Account/p{card}");
+    let result = call(&mut store, "set_card_terms", &json!({"accountId":account,"creditLimit":10000}), today).unwrap();
+    assert!(result.get("lastFour").is_none(), "MCP should not expose last four digits");
+    let d = finanzas_core::service::debts(&store, today).unwrap().debts.remove(0);
+    assert_eq!(d.terms.unwrap().last_four.as_deref(), Some("0042"));
 }
 
 #[test]

@@ -32,9 +32,15 @@ pub fn add_family_member(state: State<'_, AppState>, name: String) -> Result<Fam
 }
 
 #[tauri::command(async)]
-pub fn add_family_card(state: State<'_, AppState>, member_id: i64, alias: String) -> Result<FamilyCard, String> {
-    if alias.trim().is_empty() { return Err("Escribe un alias para la tarjeta".into()); }
-    let card = state.with_store(|s| s.add_family_card(member_id, &alias).map_err(|e| e.to_string()))?;
+pub fn add_family_card(state: State<'_, AppState>, member_id: i64, alias: String, last_four: Option<String>) -> Result<FamilyCard, String> {
+    let card = state.with_store(|s| service::add_family_card(s, member_id, &alias, last_four.as_deref()).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(card)
+}
+
+#[tauri::command(async)]
+pub fn update_family_card(state: State<'_, AppState>, member_id: i64, id: i64, alias: String, last_four: Option<String>) -> Result<FamilyCard, String> {
+    let card = state.with_store(|s| service::update_family_card(s, member_id, id, &alias, last_four.as_deref()).map_err(|e| e.to_string()))?;
     state.changed();
     Ok(card)
 }

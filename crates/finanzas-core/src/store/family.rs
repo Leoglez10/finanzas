@@ -95,6 +95,14 @@ impl Store {
         ).optional()
     }
 
+    pub(crate) fn update_family_schedule_card(&self, schedule_id: Id, member_id: Id, card_id: Option<Id>) -> Result<()> {
+        self.conn.execute(
+            "UPDATE family_schedule SET card_id = ?3 WHERE schedule_id = ?1 AND member_id = ?2",
+            params![schedule_id, member_id, card_id],
+        )?;
+        Ok(())
+    }
+
     pub(crate) fn family_schedule_ids(&self, external_only: bool) -> Result<HashSet<Id>> {
         let mut stmt = self.conn.prepare(
             "SELECT schedule_id FROM family_schedule WHERE NOT ?1 OR card_id IS NOT NULL",

@@ -1,7 +1,7 @@
 // In-app updates: GitHub Releases publishes a signed latest.json; the app downloads, verifies and
 // installs it, then restarts. Homebrew installs the app; its cask is marked auto_updates.
 import { check, type Update } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
+import { invoke } from "@tauri-apps/api/core";
 
 type Status = "idle" | "checking" | "none" | "available" | "downloading" | "ready" | "error";
 export const updates = $state({ status: "idle" as Status, version: "", notes: "", progress: 0, error: "" });
@@ -36,4 +36,16 @@ export async function installUpdate() {
   }
 }
 
-export const restart = () => relaunch();
+let restarting = false;
+export async function restart() {
+  if (restarting) return;
+  restarting = true;
+  try {
+    await invoke("restart_after_update");
+  } catch {
+    restarting = false;
+    updates.error = "No se pudo reiniciar Finanzas. Cierra la aplicación y vuelve a abrirla.";
+    updates.status = "error";
+    window.alert(updates.error);
+  }
+}

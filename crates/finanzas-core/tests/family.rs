@@ -116,3 +116,54 @@ fn deleted_family_account_does_not_block_other_automatic_payments() {
     assert!(db.family_charges(member.id).unwrap().is_empty());
     assert_eq!(service::family_subscriptions(&db, member.id).unwrap()[0].next_date, None);
 }
+
+#[test]
+fn family_subscription_edit_and_delete_preserve_charges_and_stopped_state() {
+    let mut db = Store::open_in_memory().unwrap();
+    let member = db.add_family_member("Mamá").unwrap();
+    let other = db.add_family_member("Papá").unwrap();
+    let card = db.add_family_card(member.id, "Tarjeta externa").unwrap();
+    let other_card = db.add_family_card(other.id, "Otra tarjeta").unwrap();
+    let account_id = db.insert_account(&Account {
+        id: 0, name: "Cuenta personal".into(), off_budget: false, closed: false, sort_order: 0.0,
+    }).unwrap();
+    let date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+    let draft = |name: &str, payment, auto_post| FamilySubscriptionDraft {
+        name: name.into(), amount: 19_900, payment, start: date, frequency: Frequency::Monthly, auto_post,
+    };
+    let active = service::add_family_subscription(&mut db, member.id,
+        draft("Netflix", FamilyPayment::Personal { account_id }, true)).unwrap();
+    let stopped = service::add_family_subscription(&mut db, member.id,
+        draft("HBO", FamilyPayment::External { card_id: card.id }, true)).unwrap();
+    let posted = service::post_family_subscription(&mut db, member.id, active).unwrap();
+
+    service::update_family_subscription(&mut db, member.id, active,
+        FamilySubscriptionDraft { name: "  Amazon  ".into(), amount: 24_900,
+            payment: FamilyPayment::External { card_id: card.id }, start: date,
+            frequency: Frequency::Yearly, auto_post: false }).unwrap();
+    service::stop_family_subscription(&mut db, member.id, stopped).unwrap();
+    service::update_family_subscription(&mut db, member.id, stopped,
+        draft("HBO Max", FamilyPayment::External { card_id: card.id }, true)).unwrap();
+
+    let subscriptions = service::family_subscriptions(&db, member.id).unwrap();
+    let edited = subscriptions.iter().find(|s| s.id == active).unwrap();
+    assert!(edited.active);
+    assert_eq!(edited.next_date, NaiveDate::from_ymd_opt(2027, 12, 15));
+    assert_eq!((edited.name.as_str(), edited.amount, edited.payment_label.as_str(), edited.frequency, edited.auto_post),
+        ("Amazon", 24_900, "Tarjeta externa", Some(Frequency::Yearly), false));
+    let edited_stopped = subscriptions.iter().find(|s| s.id == stopped).unwrap();
+    assert_eq!(edited_stopped.name, "HBO Max");
+    assert_eq!(edited_stopped.next_date, None);
+    assert!(!edited_stopped.auto_post);
+
+    assert!(service::update_family_subscription(&mut db, other.id, active,
+        draft("Invalid", FamilyPayment::External { card_id: other_card.id }, false)).is_err());
+    assert!(service::update_family_subscription(&mut db, member.id, active,
+        draft("Invalid", FamilyPayment::External { card_id: other_card.id }, false)).is_err());
+
+    service::delete_family_subscription(&mut db, member.id, active).unwrap();
+    assert!(service::delete_family_subscription(&mut db, other.id, stopped).is_err());
+    assert_eq!(db.family_charges(member.id).unwrap().iter().map(|charge| charge.id).collect::<Vec<_>>(), vec![posted.id]);
+    assert_eq!(db.get_entry(posted.entry_id.unwrap()).unwrap().unwrap().id, posted.entry_id.unwrap());
+    assert_eq!(service::family_subscriptions(&db, member.id).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), vec![stopped]);
+}

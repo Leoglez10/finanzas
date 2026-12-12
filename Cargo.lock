@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "finanzas-core"
-version = "0.10.3"
+version = "0.10.4"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
@@ -1258,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "finanzas-desktop"
-version = "0.10.3"
+version = "0.10.4"
 dependencies = [
  "calamine",
  "chrono",
@@ -1280,7 +1280,7 @@ dependencies = [
 
 [[package]]
 name = "finanzas-mcp"
-version = "0.10.3"
+version = "0.10.4"
 dependencies = [
  "chrono",
  "finanzas-core",

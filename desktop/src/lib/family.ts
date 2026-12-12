@@ -8,6 +8,12 @@ export function familyPayment(value: string): FamilyPayment | null {
   return match[1] === "personal" ? { kind: "personal", accountId: id } : { kind: "external", cardId: id };
 }
 
+export function familyPaymentKey(value: { accountId: number | null; cardId: number | null }): string {
+  if (value.accountId !== null) return `personal:${value.accountId}`;
+  if (value.cardId !== null) return `external:${value.cardId}`;
+  return "";
+}
+
 export function familyMonthTotal(charges: { date: string; amount: number }[], month: string): number {
   return charges.reduce((total, charge) => charge.date.startsWith(month + "-") ? total + charge.amount : total, 0);
 }

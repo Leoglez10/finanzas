@@ -54,6 +54,20 @@ pub fn add_family_subscription(state: State<'_, AppState>, member_id: i64, draft
 }
 
 #[tauri::command(async)]
+pub fn update_family_subscription(state: State<'_, AppState>, member_id: i64, id: i64, draft: service::FamilySubscriptionDraft) -> Result<(), String> {
+    state.with_store(|s| service::update_family_subscription(s, member_id, id, draft).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn delete_family_subscription(state: State<'_, AppState>, member_id: i64, id: i64) -> Result<(), String> {
+    state.with_store(|s| service::delete_family_subscription(s, member_id, id).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(())
+}
+
+#[tauri::command(async)]
 pub fn stop_family_subscription(state: State<'_, AppState>, member_id: i64, id: i64) -> Result<(), String> {
     state.with_store(|s| service::stop_family_subscription(s, member_id, id).map_err(|e| e.to_string()))?;
     state.changed();

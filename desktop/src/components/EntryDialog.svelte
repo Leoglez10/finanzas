@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cardLabel } from "../lib/card-number";
   import { untrack } from "svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
@@ -106,7 +107,7 @@
         {#if error}<p class="err" role="alert" style="text-align:center">{error}</p>{/if}
       </div>
       <div class="two">
-        <label class="field">Cuenta<select class="input" bind:value={accountId}>{#each app.accounts.filter(a => !a.closed) as a (a.id)}<option value={a.id}>{a.name}</option>{/each}</select></label>
+        <label class="field">Cuenta<select class="input" bind:value={accountId}>{#each app.accounts.filter(a => !a.closed) as a (a.id)}<option value={a.id}>{cardLabel(a.name, a.lastFour)}</option>{/each}</select></label>
         <div class="field">Fecha<DatePicker bind:value={date} label="Fecha" /></div>
         {#if onCutDay}<p class="hint" role="status" style="grid-column:1/-1;text-align:left">Es el día de corte de {card!.name}. Revisa tu estado de cuenta: si esta compra no entró, regístrala un día después.
           <button class="btn sm ghost" type="button" onclick={afterCut}>Fue después del corte</button></p>{/if}

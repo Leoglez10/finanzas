@@ -4,6 +4,7 @@
   import { openCard, openInstallment } from "../lib/dialogs.svelte";
   import { showMenu } from "../lib/contextmenu";
   import { advice, looksLikeCard, missingText, termsLine } from "../lib/debts";
+  import { cardLabel } from "../lib/card-number";
   import { money, parseDay } from "../lib/format";
   import { remember, toast } from "../lib/undo.svelte";
   import Icon from "../components/Icon.svelte";
@@ -66,13 +67,14 @@
     {@render group("Tarjetas de crédito", sum(cards))}
     {#each cards as d (d.accountId)}
       {@const pct = Math.min(100, Math.round((d.utilization ?? 0) * 100))}
+      {@const displayName = cardLabel(d.name, d.terms?.lastFour)}
       <article class="card debt">
         <header class="debt-h">
-          <button class="name" onclick={() => go(`cuenta-${d.accountId}`)}><AccountBadge account={look(d.accountId)} size={26} />{d.name}</button>
+          <button class="name" onclick={() => go(`cuenta-${d.accountId}`)}><AccountBadge account={look(d.accountId)} size={26} />{displayName}</button>
           {#if d.overdue}<span class="chip bad">Vencido · {date(d.dueDate!)}</span>
           {:else if d.dueDate && (d.toAvoidInterest ?? 0) > 0}<span class="chip warn">Pagar antes del {date(d.dueDate)}</span>
           {:else if d.dueDate}<span class="chip ok">Próximo pago {date(d.dueDate)}</span>{/if}
-          <button class="btn sm ghost" aria-label="Datos de {d.name}" title="Tasa, corte, pago y límite" onclick={() => openCard(d)}><Icon name="edit" />Datos</button>
+          <button class="btn sm ghost" aria-label="Datos de {displayName}" title="Tasa, corte, pago y límite" onclick={() => openCard(d)}><Icon name="edit" />Datos</button>
         </header>
         {#if termsLine(d.terms)}<p class="terms"><button class="link" title="Editar datos de la tarjeta" onclick={() => openCard(d)}>{termsLine(d.terms)}</button></p>{/if}
         <div class="owed">

@@ -20,9 +20,9 @@ export function familyMonthTotal(charges: { date: string; amount: number }[], mo
 
 export const duplicateCard = "Este familiar ya tiene una tarjeta con ese alias. Puedes usarla en Gasto o Suscripción, o escribir otro alias.";
 
-export function validateFamilyAlias(value: string, cards: readonly { alias: string }[]): string {
+export function validateFamilyAlias(value: string, cards: readonly { id?: number; alias: string }[], exceptCardId?: number): string {
   const alias = value.trim();
   if (!alias) throw new Error("Escribe un alias para la tarjeta.");
-  if (cards.some(card => card.alias === alias)) throw new Error(duplicateCard);
+  if (cards.some(card => (exceptCardId === undefined || card.id !== exceptCardId) && card.alias === alias)) throw new Error(duplicateCard);
   return alias;
 }

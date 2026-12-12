@@ -283,9 +283,9 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
             let account = account(&a, store)?;
             let terms = if a.bool("isCard")?.unwrap_or(true) { Some(service::CardTerms {
                 credit_limit: positive(&a, "creditLimit")?, cut_day: day_of_month(&a, "cutDay")?, due_day: day_of_month(&a, "dueDay")?,
-                annual_rate: percent(&a, "annualRatePercent", 1000)?, min_payment: percent(&a, "minPaymentPercent", 100)?,
+                annual_rate: percent(&a, "annualRatePercent", 1000)?, min_payment: percent(&a, "minPaymentPercent", 100)?, ..Default::default()
             }) } else { None };
-            service::set_card_terms(store, account, terms).map_err(err)?;
+            service::set_financial_terms(store, account, terms).map_err(err)?;
             // A card that stopped being one and owes nothing is no longer listed.
             service::debts(store, today).map_err(err)?.debts.into_iter().find(|d| d.account_id == account).map(debt_json)
                 .unwrap_or_else(|| json!({"accountId":id("Account",account),"isCard":false,"debt":0.0}))

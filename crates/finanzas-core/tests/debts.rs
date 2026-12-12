@@ -8,7 +8,34 @@ fn account(store: &Store, name: &str, closed: bool) -> Id {
 fn entry(store: &Store, account: Id, date: NaiveDate, amount: Cents) {
     store.insert_entry(&Entry { id: 0, date, amount, notes: String::new(), cleared: true, account_id: Some(account), category_id: None, payee_id: None, schedule_id: None }).unwrap();
 }
-fn full_terms() -> CardTerms { CardTerms { credit_limit: Some(5_000_000), cut_day: Some(5), due_day: Some(25), annual_rate: Some(6000), min_payment: Some(1000) } }
+fn full_terms() -> CardTerms { CardTerms { credit_limit: Some(5_000_000), cut_day: Some(5), due_day: Some(25), annual_rate: Some(6000), min_payment: Some(1000), last_four: None } }
+
+#[test]
+fn card_last_four_round_trips_and_rejects_non_four_ascii_digits() {
+    let store = Store::open_in_memory().unwrap();
+    let card = account(&store, "Tarjeta", false);
+    let terms = CardTerms { last_four: Some("0042".into()), ..CardTerms::default() };
+    set_card_terms(&store, card, Some(terms.clone())).unwrap();
+    assert_eq!(debts(&store, day(2026, 11, 10)).unwrap().debts[0].terms, Some(terms));
+
+    for last_four in ["123", "12345", "12a4", "１２３４"] {
+        let terms = CardTerms { last_four: Some(last_four.into()), ..CardTerms::default() };
+        assert!(set_card_terms(&store, card, Some(terms)).is_err(), "accepted {last_four:?}");
+    }
+    assert_eq!(debts(&store, day(2026, 11, 10)).unwrap().debts[0].terms.as_ref().unwrap().last_four.as_deref(), Some("0042"));
+}
+
+#[test]
+fn clearing_card_terms_removes_last_four_and_undo_can_restore_it() {
+    let store = Store::open_in_memory().unwrap();
+    let card = account(&store, "Tarjeta", false);
+    let before = CardTerms { last_four: Some("0007".into()), ..CardTerms::default() };
+    set_card_terms(&store, card, Some(before.clone())).unwrap();
+    set_card_terms(&store, card, None).unwrap();
+    assert!(debts(&store, day(2026, 11, 10)).unwrap().debts.is_empty());
+    set_card_terms(&store, card, Some(before.clone())).unwrap();
+    assert_eq!(debts(&store, day(2026, 11, 10)).unwrap().debts[0].terms, Some(before));
+}
 
 #[test]
 fn a_card_without_terms_is_listed_with_its_debt_and_what_is_missing() {

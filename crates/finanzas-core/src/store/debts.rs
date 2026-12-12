@@ -7,8 +7,8 @@ use std::collections::HashMap;
 
 impl Store {
     pub(crate) fn card_terms(&self) -> Result<HashMap<Id, CardTerms>> {
-        let mut stmt = self.conn.prepare("SELECT account_id, credit_limit, cut_day, due_day, annual_rate, min_payment FROM credit_card")?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, CardTerms { credit_limit: r.get(1)?, cut_day: r.get(2)?, due_day: r.get(3)?, annual_rate: r.get(4)?, min_payment: r.get(5)? })))?;
+        let mut stmt = self.conn.prepare("SELECT account_id, credit_limit, cut_day, due_day, annual_rate, min_payment, last_four FROM credit_card")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, CardTerms { credit_limit: r.get(1)?, cut_day: r.get(2)?, due_day: r.get(3)?, annual_rate: r.get(4)?, min_payment: r.get(5)?, last_four: r.get(6)? })))?;
         rows.collect()
     }
 
@@ -16,9 +16,9 @@ impl Store {
     pub(crate) fn put_card_terms(&self, account_id: Id, terms: Option<&CardTerms>) -> Result<()> {
         match terms {
             None => self.conn.execute("DELETE FROM credit_card WHERE account_id = ?1", [account_id])?,
-            Some(t) => self.conn.execute("INSERT INTO credit_card(account_id, credit_limit, cut_day, due_day, annual_rate, min_payment) VALUES (?1,?2,?3,?4,?5,?6)
-                ON CONFLICT(account_id) DO UPDATE SET credit_limit=excluded.credit_limit, cut_day=excluded.cut_day, due_day=excluded.due_day, annual_rate=excluded.annual_rate, min_payment=excluded.min_payment",
-                params![account_id, t.credit_limit, t.cut_day, t.due_day, t.annual_rate, t.min_payment])?,
+            Some(t) => self.conn.execute("INSERT INTO credit_card(account_id, credit_limit, cut_day, due_day, annual_rate, min_payment, last_four) VALUES (?1,?2,?3,?4,?5,?6,?7)
+                ON CONFLICT(account_id) DO UPDATE SET credit_limit=excluded.credit_limit, cut_day=excluded.cut_day, due_day=excluded.due_day, annual_rate=excluded.annual_rate, min_payment=excluded.min_payment, last_four=excluded.last_four",
+                params![account_id, t.credit_limit, t.cut_day, t.due_day, t.annual_rate, t.min_payment, t.last_four])?,
         };
         Ok(())
     }

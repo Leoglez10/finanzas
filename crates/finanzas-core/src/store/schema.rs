@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Result};
 
-pub(super) const CURRENT_VERSION: i64 = 12;
+pub(super) const CURRENT_VERSION: i64 = 13;
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -191,6 +191,18 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
             END;"
         )?;
         tx.pragma_update(None, "user_version", 12)?;
+        tx.commit()?;
+    }
+    if version < 13 {
+        let tx = conn.transaction()?;
+        for table in ["credit_card", "family_card"] {
+            tx.execute_batch(&format!(
+                "ALTER TABLE {table} ADD COLUMN last_four TEXT
+                 CHECK(last_four IS NULL OR (length(CAST(last_four AS BLOB)) = 4
+                       AND last_four GLOB '[0-9][0-9][0-9][0-9]'));"
+            ))?;
+        }
+        tx.pragma_update(None, "user_version", 13)?;
         tx.commit()?;
     }
     Ok(())

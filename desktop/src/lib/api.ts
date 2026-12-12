@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Kind, Plan } from "./goals";
 
-export interface AccountOverview { id: number; name: string; offBudget: boolean; closed: boolean; sortOrder: number; balance: number; icon: string | null; color: string | null; image: string | null }
+export interface AccountOverview { lastFour?: string | null; id: number; name: string; offBudget: boolean; closed: boolean; sortOrder: number; balance: number; icon: string | null; color: string | null; image: string | null }
 export interface EntryRow { id: number; date: string; amount: number; notes: string; cleared: boolean; accountId: number | null; categoryId: number | null; payeeId: number | null; accountName: string | null; payeeName: string | null; categoryName: string | null; wishId: number | null; wishItemId: number | null }
 export interface EntryInput { date: string; amount: number; accountId: number; payee: string; categoryId: number | null; notes: string }
 export interface Category { id: number; name: string; hidden: boolean }
@@ -32,7 +32,7 @@ export interface Recurrence { start: string; frequency: Frequency; interval: num
 export interface Schedule { id: number; name: string; amount: number; autoPost: boolean; completed: boolean; nextDate: string | null; recurrence: Recurrence | null; accountId: number | null; categoryId: number | null; payeeId: number | null }
 export interface ScheduleView { schedule: Schedule; nextDate: string | null; label: string; payee: string | null; account: string | null }
 export interface FamilyMember { id: number; name: string }
-export interface FamilyCard { id: number; memberId: number; alias: string }
+export interface FamilyCard { lastFour?: string | null; id: number; memberId: number; alias: string }
 export interface FamilyCharge { id: number; memberId: number; entryId: number | null; date: string; amount: number; name: string; paymentLabel: string }
 export interface FamilySubscription { id: number; name: string; amount: number; paymentLabel: string; frequency: Frequency | null; nextDate: string | null; autoPost: boolean; start: string | null; accountId: number | null; cardId: number | null; active: boolean }
 export interface FamilyDetails { cards: FamilyCard[]; charges: FamilyCharge[]; subscriptions: FamilySubscription[] }
@@ -41,7 +41,8 @@ export interface FamilySubscriptionDraft extends FamilyDraft { start: string; fr
 export const familyMembers = () => invoke<FamilyMember[]>("family_members");
 export const familyDetails = (memberId: number) => invoke<FamilyDetails>("family_details", { memberId });
 export const addFamilyMember = (name: string) => invoke<FamilyMember>("add_family_member", { name });
-export const addFamilyCard = (memberId: number, alias: string) => invoke<FamilyCard>("add_family_card", { memberId, alias });
+export const addFamilyCard = (memberId: number, alias: string, lastFour: string | null = null) => invoke<FamilyCard>("add_family_card", { memberId, alias, lastFour });
+export const updateFamilyCard = (memberId: number, id: number, alias: string, lastFour: string | null) => invoke<FamilyCard>("update_family_card", { memberId, id, alias, lastFour });
 export const addFamilyCharge = (memberId: number, draft: FamilyDraft & { date: string }) => invoke<FamilyCharge>("add_family_charge", { memberId, draft });
 export const addFamilySubscription = (memberId: number, draft: FamilySubscriptionDraft) => invoke<number>("add_family_subscription", { memberId, draft });
 export const updateFamilySubscription = (memberId: number, id: number, draft: FamilySubscriptionDraft) => invoke<void>("update_family_subscription", { memberId, id, draft });
@@ -53,7 +54,7 @@ export interface Settings { enabled: boolean; days: number; hour: number; hidden
 export interface ProfileView { slug: string; label: string; hidden: boolean; color: string | null }
 export interface Profiles { active: string; list: ProfileView[] }
 /** Every field optional; rates in basis points (4550 = 45.5%). */
-export interface CardTerms { creditLimit: number | null; cutDay: number | null; dueDay: number | null; annualRate: number | null; minPayment: number | null }
+export interface CardTerms { lastFour?: string | null; creditLimit: number | null; cutDay: number | null; dueDay: number | null; annualRate: number | null; minPayment: number | null }
 export interface Installment { id: number; accountId: number; name: string; total: number; months: number; startDate: string; annualRate: number }
 export type InstallmentDraft = Omit<Installment, "id">;
 export interface InstallmentView { installment: Installment; monthly: number; billed: number; left: number; remaining: number }

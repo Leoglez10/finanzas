@@ -2,9 +2,10 @@
 import type { CardTerms, DebtView } from "./api";
 import { money, parseDay } from "./format.ts";
 import { parseCents } from "./quick-parse.ts";
+import { parseLastFour } from "./card-number.ts";
 
-export interface CardForm { limit: string; cutDay: string; dueDay: string; rate: string; minPayment: string }
-export const emptyCardForm = (): CardForm => ({ limit: "", cutDay: "", dueDay: "", rate: "", minPayment: "" });
+export interface CardForm { limit: string; cutDay: string; dueDay: string; rate: string; minPayment: string; lastFour: string }
+export const emptyCardForm = (): CardForm => ({ limit: "", cutDay: "", dueDay: "", rate: "", minPayment: "", lastFour: "" });
 
 /** Percent text ("45", "45.5", "45,5 %") → basis points; "" → null; invalid → undefined. */
 export function parsePercent(raw: string): number | null | undefined {
@@ -17,7 +18,7 @@ const percentText = (bp: number | null) => bp === null ? "" : String(bp / 100);
 
 export const cardForm = (t: CardTerms | null): CardForm => ({
   limit: t?.creditLimit ? (t.creditLimit / 100).toFixed(2) : "", cutDay: t?.cutDay ? String(t.cutDay) : "", dueDay: t?.dueDay ? String(t.dueDay) : "",
-  rate: percentText(t?.annualRate ?? null), minPayment: percentText(t?.minPayment ?? null),
+  rate: percentText(t?.annualRate ?? null), minPayment: percentText(t?.minPayment ?? null), lastFour: t?.lastFour ?? "",
 });
 
 /** One line with the card data that is set, for the Deudas card ("Tasa 45.5% · Corte día 12 · …"). */
@@ -43,7 +44,10 @@ export function cardTerms(f: CardForm): CardTerms | string {
   const annualRate = parsePercent(f.rate), minPayment = parsePercent(f.minPayment);
   if (annualRate === undefined || (annualRate ?? 0) > 100_000) return "Escribe la tasa como porcentaje, por ejemplo 45.5";
   if (minPayment === undefined || (minPayment ?? 0) > 10_000) return "El pago mínimo es un porcentaje de 0 a 100";
-  return { creditLimit: limit, cutDay, dueDay, annualRate, minPayment };
+  let lastFour: string | null;
+  try { lastFour = parseLastFour(f.lastFour); }
+  catch (error) { return error instanceof Error ? error.message : String(error); }
+  return { creditLimit: limit, cutDay, dueDay, annualRate, minPayment, lastFour };
 }
 
 const MISSING: Record<string, string> = { creditLimit: "límite", cutDay: "día de corte", dueDay: "día de pago", annualRate: "tasa", minPayment: "pago mínimo" };

@@ -27,5 +27,7 @@ test("the family monthly total includes both payment methods and only the select
 test("card aliases are trimmed and unique within the selected family member", () => {
   assert.equal(validateFamilyAlias(" Banco ", []), "Banco");
   assert.throws(() => validateFamilyAlias(" Banco ", [{ alias: "Banco" }]), /ya tiene una tarjeta/);
+  assert.equal(validateFamilyAlias(" Banco ", [{ id: 7, alias: "Banco" }], 7), "Banco");
+  assert.throws(() => validateFamilyAlias(" Banco ", [{ id: 8, alias: "Banco" }], 7), /ya tiene una tarjeta/);
   assert.throws(() => validateFamilyAlias("  ", []), /Escribe un alias/);
 });

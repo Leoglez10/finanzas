@@ -41,6 +41,31 @@ fn family_expenses_keep_one_personal_movement_and_no_external_ledger_effect() {
 }
 
 #[test]
+fn family_card_edit_keeps_identity_and_history_and_is_member_scoped() {
+    let mut db = Store::open_in_memory().unwrap();
+    let member = db.add_family_member("Mamá").unwrap();
+    let other = db.add_family_member("Papá").unwrap();
+    let card = db.add_family_card(member.id, "Tarjeta antigua").unwrap();
+    let date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+    let charge = service::add_family_charge(&mut db, member.id, FamilyChargeDraft {
+        date, name: "Compra anterior".into(), amount: 1_000,
+        payment: FamilyPayment::External { card_id: card.id },
+    }).unwrap();
+
+    let updated = service::update_family_card(&mut db, member.id, card.id, "  Banco  ", Some("0042"))
+        .unwrap();
+    assert_eq!((updated.id, updated.member_id, updated.alias.as_str(), updated.last_four.as_deref()),
+        (card.id, member.id, "Banco", Some("0042")));
+    assert_eq!(db.family_cards(member.id).unwrap(), vec![updated]);
+    assert_eq!(db.family_charges(member.id).unwrap()[0].id, charge.id);
+
+    assert!(service::update_family_card(&mut db, other.id, card.id, "Banco", Some("0042")).is_err());
+    assert!(service::update_family_card(&mut db, member.id, card.id, "Banco", Some("42x2")).is_err());
+    assert!(service::update_family_card(&mut db, member.id, card.id, "Banco", Some("12345")).is_err());
+    assert_eq!(db.family_cards(member.id).unwrap()[0].last_four.as_deref(), Some("0042"));
+}
+
+#[test]
 fn recurring_family_charges_share_advancement_without_external_ledger_entries() {
     let mut db = Store::open_in_memory().unwrap();
     let member = db.add_family_member("Mamá").unwrap();

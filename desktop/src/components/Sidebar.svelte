@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { cardLabel } from "../lib/card-number";
   import Icon from "./Icon.svelte";
   import AccountBadge from "./AccountBadge.svelte";
   import { app, go, profileColor } from "../lib/app.svelte";
@@ -43,16 +44,16 @@
   {/each}
   <div class="section">Cuentas</div>
   {#each open as a (a.id)}
-    <button class="nav" title={tip(a.name)} aria-current={current(`cuenta-${a.id}`) ? "page" : undefined} onclick={() => go(`cuenta-${a.id}`)}
+    <button class="nav" title={tip(cardLabel(a.name, a.lastFour))} aria-current={current(`cuenta-${a.id}`) ? "page" : undefined} onclick={() => go(`cuenta-${a.id}`)}
       oncontextmenu={e => { const card = app.cards.find(c => c.accountId === a.id); showMenu(e, [["Abrir", () => go(`cuenta-${a.id}`)], ["Apariencia…", () => openAccountStyle(a.id)], ...(card ? [["Datos de la tarjeta…", () => openCard(card)] as [string, () => void]] : [])]); }}>
-      <AccountBadge account={a} size={22} /><span>{a.name}</span><span class="bal num" class:neg={a.balance < 0}>{money(a.balance)}</span>
+      <AccountBadge account={a} size={22} /><span class="account-label">{a.name}{#if a.lastFour}<small>•••• {a.lastFour}</small>{/if}</span><span class="bal num" class:neg={a.balance < 0}>{money(a.balance)}</span>
     </button>
   {/each}
   <button class="nav add" type="button" title={tip("Nueva cuenta")} onclick={openAccount}><Icon name="plus" /><span>Nueva cuenta</span></button>
   {#if closed.length}
     <div class="section">Cerradas</div>
     {#each closed as a (a.id)}
-      <button class="nav" title={tip(a.name)} aria-current={current(`cuenta-${a.id}`) ? "page" : undefined} onclick={() => go(`cuenta-${a.id}`)}><AccountBadge account={a} size={22} /><span>{a.name}</span><span class="bal num">{money(a.balance)}</span></button>
+      <button class="nav" title={tip(cardLabel(a.name, a.lastFour))} aria-current={current(`cuenta-${a.id}`) ? "page" : undefined} onclick={() => go(`cuenta-${a.id}`)}><AccountBadge account={a} size={22} /><span class="account-label">{a.name}{#if a.lastFour}<small>•••• {a.lastFour}</small>{/if}</span><span class="bal num">{money(a.balance)}</span></button>
     {/each}
   {/if}
   <div class="spacer"></div>
@@ -76,3 +77,7 @@
     <button class="avatar" style="--c:{profile.color}" title="Perfil: {profile.name}" aria-label="Perfil {profile.name}, abrir ajustes del perfil" onclick={() => go("ajustes/perfil")}>{profile.name[0]}</button>
   </div>
 </nav>
+
+<style>
+  .account-label small { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
+</style>

@@ -245,6 +245,8 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `set_account_style` | Change an account's icon, color or image (e.g. a bank logo saved locally) |
 | `create_category` / `update_category` / `save_category_group` | Create, rename or hide categories and groups |
 | `save_schedule` / `post_schedule` / `delete_schedule` | Create or edit scheduled payments, record the next one, delete |
+| `list_family` | List family members with their cards and subscriptions |
+| `save_family_subscription` / `delete_family_subscription` | Create, edit or delete a family member's subscription |
 | `set_wish_item_paid` / `complete_wish` / `tag_transaction` | Mark goal items paid, complete a goal, tag movements with a goal |
 | `get_overview` | The Resumen numbers for a month or a range |
 | `add_transactions` | Add many transactions at once, all or none |

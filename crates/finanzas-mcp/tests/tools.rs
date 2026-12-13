@@ -175,7 +175,7 @@ fn bounded_integer_reports_its_range() {
 #[test]
 fn every_spec_has_an_object_schema() {
     let specs = specs();
-    assert_eq!(specs.iter().map(|s| s.name).collect::<Vec<_>>(), ["list_accounts","get_transactions","list_categories","get_budget_month","spending_by_category","add_transaction","update_transaction","delete_transaction","set_budget_amount","list_schedules","skip_schedule","list_wishes","save_wish","reserve_wish","archive_wish","evaluate_wish","get_upcoming","get_debts","set_card_terms","save_installment","delete_installment","create_account","set_account_style","create_category","update_category","save_category_group","save_schedule","post_schedule","delete_schedule","set_wish_item_paid","complete_wish","tag_transaction","get_overview","add_transactions","list_profiles"]);
+    assert_eq!(specs.iter().map(|s| s.name).collect::<Vec<_>>(), ["list_accounts","get_transactions","list_categories","get_budget_month","spending_by_category","add_transaction","update_transaction","delete_transaction","set_budget_amount","list_schedules","skip_schedule","list_wishes","save_wish","reserve_wish","archive_wish","evaluate_wish","get_upcoming","get_debts","set_card_terms","save_installment","delete_installment","create_account","set_account_style","create_category","update_category","save_category_group","save_schedule","post_schedule","delete_schedule","set_wish_item_paid","complete_wish","tag_transaction","get_overview","add_transactions","list_family","save_family_subscription","delete_family_subscription","list_profiles"]);
     assert!(specs.iter().all(|s| s.input_schema["type"] == "object"));
 }
 #[test]
@@ -545,4 +545,24 @@ fn accounts_get_an_icon_color_and_image_from_tools() {
     assert_eq!(call(&mut s.store, "create_account", &json!({"name":"Mal","icon":"rocket"}), day(10,15)).unwrap_err().to_string(), "icon: expected one of bank, card, cash, wallet, piggy, chart, house, car, gift, shield, star, plane");
     assert!(!s.call("list_accounts", json!({})).as_array().unwrap().iter().any(|a| a["name"] == "Mal"), "a bad look creates no account");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn family_subscriptions_are_listed_saved_and_deleted() {
+    let mut s = Seed::new();
+    let member = s.store.add_family_member("Ana").unwrap().id;
+    let card = s.store.add_family_card_with_last_four(member, "Visa Ana", Some("0042")).unwrap().id;
+    let member_id = format!("FamilyMember/p{member}");
+    let saved = s.call("save_family_subscription", json!({"memberId":member_id,"name":"HBO","amount":199,"cardId":format!("FamilyCard/p{card}"),"start":"2026-11-01"}));
+    assert_eq!((&saved["name"], &saved["amount"], &saved["paymentLabel"], &saved["frequency"]), (&json!("HBO"), &json!(199.0), &json!("Visa Ana"), &json!("monthly")));
+    let edited = s.call("save_family_subscription", json!({"memberId":member_id,"id":saved["id"],"name":"Max","amount":249,"accountId":format!("Account/p{}", s.bank),"start":"2026-11-01","frequency":"yearly"}));
+    assert_eq!((&edited["id"], &edited["paymentLabel"], &edited["cardId"]), (&saved["id"], &json!("Banco"), &json!(null)));
+    let listed = s.call("list_family", json!({}));
+    assert_eq!(listed[0]["subscriptions"][0]["name"], "Max");
+    assert_eq!(listed[0]["cards"][0], json!({"id":format!("FamilyCard/p{card}"),"alias":"Visa Ana"}), "no last four digits");
+    for args in [json!({"memberId":member_id,"name":"X","amount":1,"start":"2026-11-01"}), json!({"memberId":member_id,"name":"X","amount":1,"start":"2026-11-01","accountId":format!("Account/p{}", s.bank),"cardId":format!("FamilyCard/p{card}")})] {
+        assert_eq!(call(&mut s.store, "save_family_subscription", &args, day(10,15)).unwrap_err().to_string(), "give exactly one of accountId or cardId");
+    }
+    assert_eq!(s.call("delete_family_subscription", json!({"memberId":member_id,"id":saved["id"]}))["deleted"]["name"], "Max");
+    assert_eq!(s.call("list_family", json!({}))[0]["subscriptions"], json!([]));
 }

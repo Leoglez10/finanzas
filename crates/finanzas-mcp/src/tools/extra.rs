@@ -14,10 +14,18 @@ pub(super) fn specs() -> Vec<ToolSpec> {
             &["accountId"], false, false),
         spec("delete_account", "Delete an account that has no movements or scheduled payments; otherwise close it with update_account.",
             json!({"accountId":text("Account id")}), &["accountId"], false, true),
+        spec("save_loan", "Set the data of a loan account: original amount, yearly rate in percent, monthly payment, term and start. An account with no movements starts owing the principal. Payments are transfers into the account (save_transfer). Replaces the previous data; remove=true deletes it.",
+            json!({"accountId":text("Account id"),"principal":{"type":"number","exclusiveMinimum":0},"annualRate":{"type":"number","minimum":0,"maximum":1000},"monthlyPayment":{"type":"number","exclusiveMinimum":0},"termMonths":{"type":"integer","minimum":1,"maximum":600},"startDate":date,"remove":{"type":"boolean"}}),
+            &["accountId"], false, true),
+        spec("save_investment_value", "Record what an investment account is worth on a day (default today). Money put in or taken out is a transfer, not a value. remove=true deletes that day.",
+            json!({"accountId":text("Account id"),"value":{"type":"number","minimum":0},"date":date,"remove":{"type":"boolean"}}),
+            &["accountId"], false, true),
+        spec("get_assets", "Loans (owed, paid, months left, end date, interest left) and investments (contributed, current value, gain, history). extraPayment shows what paying that much more each month changes.",
+            json!({"extraPayment":{"type":"number","minimum":0}}), &[], true, false),
     ]
 }
 
-pub(super) fn call(store: &mut Store, name: &str, a: &Args, _today: NaiveDate) -> Result<Value, ToolError> {
+pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) -> Result<Value, ToolError> {
     Ok(match name {
         "save_transfer" => {
             let existing = a.id("id", "LedgerEntry")?;
@@ -46,6 +54,38 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, _today: NaiveDate) -
             let before = account_json(store, n)?;
             service::delete_account(store, n).map_err(err)?;
             json!({"deleted": before})
+        }
+        "save_loan" => {
+            let n = account(a, store)?;
+            let terms = if a.bool("remove")?.unwrap_or(false) { None } else {
+                Some(service::LoanTerms {
+                    principal: a.cents("principal")?,
+                    annual_rate: percent(a, "annualRate", 1000)?.unwrap_or(0),
+                    monthly_payment: a.cents("monthlyPayment")?,
+                    term_months: if a.0.get("termMonths").is_some() { Some(a.int("termMonths", 0, 1, 600)? as u32) } else { None },
+                    start_date: a.optional_date("startDate")?.unwrap_or(today),
+                })
+            };
+            service::set_loan(store, n, terms).map_err(err)?;
+            account_json(store, n)?
+        }
+        "save_investment_value" => {
+            let n = account(a, store)?;
+            let date = a.optional_date("date")?.unwrap_or(today);
+            let value = if a.bool("remove")?.unwrap_or(false) { None } else { Some(a.cents("value")?) };
+            service::set_investment_value(store, n, date, value).map_err(err)?;
+            json!({"accountId": id("Account", n), "date": date.to_string(), "value": value.map(dec)})
+        }
+        "get_assets" => {
+            let extra = if a.0.get("extraPayment").is_some() { a.cents("extraPayment")? } else { 0 };
+            let all = service::assets(store, today, extra).map_err(err)?;
+            json!({
+                "loans": all.loans.iter().map(|l| json!({"accountId":id("Account",l.account_id),"name":l.name,"principal":dec(l.terms.principal),"owed":dec(l.owed),"paid":dec(l.paid),
+                    "annualRate":dec(l.terms.annual_rate),"monthlyPayment":dec(l.terms.monthly_payment),"termMonths":l.terms.term_months,"startDate":l.terms.start_date.to_string(),
+                    "monthsLeft":l.payoff.as_ref().map(|p| p.months),"endDate":l.payoff.as_ref().map(|p| p.end_date.to_string()),"interestLeft":l.payoff.as_ref().map(|p| dec(p.interest))})).collect::<Vec<_>>(),
+                "investments": all.investments.iter().map(|v| json!({"accountId":id("Account",v.account_id),"name":v.name,"contributed":dec(v.contributed),"value":dec(v.value),"gain":dec(v.gain),
+                    "history":v.history.iter().map(|p| json!({"date":p.date.to_string(),"value":dec(p.value)})).collect::<Vec<_>>()})).collect::<Vec<_>>()
+            })
         }
         _ => return Err(ToolError(format!("Unknown tool: {name}"))),
     })

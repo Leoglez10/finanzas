@@ -14,6 +14,8 @@ pub use catalog::*;
 mod account_style;
 pub use account_style::*;
 mod schedules;
+mod assets;
+pub use assets::*;
 mod overview;
 pub use overview::*;
 pub use schedules::*;

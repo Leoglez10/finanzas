@@ -1,4 +1,6 @@
 <script lang="ts">
+  import AssetPanel from "../components/AssetPanel.svelte";
+  import { accountType } from "../lib/accounts";
   import { untrack } from "svelte";
   import * as api from "../lib/api";
   import { app, go, refresh } from "../lib/app.svelte";
@@ -53,6 +55,7 @@
   // Across all accounts a transfer is money that neither came in nor left.
   let moved = $derived(accountId ? visible : visible.filter(r => !r.transferAccountId));
   const label = (r: api.EntryRow) => r.transferAccount ? `${r.amount < 0 ? "A" : "De"} ${r.transferAccount}` : r.payeeName ?? "Sin comercio";
+  let accountKindOf = $derived(account ? accountType(account, app.cards.some(c => c.accountId === account!.id), app.debit[account.id]) : null);
   let inflow = $derived(moved.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0));
   let outflow = $derived(-moved.filter(r => r.amount < 0).reduce((s, r) => s + r.amount, 0));
   let balance = $derived(account ? account.balance : app.accounts.filter(a => !a.closed).reduce((s, a) => s + a.balance, 0));
@@ -114,6 +117,7 @@
     <button class="btn primary" onclick={() => openEntry("gasto", null, { accountId: accountId || null })}><Icon name="minus" />Gasto</button>
   {/snippet}
 </Topbar>
+{#if account && (accountKindOf === "loan" || accountKindOf === "investment")}<AssetPanel accountId={account.id} kind={accountKindOf} />{/if}
 
 <section class="kpis">
   <Kpi label={account ? "Saldo de la cuenta" : "Saldo total"} cents={balance} onclick={() => kind = "todos"} hint="Ver todos los movimientos" />

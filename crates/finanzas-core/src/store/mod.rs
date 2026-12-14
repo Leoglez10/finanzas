@@ -2,6 +2,7 @@
 
 mod crud;
 mod wishes;
+mod assets;
 mod debts;
 mod family;
 pub use family::{FamilyCard, FamilyCharge, FamilyMember};

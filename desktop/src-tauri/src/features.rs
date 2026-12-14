@@ -67,6 +67,20 @@ pub fn delete_account(state: State<'_, AppState>, id: i64) -> Result<(), String>
     state.changed(); Ok(())
 }
 #[tauri::command(async)]
+pub fn assets(state: State<'_, AppState>, extra: i64) -> Result<service::Assets, String> {
+    state.with_store(|s| service::assets(s, chrono::Local::now().date_naive(), extra).map_err(|e| e.to_string()))
+}
+#[tauri::command(async)]
+pub fn set_loan(state: State<'_, AppState>, id: i64, terms: Option<service::LoanTerms>) -> Result<(), String> {
+    state.with_store(|s| service::set_loan(s, id, terms).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
+pub fn set_investment_value(state: State<'_, AppState>, id: i64, date: chrono::NaiveDate, value: Option<i64>) -> Result<(), String> {
+    state.with_store(|s| service::set_investment_value(s, id, date, value).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
 pub fn save_installment(state: State<'_, AppState>, id: Option<i64>, draft: service::InstallmentDraft) -> Result<service::Installment, String> {
     let plan = state.with_store(|s| service::save_installment(s, id, draft).map_err(|e| e.to_string()))?;
     state.changed(); Ok(plan)

@@ -109,6 +109,13 @@ export const clearAccountImage = (accountId: number) => invoke<void>("clear_acco
 export interface AccountEdit { name?: string; kind?: import("./accounts").AccountType; offBudget?: boolean; closed?: boolean }
 export const editAccount = (id: number, edit: AccountEdit) => invoke<void>("edit_account", { id, edit });
 export const deleteAccount = (id: number) => invoke<void>("delete_account", { id });
+export interface LoanTerms { principal: number; annualRate: number; monthlyPayment: number; termMonths: number | null; startDate: string }
+export interface Loan { accountId: number; name: string; terms: LoanTerms; owed: number; paid: number; payoff: { months: number; interest: number; endDate: string } | null }
+export interface Investment { accountId: number; name: string; contributed: number; value: number; gain: number; history: { date: string; value: number }[] }
+export interface Assets { loans: Loan[]; investments: Investment[] }
+export const assets = (extra = 0) => invoke<Assets>("assets", { extra });
+export const setLoan = (id: number, terms: LoanTerms | null) => invoke<void>("set_loan", { id, terms });
+export const setInvestmentValue = (id: number, date: string, value: number | null) => invoke<void>("set_investment_value", { id, date, value });
 export const debts = () => invoke<DebtsView>("debts");
 /** `terms: null` stops treating the account as a credit card. */
 export const setCardTerms = (accountId: number, terms: CardTerms | null) => invoke<void>("set_card_terms", { accountId, terms });

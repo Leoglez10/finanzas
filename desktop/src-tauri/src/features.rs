@@ -57,6 +57,16 @@ pub fn set_debit_card(state: State<'_, AppState>, account_id: i64, value: Option
     state.changed(); Ok(())
 }
 #[tauri::command(async)]
+pub fn edit_account(state: State<'_, AppState>, id: i64, edit: service::AccountEdit) -> Result<(), String> {
+    state.with_store(|s| service::edit_account(s, id, edit).map(|_| ()).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
+pub fn delete_account(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.with_store(|s| service::delete_account(s, id).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
 pub fn save_installment(state: State<'_, AppState>, id: Option<i64>, draft: service::InstallmentDraft) -> Result<service::Installment, String> {
     let plan = state.with_store(|s| service::save_installment(s, id, draft).map_err(|e| e.to_string()))?;
     state.changed(); Ok(plan)

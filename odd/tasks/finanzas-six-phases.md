@@ -15,7 +15,7 @@ Never run a dev build against the real database: set `FINANZAS_DB` to a scratch 
 ## Tasks
 - T0 | S0 | inline | done (f7ce202, 6634946)
 - T1 | S1, S7 | inline | done, MCP save_transfer (RED then GREEN core + mcp)
-- T2 | S2 | inline | pending
+- T2 | S2, S7 | inline | done, MCP update_account + delete_account (core + mcp tests)
 - T3 | S3 | inline | pending
 - T4 | S4 | inline | pending
 - T5 | S5 | inline | pending

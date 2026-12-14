@@ -14,7 +14,7 @@
   import PeriodPicker from "../components/PeriodPicker.svelte";
   import Topbar from "../components/Topbar.svelte";
   import AccountBadge from "../components/AccountBadge.svelte";
-  import { openAccountStyle, openCard } from "../lib/dialogs.svelte";
+  import { openAccountStyle, openAccountEdit, openCard } from "../lib/dialogs.svelte";
 
   let { accountId = 0 }: { accountId?: number } = $props();
   // Filters live in the route: movimientos?desde=2026-11-01&hasta=2026-11-30&categoria=4 (mes=202611 still works).
@@ -106,7 +106,7 @@
 <Topbar title={account?.name ?? "Movimientos"} sub={account ? "Cuenta" : "Todas las cuentas"}>
   {#snippet lead()}{#if account}<button class="badge-btn" title="Cambiar apariencia" aria-label="Cambiar apariencia de {account.name}" onclick={() => openAccountStyle(account!.id)}><AccountBadge {account} size={40} /></button>{/if}{/snippet}
   {#snippet actions()}
-    {#if account}<button class="btn ghost" onclick={() => openAccountStyle(account!.id)}><Icon name="edit" />Apariencia</button>{/if}
+    {#if account}<button class="btn ghost" onclick={() => openAccountEdit(account!.id)}><Icon name="edit" />Editar cuenta</button>{/if}
     {#if card}<button class="btn ghost" onclick={() => openCard(card!)}><Icon name="card" />Datos de la tarjeta</button>{/if}
     <button class="btn" onclick={() => runCommand("import")}><Icon name="upload" />Importar</button>
     <button class="btn" onclick={() => openEntry("transferencia", null, { accountId: accountId || null })}><Icon name="repeat" />Transferir</button>

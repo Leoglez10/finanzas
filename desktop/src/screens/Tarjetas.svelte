@@ -2,7 +2,7 @@
   import { tick } from "svelte";
   import * as api from "../lib/api";
   import { app, go, refresh } from "../lib/app.svelte";
-  import { openCard, openCardAccount } from "../lib/dialogs.svelte";
+  import { openAccountEdit, openCard, openCardAccount } from "../lib/dialogs.svelte";
   import { accountColor } from "../lib/accounts";
   import { cardLabel, parseLastFour } from "../lib/card-number";
   import { accountKind, familyCardItems, personalCardItems, type AccountKind } from "../lib/cards";
@@ -223,6 +223,7 @@
       {#if card.debt}<span class="muted">Debes <b class="num">{money(card.debt.debt)}</b></span>
       {:else}<span class="muted">Saldo <b class="num">{money(account.balance)}</b></span>{/if}
       <button class="btn sm ghost" type="button" onclick={() => go(`cuenta-${account.id}`)}><Icon name="list" />Movimientos</button>
+      <button class="btn sm ghost" type="button" onclick={() => openAccountEdit(account.id)}><Icon name="gear" />Cuenta</button>
       {#if card.debt}
         <button class="btn sm" type="button" onclick={() => openCard(card.debt)}><Icon name="edit" />Editar</button>
       {:else if card.kind === "debit"}

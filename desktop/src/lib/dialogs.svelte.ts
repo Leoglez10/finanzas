@@ -16,10 +16,13 @@ export function openWish(wish: Wish | null = null, items: WishItem[] = []) { Obj
 import type { CsvFile } from "./api";
 export const importDialog = $state({ open: false, file: null as CsvFile | null });
 export function openImport(file: CsvFile) { Object.assign(importDialog, { open: true, file }); }
-export const accountDialog = $state({ open: false, card: false });
-export function openAccount() { Object.assign(accountDialog, { open: true, card: false }); }
+/** `id` 0 creates an account; otherwise it edits that one. `type` skips the type step. */
+export const accountDialog = $state({ open: false, id: 0, type: null as import("./accounts").AccountType | null });
+export function openAccount() { Object.assign(accountDialog, { open: true, id: 0, type: null }); }
+export function openAccountEdit(id: number) { Object.assign(accountDialog, { open: true, id, type: null }); }
 /** New account with the credit-card switch already on. */
-export function openCardAccount() { Object.assign(accountDialog, { open: true, card: true }); }
+export function openCardAccount() { Object.assign(accountDialog, { open: true, id: 0, type: "credit" }); }
+export function openTypedAccount(type: import("./accounts").AccountType) { Object.assign(accountDialog, { open: true, id: 0, type }); }
 import type { DebtView, Installment } from "./api";
 export const cardDialog = $state({ open: false, debt: null as DebtView | null, accountId: 0, lastFour: "" });
 /** Without a debt it turns an existing account into a card; `accountId` preselects it. */

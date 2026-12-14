@@ -6,7 +6,7 @@
   import { money } from "../lib/format";
   import { keyLabel } from "../lib/keys";
   import { openPalette, sidebar, toggleSidebar } from "../lib/commands.svelte";
-  import { openAccount, openAccountStyle, openCard } from "../lib/dialogs.svelte";
+  import { openAccount, openAccountEdit, openAccountStyle, openCard } from "../lib/dialogs.svelte";
   import { showMenu } from "../lib/contextmenu";
   import { installUpdate, restart, updates } from "../lib/updates.svelte";
 
@@ -45,7 +45,7 @@
   <div class="section">Cuentas</div>
   {#each open as a (a.id)}
     <button class="nav" title={tip(cardLabel(a.name, a.lastFour))} aria-current={current(`cuenta-${a.id}`) ? "page" : undefined} onclick={() => go(`cuenta-${a.id}`)}
-      oncontextmenu={e => { const card = app.cards.find(c => c.accountId === a.id); showMenu(e, [["Abrir", () => go(`cuenta-${a.id}`)], ["Apariencia…", () => openAccountStyle(a.id)], ...(card ? [["Datos de la tarjeta…", () => openCard(card)] as [string, () => void]] : [])]); }}>
+      oncontextmenu={e => { const card = app.cards.find(c => c.accountId === a.id); showMenu(e, [["Abrir", () => go(`cuenta-${a.id}`)], ["Editar cuenta…", () => openAccountEdit(a.id)], ["Apariencia…", () => openAccountStyle(a.id)], ...(card ? [["Datos de la tarjeta…", () => openCard(card)] as [string, () => void]] : [])]); }}>
       <AccountBadge account={a} size={22} /><span class="account-label">{a.name}{#if a.lastFour}<small>•••• {a.lastFour}</small>{/if}</span><span class="bal num" class:neg={a.balance < 0}>{money(a.balance)}</span>
     </button>
   {/each}
@@ -53,7 +53,7 @@
   {#if closed.length}
     <div class="section">Cerradas</div>
     {#each closed as a (a.id)}
-      <button class="nav" title={tip(cardLabel(a.name, a.lastFour))} aria-current={current(`cuenta-${a.id}`) ? "page" : undefined} onclick={() => go(`cuenta-${a.id}`)}><AccountBadge account={a} size={22} /><span class="account-label">{a.name}{#if a.lastFour}<small>•••• {a.lastFour}</small>{/if}</span><span class="bal num">{money(a.balance)}</span></button>
+      <button class="nav" title={tip(cardLabel(a.name, a.lastFour))} aria-current={current(`cuenta-${a.id}`) ? "page" : undefined} onclick={() => go(`cuenta-${a.id}`)} oncontextmenu={e => showMenu(e, [["Editar cuenta…", () => openAccountEdit(a.id)]])}><AccountBadge account={a} size={22} /><span class="account-label">{a.name}{#if a.lastFour}<small>•••• {a.lastFour}</small>{/if}</span><span class="bal num">{money(a.balance)}</span></button>
     {/each}
   {/if}
   <div class="spacer"></div>

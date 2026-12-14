@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { ACCOUNT_TYPES } from "../src/lib/accounts.ts";
+import { ACCOUNT_TYPES, accountType } from "../src/lib/accounts.ts";
 import assert from "node:assert/strict";
 import { accountKind, familyCardItems, personalCardItems } from "../src/lib/cards.ts";
 
@@ -44,4 +44,11 @@ test("every account type lands where its name says", () => {
     const account = { name: "Cuenta", icon: t.icon ?? "star", offBudget: t.offBudget };
     return [t.id, accountKind(account, t.id === "credit", undefined)];
   })), expected);
+});
+
+test("the edit dialog reads back the type an account was created with", () => {
+  for (const t of ACCOUNT_TYPES) {
+    const account = { name: "Cuenta", icon: t.icon ?? "star", offBudget: t.offBudget };
+    assert.equal(accountType(account, t.id === "credit", undefined), t.id);
+  }
 });

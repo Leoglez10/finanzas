@@ -106,6 +106,9 @@ export const setAccountStyle = (accountId: number, icon: string | null, color: s
 /** Opens a file picker; false when the user cancels. */
 export const pickAccountImage = (accountId: number) => invoke<boolean>("pick_account_image", { accountId });
 export const clearAccountImage = (accountId: number) => invoke<void>("clear_account_image", { accountId });
+export interface AccountEdit { name?: string; kind?: import("./accounts").AccountType; offBudget?: boolean; closed?: boolean }
+export const editAccount = (id: number, edit: AccountEdit) => invoke<void>("edit_account", { id, edit });
+export const deleteAccount = (id: number) => invoke<void>("delete_account", { id });
 export const debts = () => invoke<DebtsView>("debts");
 /** `terms: null` stops treating the account as a credit card. */
 export const setCardTerms = (accountId: number, terms: CardTerms | null) => invoke<void>("set_card_terms", { accountId, terms });

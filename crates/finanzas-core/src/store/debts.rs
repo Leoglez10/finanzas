@@ -23,6 +23,25 @@ impl Store {
         Ok(())
     }
 
+    // ponytail: debit-card marks live in the key/value `settings` table, so older builds keep opening
+    // the database; give them a real table the next time the schema changes anyway.
+    pub(crate) fn debit_cards(&self) -> Result<HashMap<Id, String>> {
+        let mut stmt = self.conn.prepare("SELECT CAST(substr(key, 12) AS INTEGER), value FROM settings WHERE key GLOB 'debit_card:*'")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
+    }
+
+    pub(crate) fn put_debit_card(&self, account_id: Id, value: Option<&str>) -> Result<()> {
+        let key = format!("debit_card:{account_id}");
+        match value {
+            None => self.conn.execute("DELETE FROM settings WHERE key = ?1", [key])?,
+            Some(value) => self.conn.execute(
+                "INSERT INTO settings(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, value])?,
+        };
+        Ok(())
+    }
+
     pub(crate) fn installments(&self) -> Result<Vec<Installment>> {
         let mut stmt = self.conn.prepare("SELECT id, account_id, name, total, months, start_date, annual_rate FROM installment ORDER BY start_date, id")?;
         let rows = stmt.query_map([], |r| Ok(Installment { id: r.get(0)?, account_id: r.get(1)?, name: r.get(2)?, total: r.get(3)?, months: r.get(4)?,

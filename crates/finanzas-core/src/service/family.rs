@@ -12,6 +12,16 @@ pub fn update_family_card(
     store.update_family_card(member_id, id, alias, last_four)?.ok_or(ServiceError::NotFound)
 }
 
+pub fn delete_family_card(store: &mut Store, member_id: Id, id: Id) -> Result<()> {
+    match store.delete_family_card(member_id, id) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(ServiceError::NotFound),
+        Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) =>
+            Err(ServiceError::Invalid("Esta tarjeta tiene cargos o suscripciones; no se puede eliminar.")),
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub fn add_family_card(
     store: &mut Store, member_id: Id, alias: &str, last_four: Option<&str>,
 ) -> Result<crate::store::FamilyCard> {

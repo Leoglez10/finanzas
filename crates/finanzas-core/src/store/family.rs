@@ -166,6 +166,11 @@ impl Store {
         )
     }
 
+    /// The foreign keys refuse to drop a card that still has charges or subscriptions.
+    pub(crate) fn delete_family_card(&self, member_id: Id, id: Id) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM family_card WHERE member_id = ?1 AND id = ?2", params![member_id, id])? > 0)
+    }
+
     pub(crate) fn update_family_card(
         &self, member_id: Id, id: Id, alias: &str, last_four: Option<&str>,
     ) -> Result<Option<FamilyCard>> {

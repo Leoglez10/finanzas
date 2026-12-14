@@ -43,6 +43,7 @@ export const familyDetails = (memberId: number) => invoke<FamilyDetails>("family
 export const addFamilyMember = (name: string) => invoke<FamilyMember>("add_family_member", { name });
 export const addFamilyCard = (memberId: number, alias: string, lastFour: string | null = null) => invoke<FamilyCard>("add_family_card", { memberId, alias, lastFour });
 export const updateFamilyCard = (memberId: number, id: number, alias: string, lastFour: string | null) => invoke<FamilyCard>("update_family_card", { memberId, id, alias, lastFour });
+export const deleteFamilyCard = (memberId: number, id: number) => invoke<void>("delete_family_card", { memberId, id });
 export const addFamilyCharge = (memberId: number, draft: FamilyDraft & { date: string }) => invoke<FamilyCharge>("add_family_charge", { memberId, draft });
 export const addFamilySubscription = (memberId: number, draft: FamilySubscriptionDraft) => invoke<number>("add_family_subscription", { memberId, draft });
 export const updateFamilySubscription = (memberId: number, id: number, draft: FamilySubscriptionDraft) => invoke<void>("update_family_subscription", { memberId, id, draft });
@@ -107,6 +108,9 @@ export const clearAccountImage = (accountId: number) => invoke<void>("clear_acco
 export const debts = () => invoke<DebtsView>("debts");
 /** `terms: null` stops treating the account as a credit card. */
 export const setCardTerms = (accountId: number, terms: CardTerms | null) => invoke<void>("set_card_terms", { accountId, terms });
+/** Per account id: last four digits of its debit card, or "hidden". */
+export const debitCards = () => invoke<Record<number, string>>("debit_cards");
+export const setDebitCard = (accountId: number, value: string | null) => invoke<void>("set_debit_card", { accountId, value });
 export const saveInstallment = (id: number | null, draft: InstallmentDraft) => invoke<Installment>("save_installment", { id, draft });
 /** Returns the removed plan, for undo. */
 export const deleteInstallment = (id: number) => invoke<Installment>("delete_installment", { id });

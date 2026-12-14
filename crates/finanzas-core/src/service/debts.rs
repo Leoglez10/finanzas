@@ -149,6 +149,16 @@ pub fn set_card_terms(store: &Store, account_id: Id, terms: Option<CardTerms>) -
     Ok(store.put_card_terms(account_id, terms.as_ref())?)
 }
 
+/// Accounts marked as debit cards: last four digits, or "hidden" for "do not show as a card".
+pub fn debit_cards(store: &Store) -> Result<std::collections::HashMap<Id, String>> { Ok(store.debit_cards()?) }
+
+/// `None` removes the mark.
+pub fn set_debit_card(store: &Store, account_id: Id, value: Option<&str>) -> Result<()> {
+    if !store.account_exists(account_id)? { return Err(ServiceError::NotFound); }
+    super::validate_last_four(value.filter(|v| *v != "hidden"))?;
+    Ok(store.put_debit_card(account_id, value)?)
+}
+
 pub fn save_installment(store: &mut Store, id: Option<Id>, draft: InstallmentDraft) -> Result<Installment> {
     let name = draft.name.trim();
     if name.is_empty() { return Err(invalid("Ponle un nombre a la compra")); }

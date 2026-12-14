@@ -192,3 +192,24 @@ fn family_subscription_edit_and_delete_preserve_charges_and_stopped_state() {
     assert_eq!(db.get_entry(posted.entry_id.unwrap()).unwrap().unwrap().id, posted.entry_id.unwrap());
     assert_eq!(service::family_subscriptions(&db, member.id).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), vec![stopped]);
 }
+
+#[test]
+fn family_card_delete_is_member_scoped_and_keeps_history() {
+    let mut db = Store::open_in_memory().unwrap();
+    let member = db.add_family_member("Mamá").unwrap();
+    let other = db.add_family_member("Papá").unwrap();
+    let used = db.add_family_card(member.id, "Con historial").unwrap();
+    let unused = db.add_family_card(member.id, "Sin historial").unwrap();
+    let date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
+    service::add_family_charge(&mut db, member.id, FamilyChargeDraft {
+        date, name: "Compra".into(), amount: 1_000,
+        payment: FamilyPayment::External { card_id: used.id },
+    }).unwrap();
+
+    assert!(service::delete_family_card(&mut db, other.id, unused.id).is_err());
+    assert_eq!(service::delete_family_card(&mut db, member.id, used.id).unwrap_err().to_string(),
+        "Esta tarjeta tiene cargos o suscripciones; no se puede eliminar.");
+    service::delete_family_card(&mut db, member.id, unused.id).unwrap();
+    assert_eq!(db.family_cards(member.id).unwrap(), vec![used]);
+    assert_eq!(db.family_charges(member.id).unwrap().len(), 1);
+}

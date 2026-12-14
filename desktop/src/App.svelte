@@ -18,6 +18,7 @@
   import Toast from "./components/Toast.svelte";
   import Resumen from "./screens/Resumen.svelte";
   import Familia from "./screens/Familia.svelte";
+  import Tarjetas from "./screens/Tarjetas.svelte";
   import Movimientos from "./screens/Movimientos.svelte";
   import Presupuesto from "./screens/Presupuesto.svelte";
   import Proximos from "./screens/Proximos.svelte";
@@ -99,6 +100,8 @@
           <Proximos />
         {:else if screen === "familia"}
           {#key app.profiles.active}<Familia />{/key}
+        {:else if screen === "tarjetas"}
+          {#key app.profiles.active}<Tarjetas />{/key}
         {:else if screen === "presupuesto"}
           <Presupuesto />
         {:else if screen === "movimientos"}

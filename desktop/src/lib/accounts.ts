@@ -6,3 +6,15 @@ export interface AccountLook { offBudget: boolean; icon: string | null; color: s
 /** Accounts without a chosen icon keep the old look: a chart for off-budget, a card otherwise. */
 export const accountIcon = (a: Pick<AccountLook, "offBudget" | "icon">) => a.icon ?? (a.offBudget ? "chart" : "card");
 export const accountColor = (name: string | null) => ACCOUNT_COLORS.find(c => c[0] === name)?.[2] ?? null;
+
+/** What a new account is. The type decides its icon, which is how the Tarjetas screen tells them apart. */
+export const ACCOUNT_TYPES = [
+  { id: "debit", label: "Débito", hint: "Cuenta con tarjeta", icon: "card", offBudget: false, placeholder: "BBVA nómina" },
+  { id: "credit", label: "Crédito", hint: "Corte y pagos", icon: "card", offBudget: false, placeholder: "Nu crédito" },
+  { id: "cash", label: "Efectivo", hint: "Tu cartera", icon: "wallet", offBudget: false, placeholder: "Cartera" },
+  { id: "savings", label: "Ahorro", hint: "Dinero apartado", icon: "piggy", offBudget: false, placeholder: "Ahorro viaje" },
+  { id: "investment", label: "Inversión", hint: "Fuera del presupuesto", icon: "chart", offBudget: true, placeholder: "CETES" },
+  { id: "loan", label: "Préstamo", hint: "Algo que debes", icon: "house", offBudget: false, placeholder: "Crédito del auto" },
+  { id: "other", label: "Otra", hint: "Elige el icono", icon: null, offBudget: false, placeholder: "Cuenta principal" },
+] as const;
+export type AccountType = typeof ACCOUNT_TYPES[number]["id"];

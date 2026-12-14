@@ -15,8 +15,8 @@
   let debt = $derived(cardDialog.debt);
   let candidates = $derived(app.accounts.filter(a => !a.closed));
   $effect(() => { if (cardDialog.open) untrack(() => {
-    form = cardForm(cardDialog.debt?.terms ?? null); error = ""; saving = false;
-    accountId = cardDialog.debt?.accountId ?? candidates[0]?.id ?? 0;
+    form = cardForm(cardDialog.debt?.terms ?? null); form.lastFour ||= cardDialog.lastFour; error = ""; saving = false;
+    accountId = cardDialog.debt?.accountId ?? (cardDialog.accountId || (candidates[0]?.id ?? 0));
     if (!dialog.open) dialog.showModal();
   }); });
 

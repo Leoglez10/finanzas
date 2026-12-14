@@ -46,6 +46,13 @@ pub fn update_family_card(state: State<'_, AppState>, member_id: i64, id: i64, a
 }
 
 #[tauri::command(async)]
+pub fn delete_family_card(state: State<'_, AppState>, member_id: i64, id: i64) -> Result<(), String> {
+    state.with_store(|s| service::delete_family_card(s, member_id, id).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(())
+}
+
+#[tauri::command(async)]
 pub fn add_family_charge(state: State<'_, AppState>, member_id: i64, draft: service::FamilyChargeDraft) -> Result<FamilyCharge, String> {
     let charge = state.with_store(|s| service::add_family_charge(s, member_id, draft).map_err(|e| e.to_string()))?;
     state.changed();

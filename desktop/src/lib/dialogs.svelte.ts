@@ -15,12 +15,14 @@ export function openWish(wish: Wish | null = null, items: WishItem[] = []) { Obj
 import type { CsvFile } from "./api";
 export const importDialog = $state({ open: false, file: null as CsvFile | null });
 export function openImport(file: CsvFile) { Object.assign(importDialog, { open: true, file }); }
-export const accountDialog = $state({ open: false });
-export function openAccount() { accountDialog.open = true; }
+export const accountDialog = $state({ open: false, card: false });
+export function openAccount() { Object.assign(accountDialog, { open: true, card: false }); }
+/** New account with the credit-card switch already on. */
+export function openCardAccount() { Object.assign(accountDialog, { open: true, card: true }); }
 import type { DebtView, Installment } from "./api";
-export const cardDialog = $state({ open: false, debt: null as DebtView | null });
-/** Without a debt it turns an existing account into a card. */
-export function openCard(debt: DebtView | null = null) { Object.assign(cardDialog, { open: true, debt }); }
+export const cardDialog = $state({ open: false, debt: null as DebtView | null, accountId: 0, lastFour: "" });
+/** Without a debt it turns an existing account into a card; `accountId` preselects it. */
+export function openCard(debt: DebtView | null = null, accountId = 0, lastFour = "") { Object.assign(cardDialog, { open: true, debt, accountId, lastFour }); }
 export const installmentDialog = $state({ open: false, accountId: 0, plan: null as Installment | null });
 export function openInstallment(accountId: number, plan: Installment | null = null) { Object.assign(installmentDialog, { open: true, accountId, plan }); }
 export const accountStyleDialog = $state({ open: false, accountId: 0 });

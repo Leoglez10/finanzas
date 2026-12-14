@@ -50,6 +50,13 @@ pub fn set_card_terms(state: State<'_, AppState>, account_id: i64, terms: Option
     state.changed(); Ok(())
 }
 #[tauri::command(async)]
+pub fn debit_cards(state: State<'_, AppState>) -> Result<std::collections::HashMap<i64, String>, String> { state.with_store(|s| service::debit_cards(s).map_err(|e| e.to_string())) }
+#[tauri::command(async)]
+pub fn set_debit_card(state: State<'_, AppState>, account_id: i64, value: Option<String>) -> Result<(), String> {
+    state.with_store(|s| service::set_debit_card(s, account_id, value.as_deref()).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
 pub fn save_installment(state: State<'_, AppState>, id: Option<i64>, draft: service::InstallmentDraft) -> Result<service::Installment, String> {
     let plan = state.with_store(|s| service::save_installment(s, id, draft).map_err(|e| e.to_string()))?;
     state.changed(); Ok(plan)

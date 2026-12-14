@@ -10,11 +10,11 @@ pub(super) fn specs() -> Vec<ToolSpec> {
             json!({"id":text("LedgerEntry id of an existing transfer"),"fromAccountId":text("Account the money leaves"),"toAccountId":text("Account the money reaches"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"notes":text("Optional note")}),
             &["fromAccountId","toAccountId","amount","date"], false, false),
         spec("update_account", "Rename an account, change its type, close or reopen it, or take it off budget. Only the given fields change. type credit starts with empty card terms (see set_card_terms).",
-            json!({"accountId":text("Account id"),"name":text("New name"),"type":{"type":"string","enum":service::AccountType::NAMES},"offBudget":{"type":"boolean"},"closed":{"type":"boolean"},"lastFour":text("Last four digits of its debit card")}),
+            json!({"accountId":text("Account id"),"name":text("New name"),"type":{"type":"string","enum":service::AccountType::NAMES},"offBudget":{"type":"boolean"},"closed":{"type":"boolean"},"lastFour":text("Last four digits of its debit or credit card")}),
             &["accountId"], false, false),
         spec("delete_account", "Delete an account that has no movements or scheduled payments; otherwise close it with update_account.",
             json!({"accountId":text("Account id")}), &["accountId"], false, true),
-        spec("save_loan", "Set the data of a loan account: original amount, yearly rate in percent, monthly payment, term and start. An account with no movements starts owing the principal. Payments are transfers into the account (save_transfer). Replaces the previous data; remove=true deletes it.",
+        spec("save_loan", "Set the data of a loan account: original amount, yearly rate in percent, monthly payment, term and start. The account must be of type loan (update_account). An account with no movements starts owing the principal. Payments are transfers into the account (save_transfer). Replaces the previous data; remove=true deletes it.",
             json!({"accountId":text("Account id"),"principal":{"type":"number","exclusiveMinimum":0},"annualRate":{"type":"number","minimum":0,"maximum":1000},"monthlyPayment":{"type":"number","exclusiveMinimum":0},"termMonths":{"type":"integer","minimum":1,"maximum":600},"startDate":date,"remove":{"type":"boolean"}}),
             &["accountId"], false, true),
         spec("save_investment_value", "Record what an investment account is worth on a day (default today). Money put in or taken out is a transfer, not a value. remove=true deletes that day.",
@@ -59,10 +59,9 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
         "update_account" => {
             let n = account(a, store)?;
             let kind = a.optional_string("type")?.map(|t| service::AccountType::parse(t).ok_or_else(|| ToolError(format!("type: expected one of {}", service::AccountType::NAMES.join(", "))))).transpose()?;
-            let digits = a.optional_string("lastFour")?.map(str::to_owned);
-            let edit = service::AccountEdit { name: a.optional_string("name")?.map(str::to_owned), kind, off_budget: a.bool("offBudget")?, closed: a.bool("closed")? };
+            let edit = service::AccountEdit { name: a.optional_string("name")?.map(str::to_owned), kind, off_budget: a.bool("offBudget")?, closed: a.bool("closed")?,
+                last_four: a.optional_string("lastFour")?.map(str::to_owned) };
             service::edit_account(store, n, edit).map_err(err)?;
-            if let Some(digits) = digits { service::set_debit_card(store, n, Some(&digits)).map_err(err)?; }
             account_json(store, n)?
         }
         "delete_account" => {

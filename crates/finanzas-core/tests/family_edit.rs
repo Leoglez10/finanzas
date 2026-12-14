@@ -26,6 +26,14 @@ fn members_and_charges_can_be_edited_and_paid_back() {
     assert_eq!(db.account_balances().unwrap()[&bank], 100_000, "the money came back");
     assert!(service::set_family_reimbursed(&mut db, mom, theirs.id, Some(Reimbursement { date: day(5), account_id: None })).is_err());
 
+    // Once paid back, the amounts are settled: undo that first.
+    let change = |amount| ChargeEdit { date: day(4), name: "Nuevo".into(), amount };
+    assert!(service::update_family_charge(&mut db, mom, mine.id, change(900)).is_err());
+    service::update_family_charge(&mut db, mom, mine.id, change(700)).unwrap();
+    let expense = db.family_charges(mom).unwrap().into_iter().find(|c| c.id == mine.id).unwrap().entry_id.unwrap();
+    assert!(service::delete_entry(&db, expense).is_err(), "the pay back would be left alone");
+    assert!(service::set_family_reimbursed(&mut db, mom, mine.id, Some(Reimbursement { date: day(5), account_id: None })).is_err());
+
     let undone = service::set_family_reimbursed(&mut db, mom, mine.id, None).unwrap();
     assert_eq!(undone.reimbursed_date, None);
     assert_eq!(db.account_balances().unwrap()[&bank], 99_300);

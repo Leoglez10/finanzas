@@ -11,6 +11,7 @@ fn loans_and_investments_round_trip() {
     let fund = format!("Account/p{}", service::create_account(&mut db, "Cetes", true, Some(10_000), today, None).unwrap().id);
     call(&mut db, "update_account", &json!({"accountId": fund, "type": "investment"}), today).unwrap();
 
+    call(&mut db, "update_account", &json!({"accountId": car, "type": "loan"}), today).unwrap();
     call(&mut db, "save_loan", &json!({"accountId": car, "principal": 1200, "annualRate": 12, "monthlyPayment": 100, "startDate": "2026-01-01"}), today).unwrap();
     call(&mut db, "save_investment_value", &json!({"accountId": fund, "value": 110}), today).unwrap();
 

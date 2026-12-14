@@ -28,6 +28,15 @@ pub fn add_entry(store: &Store, new: NewEntry) -> Result<EntryRow> {
 }
 pub fn update_entry(store: &Store, id: Id, changes: EntryChanges) -> Result<EntryRow> {
     let mut entry = store.get_entry(id)?.ok_or(ServiceError::NotFound)?;
+    if store.transfer_of(id)?.is_some() {
+        if matches!(changes.category_id, Some(Some(_))) { return Err(ServiceError::Invalid("Una transferencia no lleva categoría")); }
+        if changes.amount.is_some_and(|value| value == 0 || (value < 0) != (entry.amount < 0)) {
+            return Err(ServiceError::Invalid("En una transferencia el importe no cambia de sentido ni queda en cero; edítala como transferencia"));
+        }
+    }
+    if changes.amount.is_some_and(|value| value != entry.amount) && (store.is_settled_expense(id)? || store.is_payback(id)?) {
+        return Err(ServiceError::Invalid("Este gasto familiar ya está pagado; márcalo como pendiente antes de cambiar el importe"));
+    }
     if let Some(account) = changes.account_id {
         validate_account(store, account)?;
         if let Some((out, into)) = store.transfer_of(id)? {
@@ -47,6 +56,9 @@ pub fn update_entry(store: &Store, id: Id, changes: EntryChanges) -> Result<Entr
 }
 pub fn delete_entry(store: &Store, id: Id) -> Result<EntryRow> {
     let deleted = row(store, id)?;
+    if store.is_settled_expense(id)? {
+        return Err(ServiceError::Invalid("Ya te pagaron este gasto; márcalo como pendiente o elimínalo desde Familia"));
+    }
     store.delete_entry(id)?;
     Ok(deleted)
 }

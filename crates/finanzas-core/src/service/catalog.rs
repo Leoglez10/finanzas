@@ -104,7 +104,7 @@ pub fn account_types(store: &Store) -> Result<std::collections::HashMap<Id, Acco
 /// Fields left as `None` keep their value.
 #[derive(Clone, Debug, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AccountEdit { pub name: Option<String>, pub kind: Option<AccountType>, pub off_budget: Option<bool>, pub closed: Option<bool> }
+pub struct AccountEdit { pub name: Option<String>, pub kind: Option<AccountType>, pub off_budget: Option<bool>, pub closed: Option<bool>, pub last_four: Option<String> }
 
 pub fn edit_account(store: &mut Store, id: Id, edit: AccountEdit) -> Result<Account> {
     let new_name = edit.name.as_deref().map(name).transpose()?;
@@ -129,6 +129,18 @@ pub fn edit_account(store: &mut Store, id: Id, edit: AccountEdit) -> Result<Acco
             }
             let color = super::account_styles(s)?.remove(&id).and_then(|style| style.color);
             s.put_account_look(id, kind.icon(), color.as_deref())?;
+        }
+        if let Some(digits) = edit.last_four.as_deref() {
+            super::validate_last_four(Some(digits))?;
+            match account_types(s)?.get(&id) {
+                Some(AccountType::Credit) => {
+                    let mut terms = s.card_terms()?.remove(&id).unwrap_or_default();
+                    terms.last_four = Some(digits.into());
+                    s.put_card_terms(id, Some(&terms))?;
+                }
+                Some(AccountType::Debit) => s.put_debit_card(id, Some(digits))?,
+                _ => return Err(ServiceError::Invalid("Solo las tarjetas llevan últimos 4 dígitos")),
+            }
         }
         Ok(account)
     })

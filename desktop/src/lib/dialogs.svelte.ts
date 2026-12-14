@@ -2,7 +2,7 @@
 import type { EntryRow, ScheduleView, Wish, WishItem } from "./api";
 
 export type EntryKind = "gasto" | "ingreso" | "transferencia";
-export interface EntryDraft { cents?: number | null; payee?: string; categoryId?: number | null; accountId?: number | null; date?: Date }
+export interface EntryDraft { cents?: number | null; payee?: string; categoryId?: number | null; accountId?: number | null; toId?: number; date?: Date }
 export const entryDialog = $state({ open: false, kind: "gasto" as EntryKind, row: null as EntryRow | null, draft: null as EntryDraft | null });
 
 export function openEntry(kind: EntryKind, row: EntryRow | null = null, draft: EntryDraft | null = null) {

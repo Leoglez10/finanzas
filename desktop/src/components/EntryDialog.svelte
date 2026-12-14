@@ -32,7 +32,7 @@
     date = row?.date ?? isoDay(draft?.date ?? app.today);
     accountId = row?.accountId ?? draft?.accountId ?? app.accounts.find(a => !a.closed)?.id ?? 0;
     categoryId = row?.categoryId ?? draft?.categoryId ?? null;
-    toId = app.accounts.find(a => !a.closed && a.id !== accountId)?.id ?? 0;
+    toId = draft?.toId ?? app.accounts.find(a => !a.closed && a.id !== accountId)?.id ?? 0;
     if (row?.transferAccountId) {
       kind = "transferencia";
       // `accountId` is always where the money leaves.

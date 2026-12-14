@@ -164,6 +164,16 @@ impl Store {
         Ok(())
     }
 
+    /// The movement of a family expense that was already paid back.
+    pub(crate) fn is_settled_expense(&self, entry_id: Id) -> Result<bool> {
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM family_charge WHERE entry_id = ?1 AND reimbursed_date IS NOT NULL)", [entry_id], |r| r.get(0))
+    }
+
+    /// The movement that paid a family expense back.
+    pub(crate) fn is_payback(&self, entry_id: Id) -> Result<bool> {
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM family_charge WHERE reimbursed_entry = ?1)", [entry_id], |r| r.get(0))
+    }
+
     /// The movement that brought the money back, when one was recorded.
     pub(crate) fn reimbursement_entry(&self, charge_id: Id) -> Result<Option<Id>> {
         self.conn.query_row("SELECT reimbursed_entry FROM family_charge WHERE id = ?1", [charge_id], |r| r.get(0))

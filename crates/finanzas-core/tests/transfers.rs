@@ -38,3 +38,17 @@ fn editing_or_deleting_one_side_keeps_both_consistent() {
     assert!(db.entry_row(out.id).unwrap().is_none());
     assert!(db.entry_row(into.id).unwrap().is_none());
 }
+
+#[test]
+fn one_side_cannot_be_turned_into_something_else() {
+    let mut db = Store::open_in_memory().unwrap();
+    let (bank, card) = (account(&mut db, "Banco"), account(&mut db, "Tarjeta"));
+    let group = service::save_category_group(&mut db, None, "Casa").unwrap().id;
+    let food = service::create_category(&mut db, group, "Comida").unwrap().id;
+    let (out, _) = service::add_transfer(&mut db, bank, card, 5_000, day(10), "").unwrap();
+    for bad in [5_000, 0] {
+        assert!(service::update_entry(&db, out.id, EntryChanges { amount: Some(bad), ..Default::default() }).is_err());
+    }
+    assert!(service::update_entry(&db, out.id, EntryChanges { category_id: Some(Some(food)), ..Default::default() }).is_err());
+    assert_eq!(db.entry_row(out.id).unwrap().unwrap().amount, -5_000);
+}

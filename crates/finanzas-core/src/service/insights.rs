@@ -65,6 +65,7 @@ fn all_entries(store: &Store) -> Result<Vec<EntryRow>> { Ok(store.entries(&Entry
 /// Twelve months ending in the month of `date`; categories and payees compare that month with the one before.
 pub fn report(store: &Store, date: NaiveDate) -> Result<Report> {
     let entries = all_entries(store)?;
+    let types = super::account_types(store)?;
     let off_budget: Vec<Id> = store.list_accounts()?.into_iter().filter(|a| a.off_budget).map(|a| a.id).collect();
     let values = store.investment_rows()?;
     // Money of your own that came in or went out: no transfers, openings or off-budget accounts.
@@ -72,22 +73,25 @@ pub fn report(store: &Store, date: NaiveDate) -> Result<Report> {
         && r.account_id.is_some_and(|a| !off_budget.contains(&a))).collect();
     let (current, previous) = (first_of(date), first_of(date).checked_sub_months(Months::new(1)).unwrap_or(date));
 
-    let months = (0..12).rev().filter_map(|back| current.checked_sub_months(Months::new(back))).map(|first| {
+    let months = (0..12).rev().filter_map(|back| current.checked_sub_months(Months::new(back))).map(|first| -> Result<MonthTotals> {
         let last = last_of(first);
         let inside = |r: &&&EntryRow| r.date >= first && r.date <= last;
         let mut balances: HashMap<Id, Cents> = HashMap::new();
         for r in entries.iter().filter(|r| r.date <= last) { if let Some(a) = r.account_id { *balances.entry(a).or_default() += r.amount; } }
         // An investment is worth what was last recorded, not what was put in.
-        for (account, history) in &values {
-            if let Some(point) = history.iter().rev().find(|p| p.date <= last) { balances.insert(*account, point.value); }
+        for (account, history) in values.iter().filter(|(a, _)| types.get(a) == Some(&super::AccountType::Investment)) {
+            if let Some(point) = history.iter().rev().find(|p| p.date <= last) {
+                let balance = balances.get(account).copied().unwrap_or(0);
+                balances.insert(*account, super::assets::worth(store, *account, point, balance)?);
+            }
         }
-        MonthTotals {
+        Ok(MonthTotals {
             month: first.format("%Y-%m").to_string(),
             income: flows.iter().filter(inside).filter(|r| r.amount > 0).map(|r| r.amount).sum(),
             spending: -flows.iter().filter(inside).filter(|r| r.amount < 0).map(|r| r.amount).sum::<Cents>(),
             net_worth: balances.values().sum(),
-        }
-    }).collect();
+        })
+    }).collect::<Result<Vec<_>>>()?;
 
     let mut categories: BTreeMap<String, (Cents, Cents)> = BTreeMap::new();
     let mut payees: BTreeMap<String, (Cents, u32)> = BTreeMap::new();
@@ -140,6 +144,7 @@ pub fn calendar(store: &Store, date: NaiveDate) -> Result<Vec<CalendarEvent>> {
     let on = |day: u32| first.with_day(day.min(last.day())).unwrap_or(last);
     let names: HashMap<Id, String> = store.list_accounts()?.into_iter().filter(|a| !a.closed).map(|a| (a.id, a.name)).collect();
     let balances = store.account_balances()?;
+    let types = super::account_types(store)?;
     let mut events = Vec::new();
     for (account, terms) in store.card_terms()? {
         let Some(name) = names.get(&account) else { continue };
@@ -147,7 +152,7 @@ pub fn calendar(store: &Store, date: NaiveDate) -> Result<Vec<CalendarEvent>> {
         if let Some(day) = terms.due_day { events.push(CalendarEvent { date: on(day), kind: "payment", name: name.clone(), amount: None }); }
     }
     for (account, loan) in store.loan_rows()? {
-        let Some(name) = names.get(&account) else { continue };
+        let Some(name) = names.get(&account).filter(|_| types.get(&account) == Some(&super::AccountType::Loan)) else { continue };
         if balances.get(&account).copied().unwrap_or(0) < 0 && on(loan.start_date.day()) > loan.start_date {
             events.push(CalendarEvent { date: on(loan.start_date.day()), kind: "payment", name: name.clone(), amount: Some(loan.monthly_payment) });
         }

@@ -62,6 +62,11 @@ fn payoff(owed: Cents, terms: &LoanTerms, extra: Cents, today: NaiveDate) -> Opt
     Some(Payoff { months, interest, end_date: today.checked_add_months(Months::new(months))? })
 }
 
+/// The last recorded value plus the money put in or taken out after that day (the value includes its own day).
+pub(crate) fn worth(store: &Store, account: Id, point: &ValuePoint, balance: Cents) -> Result<Cents> {
+    Ok(point.value + balance - store.balance_through(account, point.date)?)
+}
+
 /// Loans and investment accounts that are open. `extra` is paid on top of each loan's monthly payment.
 pub fn assets(store: &Store, today: NaiveDate, extra: Cents) -> Result<Assets> {
     let (balances, mut loans) = (store.account_balances()?, store.loan_rows()?);
@@ -70,13 +75,16 @@ pub fn assets(store: &Store, today: NaiveDate, extra: Cents) -> Result<Assets> {
     let mut result = Assets { loans: vec![], investments: vec![] };
     for account in store.list_accounts()?.into_iter().filter(|a| !a.closed) {
         let balance = balances.get(&account.id).copied().unwrap_or(0);
-        if let Some(terms) = loans.remove(&account.id) {
+        if let Some(terms) = loans.remove(&account.id).filter(|_| types.get(&account.id) == Some(&super::AccountType::Loan)) {
             let owed = (-balance).max(0);
             result.loans.push(LoanView { account_id: account.id, name: account.name.clone(), owed,
                 paid: (terms.principal - owed).max(0), payoff: payoff(owed, &terms, extra, today), terms });
         } else if types.get(&account.id) == Some(&super::AccountType::Investment) {
             let history: Vec<ValuePoint> = values.remove(&account.id).unwrap_or_default();
-            let value = history.last().map_or(balance, |p| p.value);
+            let value = match history.last() {
+                Some(point) => worth(store, account.id, point, balance)?,
+                None => balance,
+            };
             result.investments.push(InvestmentView { account_id: account.id, name: account.name, contributed: balance, value, gain: value - balance, history });
         }
     }
@@ -93,6 +101,17 @@ pub fn set_loan(store: &mut Store, account: Id, terms: Option<LoanTerms>) -> Res
     store.transaction(|s| {
         if !s.account_exists(account)? { return Err(ServiceError::NotFound); }
         if let Some(t) = &terms {
+            if super::account_types(s)?.get(&account) != Some(&super::AccountType::Loan) {
+                return Err(ServiceError::Invalid("Primero cambia el tipo de la cuenta a Préstamo"));
+            }
+            if let Some(old) = s.loan_rows()?.remove(&account) {
+                let opening = s.entries(&EntryFilter { account_id: Some(account), ..Default::default() })?.0.into_iter()
+                    .find(|r| r.notes == "Saldo inicial" && r.payee_id.is_none() && r.amount == -old.principal);
+                if let Some(mut entry) = opening.map(|r| s.get_entry(r.id)).transpose()?.flatten() {
+                    entry.amount = -t.principal;
+                    s.update_entry(&entry)?;
+                }
+            }
             if s.entries(&EntryFilter { account_id: Some(account), limit: Some(1), ..Default::default() })?.1 == 0 {
                 s.insert_entry(&Entry { id: 0, date: t.start_date, amount: -t.principal, notes: "Saldo inicial".into(), cleared: true,
                     account_id: Some(account), category_id: None, payee_id: None, schedule_id: None })?;

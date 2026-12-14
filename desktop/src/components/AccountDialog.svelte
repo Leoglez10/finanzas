@@ -90,8 +90,7 @@
     await api.editAccount(account.id, { name: name.trim(), offBudget, closed, kind: kind === before ? undefined : kind });
     if (kind === "credit") await api.setCardTerms(account.id, terms);
     if (kind === "debit") await api.setDebitCard(account.id, lastFour ?? (app.debit[account.id] === "hidden" ? "hidden" : null));
-    const style = kind === "other" ? icon : type.icon;
-    await api.setAccountStyle(account.id, kind === before ? account.icon : style, color);
+    await api.setAccountStyle(account.id, kind === "other" ? icon : kind === before ? account.icon : type.icon, color);
     remember("Cuenta actualizada", undoEdit);
     dialog.close(); await refresh();
   }

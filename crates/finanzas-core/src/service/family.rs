@@ -282,6 +282,8 @@ pub fn set_family_reimbursed(store: &mut Store, member_id: Id, id: Id, paid: Opt
     store.transaction(|s| {
         let charge = charge_of(s, member_id, id)?;
         if charge.entry_id.is_none() { return Err(ServiceError::Invalid("Se pagó con su tarjeta: no te lo debe")); }
+        // Marking it twice would drop the income already recorded.
+        if paid.is_some() && charge.reimbursed_date.is_some() { return Err(ServiceError::Invalid("Ya está marcado como pagado")); }
         if let Some(old) = s.reimbursement_entry(id)? { delete_entry(s, old)?; }
         let entry = match paid.as_ref().and_then(|p| p.account_id.map(|a| (a, p.date))) {
             None => None,

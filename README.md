@@ -245,12 +245,22 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `set_account_style` | Change an account's icon, color or image (e.g. a bank logo saved locally) |
 | `create_category` / `update_category` / `save_category_group` | Create, rename or hide categories and groups |
 | `save_schedule` / `post_schedule` / `delete_schedule` | Create or edit scheduled payments, record the next one, delete |
-| `list_family` | List family members with their cards and subscriptions |
+| `list_family` | List family members with their cards, subscriptions, charges and what each one owes you |
 | `save_family_subscription` / `delete_family_subscription` | Create, edit or delete a family member's subscription |
 | `set_wish_item_paid` / `complete_wish` / `tag_transaction` | Mark goal items paid, complete a goal, tag movements with a goal |
 | `get_overview` | The Resumen numbers for a month or a range |
 | `add_transactions` | Add many transactions at once, all or none |
 | `list_profiles` | List profiles to use with `perfil` |
+| `save_transfer` | Move money between own accounts (neither income nor spending) |
+| `update_account` / `delete_account` | Rename, retype, close or reopen an account; delete an unused one |
+| `save_loan` / `save_investment_value` / `get_assets` | Loan data, investment market value, and both summarized |
+| `save_family_member` / `delete_family_member` | Add, rename or delete a family member |
+| `save_family_card` / `delete_family_card` | A family member's own cards |
+| `save_family_charge` / `delete_family_charge` / `set_family_reimbursed` | Family expenses and their paybacks |
+| `get_subscriptions` | Recurring payments with monthly and yearly cost and price changes |
+| `get_report` | Twelve months of income, spending and net worth; month against month by category and payee |
+| `get_calendar` | Card cuts and due days, loan payments and scheduled movements of a month |
+| `export_csv` | All movements as CSV |
 
 ## Import
 

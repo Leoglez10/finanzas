@@ -6,7 +6,7 @@
   import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
-  import { familyPayment, familyMonthTotal, validateFamilyAlias, duplicateCard } from "../lib/family";
+  import { familyPayment, familyMonthTotal, familyOwed, validateFamilyAlias, duplicateCard } from "../lib/family";
   import { cardLabel, parseLastFour } from "../lib/card-number";
   import { money } from "../lib/format";
   import { parseCents } from "../lib/quick-parse";
@@ -24,7 +24,7 @@
   let amount = $state("");
   let date = $state("");
   let today = $state("");
-  type Editor = "expense" | "subscription" | "member" | "card";
+  type Editor = "expense" | "subscription" | "member" | "card" | "charge";
   let editor = $state<Editor | null>(null);
   let editorInput = $state<HTMLInputElement>();
   let editorTrigger: HTMLButtonElement | undefined;
@@ -46,6 +46,8 @@
     name = alias = concept = amount = "";
     lastFour = "";
     editingCardId = null;
+    editingMember = false;
+    editingCharge = null;
     frequency = "monthly";
     autoPost = false;
     date = today;
@@ -65,6 +67,66 @@
   let error = $state("");
   let notice = $state("");
   let revision = $state(0);
+  let editingMember = $state(false);
+  let editingCharge = $state<api.FamilyCharge | null>(null);
+  let reimburseAccount = $state("");
+
+  function editMember(trigger: HTMLButtonElement) {
+    void openEditor("member", trigger);
+    editingMember = true;
+    name = members.find(m => m.id === memberId)?.name ?? "";
+  }
+  function removeMember() {
+    const id = memberId;
+    if (id === undefined) return;
+    void run(async () => {
+      await api.deleteFamilyMember(id);
+      editingMember = false;
+      await closeEditor();
+      details = null; memberId = undefined;
+      notice = "Familiar eliminado";
+    });
+  }
+  function editCharge(charge: api.FamilyCharge, trigger: HTMLButtonElement) {
+    void openEditor("charge", trigger);
+    editingCharge = charge;
+    concept = charge.name; date = charge.date; amount = (charge.amount / 100).toFixed(2);
+    reimburseAccount = "";
+  }
+  function saveCharge(event: SubmitEvent) {
+    event.preventDefault();
+    const id = memberId, charge = editingCharge;
+    if (id === undefined || !charge) return;
+    void run(async () => {
+      const cents = parseCents(amount);
+      if (!concept.trim()) throw new Error("Escribe el concepto.");
+      if (!cents || cents <= 0) throw new Error("Escribe un importe mayor que cero.");
+      await api.updateFamilyCharge(id, charge.id, { date, name: concept.trim(), amount: cents });
+      notice = "Gasto actualizado";
+      await closeEditor();
+      await refresh();
+    });
+  }
+  function removeCharge() {
+    const id = memberId, charge = editingCharge;
+    if (id === undefined || !charge) return;
+    void run(async () => {
+      await api.deleteFamilyCharge(id, charge.id);
+      notice = "Gasto eliminado";
+      await closeEditor();
+      await refresh();
+    });
+  }
+  function setPaid(charge: api.FamilyCharge, paid: boolean, accountId: number | null = null) {
+    const id = memberId;
+    if (id === undefined) return;
+    void run(async () => {
+      await api.setFamilyReimbursed(id, charge.id, paid ? { date: today, accountId } : null);
+      notice = paid ? "Marcado como pagado" : "Marcado como pendiente";
+      if (editor === "charge") await closeEditor();
+      await refresh();
+    });
+  }
   let selectedSubscription = $state<api.FamilySubscription | null>(null);
   let subscriptionTrigger: HTMLButtonElement | undefined;
   let subscriptionHoverTimer: ReturnType<typeof setTimeout> | undefined;
@@ -173,6 +235,12 @@
     event.preventDefault();
     void run(async () => {
       if (!name.trim()) throw new Error("Escribe el nombre del familiar.");
+      if (editingMember && memberId !== undefined) {
+        await api.renameFamilyMember(memberId, name.trim());
+        notice = "Nombre actualizado";
+        await closeEditor();
+        return;
+      }
       const member = await api.addFamilyMember(name.trim());
       members = [...members, member];
       selectMember(member.id);
@@ -286,7 +354,8 @@
     </div>
     <div class="family-actions">
       <button class="btn" type="button" disabled={busy} aria-expanded={editor === "member"}
-        onclick={e => openEditor("member", e.currentTarget)}><Icon name="plus" /> Familiar</button>
+        onclick={e => { editingMember = false; name = ""; openEditor("member", e.currentTarget); }}><Icon name="plus" /> Familiar</button>
+      <button class="btn ghost" type="button" disabled={busy} onclick={e => editMember(e.currentTarget)}><Icon name="edit" /> Editar</button>
       {#if details}
         <button class="btn" type="button" disabled={busy} aria-expanded={editor === "card"}
           onclick={e => { editingCardId = null; alias = lastFour = ""; openEditor("card", e.currentTarget); }}><Icon name="card" /> Tarjeta externa</button>
@@ -314,7 +383,7 @@
 {#if editor !== null}
   <section class="card editor" aria-labelledby="family-editor-title">
     <div class="card-h">
-      <h2 id="family-editor-title">{editor === "expense" ? "Registrar gasto" : editor === "subscription" ? "Nueva suscripción" : editor === "member" ? "Agregar familiar" : editingCardId === null ? "Agregar tarjeta externa" : "Editar tarjeta externa"}</h2>
+      <h2 id="family-editor-title">{editor === "expense" ? "Registrar gasto" : editor === "subscription" ? "Nueva suscripción" : editor === "charge" ? "Editar gasto" : editor === "member" ? (editingMember ? "Editar familiar" : "Agregar familiar") : editingCardId === null ? "Agregar tarjeta externa" : "Editar tarjeta externa"}</h2>
     </div>
     {#if error}<p id="family-error" class="err" role="alert">{error}</p>{/if}
     {#if editor === "member" || editor === "card"}
@@ -336,8 +405,34 @@
           </label>
         {/if}
         <div class="family-actions form-actions">
+          {#if editor === "member" && editingMember}<button class="btn ghost" type="button" disabled={busy} onclick={removeMember}><Icon name="trash" /> Eliminar familiar</button>{/if}
           <button class="btn ghost" type="button" disabled={busy} onclick={closeEditor}>Cancelar</button>
           <button class="btn primary" type="submit" disabled={busy}>{editor === "member" ? "Guardar familiar" : editingCardId === null ? "Guardar tarjeta externa" : "Guardar cambios"}</button>
+        </div>
+      </form>
+    {:else if editor === "charge" && editingCharge}
+      <form aria-labelledby="family-editor-title" onsubmit={saveCharge}>
+        <div class="fields">
+          <label class="field" for="family-charge-concept">Concepto<input class="input" bind:this={editorInput} id="family-charge-concept" bind:value={concept} required /></label>
+          <label class="field" for="family-charge-amount">Importe<input class="input num" id="family-charge-amount" inputmode="decimal" bind:value={amount} required /></label>
+          <label class="field" for="family-charge-date">Fecha<input class="input" id="family-charge-date" type="date" bind:value={date} required /></label>
+          {#if editingCharge.entryId !== null && !editingCharge.reimbursedDate}
+            <label class="field" for="family-charge-back">Si ya te lo pagó, ¿a dónde llegó?
+              <select class="input" id="family-charge-back" bind:value={reimburseAccount}>
+                <option value="">No registrar el ingreso</option>
+                {#each accounts as account (account.id)}<option value={String(account.id)}>{cardLabel(account.name, account.lastFour)}</option>{/each}
+              </select>
+            </label>
+          {/if}
+        </div>
+        <div class="family-actions form-actions">
+          <button class="btn ghost" type="button" disabled={busy} onclick={removeCharge}><Icon name="trash" /> Eliminar</button>
+          {#if editingCharge.entryId !== null}
+            {#if editingCharge.reimbursedDate}<button class="btn" type="button" disabled={busy} onclick={() => setPaid(editingCharge!, false)}>Marcar pendiente</button>
+            {:else}<button class="btn" type="button" disabled={busy} onclick={() => setPaid(editingCharge!, true, Number(reimburseAccount) || null)}><Icon name="check" /> Me lo pagó</button>{/if}
+          {/if}
+          <button class="btn ghost" type="button" disabled={busy} onclick={closeEditor}>Cancelar</button>
+          <button class="btn primary" type="submit" disabled={busy}>Guardar cambios</button>
         </div>
       </form>
     {:else if details}
@@ -390,6 +485,7 @@
 {:else if details && memberId !== undefined}
   <section class="kpis family-kpis" aria-label="Resumen familiar">
     <Kpi label="Gastado este mes" cents={today ? monthTotal : undefined} value="—" />
+    <Kpi tone="warn" label="Te debe" cents={familyOwed(details.charges)} />
     <Kpi label="Suscripciones activas" value={String(details.subscriptions.filter(s => s.nextDate).length)} />
   </section>
 
@@ -430,8 +526,10 @@
         {#each details.charges as charge (charge.id)}
           <li class="row family-row">
             <span class="merchant"><Icon name="card" /></span>
-            <div class="grow"><p class="title">{charge.name}</p><p class="meta">{dateLabel(charge.date)} · {charge.paymentLabel}{charge.entryId === null ? " · Externo" : ""}</p></div>
+            <div class="grow"><p class="title"><button class="subscription-open" type="button" disabled={busy} aria-label={`Editar ${charge.name}`} onclick={e => editCharge(charge, e.currentTarget)}>{charge.name}</button></p>
+              <p class="meta">{dateLabel(charge.date)} · {charge.paymentLabel}{charge.entryId === null ? " · Externo" : ""}{charge.reimbursedDate ? ` · Te pagó el ${dateLabel(charge.reimbursedDate)}` : ""}</p></div>
             <b class="num">{money(charge.amount)}</b>
+            {#if charge.entryId !== null && !charge.reimbursedDate}<button class="btn sm ghost" type="button" disabled={busy} onclick={e => editCharge(charge, e.currentTarget)} aria-label={`Marcar ${charge.name} como pagado`}>Me lo pagó</button>{/if}
           </li>
         {/each}
       </ul>
@@ -457,7 +555,7 @@
   .subscription-open { padding: 0; border: 0; color: inherit; background: none; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
   .subscription-open:hover { text-decoration: underline; text-underline-offset: .15em; }
   .subscription-open:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 2px; }
-  .family-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .family-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-3); }
   .narrow { max-width: 27rem; }
   .form-actions { justify-content: flex-end; margin-top: var(--space-3); }

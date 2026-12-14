@@ -22,6 +22,17 @@ pub(super) fn specs() -> Vec<ToolSpec> {
             &["accountId"], false, true),
         spec("get_assets", "Loans (owed, paid, months left, end date, interest left) and investments (contributed, current value, gain, history). extraPayment shows what paying that much more each month changes.",
             json!({"extraPayment":{"type":"number","minimum":0}}), &[], true, false),
+        spec("save_family_member", "Add a family member, or rename one when id is supplied.", json!({"id":text("FamilyMember id"),"name":text("Name")}), &["name"], false, false),
+        spec("delete_family_member", "Delete a family member who has no charges, cards or subscriptions.", json!({"id":text("FamilyMember id")}), &["id"], false, true),
+        spec("save_family_card", "Add a family member's own card, or edit one when id is supplied (omitting lastFour clears it).",
+            json!({"memberId":text("FamilyMember id"),"id":text("FamilyCard id"),"alias":text("Name of the card; never the full number"),"lastFour":text("Last four digits")}), &["memberId","alias"], false, false),
+        spec("delete_family_card", "Delete a family card with no charges or subscriptions.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCard id")}), &["memberId","id"], false, true),
+        spec("save_family_charge", "Record a family member's expense, paid with your own account (accountId, creates the movement) or their card (cardId). With id, edits date, name and amount; how it was paid cannot change.",
+            json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"name":text("Concept"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"accountId":text("Your account"),"cardId":text("Their card")}),
+            &["memberId","name","amount"], false, false),
+        spec("delete_family_charge", "Delete a family expense together with the movements it recorded.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id")}), &["memberId","id"], false, true),
+        spec("set_family_reimbursed", "Mark that a family member paid an expense back (with accountId, also records the money coming in). paid=false undoes it.",
+            json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"paid":{"type":"boolean","default":true},"date":date,"accountId":text("Account the money reached")}), &["memberId","id"], false, true),
     ]
 }
 
@@ -87,6 +98,77 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
                     "history":v.history.iter().map(|p| json!({"date":p.date.to_string(),"value":dec(p.value)})).collect::<Vec<_>>()})).collect::<Vec<_>>()
             })
         }
+        "save_family_member" => {
+            let name = a.required_string("name")?;
+            let n = match a.id("id", "FamilyMember")? {
+                Some(n) => { service::rename_family_member(store, n, name).map_err(missing("id"))?; n }
+                None if name.trim().is_empty() => return Err(ToolError("name: must not be empty".into())),
+                None => store.add_family_member(name).map_err(err)?.id,
+            };
+            json!({"id": id("FamilyMember", n), "name": name.trim()})
+        }
+        "delete_family_member" => {
+            let n = required_id(a, "id", "FamilyMember")?;
+            service::delete_family_member(store, n).map_err(missing("id"))?;
+            json!({"deleted": id("FamilyMember", n)})
+        }
+        "save_family_card" => {
+            let member = member_id(a, store)?;
+            let alias = a.required_string("alias")?;
+            let digits = a.optional_string("lastFour")?;
+            let card = match a.id("id", "FamilyCard")? {
+                Some(n) => service::update_family_card(store, member, n, alias, digits).map_err(missing("id"))?,
+                None => service::add_family_card(store, member, alias, digits).map_err(err)?,
+            };
+            json!({"id": id("FamilyCard", card.id), "alias": card.alias})
+        }
+        "delete_family_card" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "FamilyCard")?;
+            service::delete_family_card(store, member, n).map_err(missing("id"))?;
+            json!({"deleted": id("FamilyCard", n)})
+        }
+        "save_family_charge" => {
+            let member = member_id(a, store)?;
+            let name = a.required_string("name")?.to_owned();
+            let amount = a.cents("amount")?;
+            let date = a.optional_date("date")?;
+            let charge = match a.id("id", "FamilyCharge")? {
+                Some(n) => {
+                    // Without a date the charge keeps its own.
+                    let date = date.or_else(|| store.family_charges(member).ok()?.into_iter().find(|c| c.id == n).map(|c| c.date)).unwrap_or(today);
+                    service::update_family_charge(store, member, n, service::ChargeEdit { date, name, amount }).map_err(missing("id"))?
+                }
+                None => {
+                    let payment = match (a.id("accountId", "Account")?, a.id("cardId", "FamilyCard")?) {
+                        (Some(account_id), None) => service::FamilyPayment::Personal { account_id },
+                        (None, Some(card_id)) => service::FamilyPayment::External { card_id },
+                        _ => return Err(ToolError("give exactly one of accountId or cardId".into())),
+                    };
+                    service::add_family_charge(store, member, service::FamilyChargeDraft { date: date.unwrap_or(today), name, amount, payment }).map_err(missing("accountId"))?
+                }
+            };
+            charge_json(&charge)
+        }
+        "delete_family_charge" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "FamilyCharge")?;
+            service::delete_family_charge(store, member, n).map_err(missing("id"))?;
+            json!({"deleted": id("FamilyCharge", n)})
+        }
+        "set_family_reimbursed" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "FamilyCharge")?;
+            let paid = if a.bool("paid")?.unwrap_or(true) {
+                Some(service::Reimbursement { date: a.optional_date("date")?.unwrap_or(today), account_id: a.id("accountId", "Account")? })
+            } else { None };
+            charge_json(&service::set_family_reimbursed(store, member, n, paid).map_err(missing("id"))?)
+        }
         _ => return Err(ToolError(format!("Unknown tool: {name}"))),
     })
+}
+
+pub(super) fn charge_json(c: &finanzas_core::store::FamilyCharge) -> Value {
+    json!({"id":id("FamilyCharge",c.id),"date":c.date.to_string(),"name":c.name,"amount":dec(c.amount),"paidWith":c.payment_label,
+        "ownMoney":c.entry_id.is_some(),"reimbursedDate":c.reimbursed_date.map(|d| d.to_string())})
 }

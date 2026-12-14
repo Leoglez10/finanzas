@@ -235,7 +235,11 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
                 value INTEGER NOT NULL CHECK(value >= 0),
                 PRIMARY KEY (account_id, date)
             );
-            ALTER TABLE family_charge ADD COLUMN reimbursed_date TEXT;"
+            ALTER TABLE family_charge ADD COLUMN reimbursed_date TEXT;
+            ALTER TABLE family_charge ADD COLUMN reimbursed_entry INTEGER REFERENCES entry(id) ON DELETE SET NULL;
+            CREATE TRIGGER family_reimbursement_removed AFTER UPDATE OF reimbursed_entry ON family_charge
+            WHEN OLD.reimbursed_entry IS NOT NULL AND NEW.reimbursed_entry IS NULL
+            BEGIN UPDATE family_charge SET reimbursed_date = NULL WHERE id = NEW.id; END;"
         )?;
         tx.pragma_update(None, "user_version", 14)?;
         tx.commit()?;

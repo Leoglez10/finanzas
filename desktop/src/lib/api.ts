@@ -33,7 +33,7 @@ export interface Schedule { id: number; name: string; amount: number; autoPost: 
 export interface ScheduleView { schedule: Schedule; nextDate: string | null; label: string; payee: string | null; account: string | null }
 export interface FamilyMember { id: number; name: string }
 export interface FamilyCard { lastFour?: string | null; id: number; memberId: number; alias: string }
-export interface FamilyCharge { id: number; memberId: number; entryId: number | null; date: string; amount: number; name: string; paymentLabel: string }
+export interface FamilyCharge { id: number; memberId: number; entryId: number | null; date: string; amount: number; name: string; paymentLabel: string; reimbursedDate: string | null }
 export interface FamilySubscription { id: number; name: string; amount: number; paymentLabel: string; frequency: Frequency | null; nextDate: string | null; autoPost: boolean; start: string | null; accountId: number | null; cardId: number | null; active: boolean }
 export interface FamilyDetails { cards: FamilyCard[]; charges: FamilyCharge[]; subscriptions: FamilySubscription[] }
 export interface FamilyDraft { name: string; amount: number; payment: import("./family").FamilyPayment }
@@ -41,6 +41,11 @@ export interface FamilySubscriptionDraft extends FamilyDraft { start: string; fr
 export const familyMembers = () => invoke<FamilyMember[]>("family_members");
 export const familyDetails = (memberId: number) => invoke<FamilyDetails>("family_details", { memberId });
 export const addFamilyMember = (name: string) => invoke<FamilyMember>("add_family_member", { name });
+export const renameFamilyMember = (id: number, name: string) => invoke<void>("rename_family_member", { id, name });
+export const deleteFamilyMember = (id: number) => invoke<void>("delete_family_member", { id });
+export const updateFamilyCharge = (memberId: number, id: number, edit: { date: string; name: string; amount: number }) => invoke<void>("update_family_charge", { memberId, id, edit });
+export const deleteFamilyCharge = (memberId: number, id: number) => invoke<void>("delete_family_charge", { memberId, id });
+export const setFamilyReimbursed = (memberId: number, id: number, paid: { date: string; accountId: number | null } | null) => invoke<void>("set_family_reimbursed", { memberId, id, paid });
 export const addFamilyCard = (memberId: number, alias: string, lastFour: string | null = null) => invoke<FamilyCard>("add_family_card", { memberId, alias, lastFour });
 export const updateFamilyCard = (memberId: number, id: number, alias: string, lastFour: string | null) => invoke<FamilyCard>("update_family_card", { memberId, id, alias, lastFour });
 export const deleteFamilyCard = (memberId: number, id: number) => invoke<void>("delete_family_card", { memberId, id });

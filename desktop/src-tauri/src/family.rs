@@ -93,3 +93,34 @@ pub fn post_family_subscription(state: State<'_, AppState>, member_id: i64, id: 
     state.changed();
     Ok(charge)
 }
+
+fn changed<T>(state: &State<'_, AppState>, work: impl FnOnce(&mut finanzas_core::store::Store) -> Result<T, service::ServiceError>) -> Result<T, String> {
+    let value = state.with_store(|s| work(s).map_err(|e| e.to_string()))?;
+    state.changed();
+    Ok(value)
+}
+
+#[tauri::command(async)]
+pub fn rename_family_member(state: State<'_, AppState>, id: i64, name: String) -> Result<(), String> {
+    changed(&state, |s| service::rename_family_member(s, id, &name))
+}
+
+#[tauri::command(async)]
+pub fn delete_family_member(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    changed(&state, |s| service::delete_family_member(s, id))
+}
+
+#[tauri::command(async)]
+pub fn update_family_charge(state: State<'_, AppState>, member_id: i64, id: i64, edit: service::ChargeEdit) -> Result<(), String> {
+    changed(&state, |s| service::update_family_charge(s, member_id, id, edit).map(|_| ()))
+}
+
+#[tauri::command(async)]
+pub fn delete_family_charge(state: State<'_, AppState>, member_id: i64, id: i64) -> Result<(), String> {
+    changed(&state, |s| service::delete_family_charge(s, member_id, id))
+}
+
+#[tauri::command(async)]
+pub fn set_family_reimbursed(state: State<'_, AppState>, member_id: i64, id: i64, paid: Option<service::Reimbursement>) -> Result<(), String> {
+    changed(&state, |s| service::set_family_reimbursed(s, member_id, id, paid).map(|_| ()))
+}

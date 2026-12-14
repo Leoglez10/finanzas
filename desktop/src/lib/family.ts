@@ -26,3 +26,8 @@ export function validateFamilyAlias(value: string, cards: readonly { id?: number
   if (cards.some(card => (exceptCardId === undefined || card.id !== exceptCardId) && card.alias === alias)) throw new Error(duplicateCard);
   return alias;
 }
+
+/** What was paid with your own money for them and has not come back; mirrors `family_owed` in finanzas-core. */
+export function familyOwed(charges: { entryId: number | null; reimbursedDate: string | null; amount: number }[]): number {
+  return charges.reduce((total, c) => c.entryId !== null && !c.reimbursedDate ? total + c.amount : total, 0);
+}

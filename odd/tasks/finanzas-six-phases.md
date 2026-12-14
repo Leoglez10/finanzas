@@ -18,7 +18,7 @@ Never run a dev build against the real database: set `FINANZAS_DB` to a scratch 
 - T2 | S2, S7 | inline | done, MCP update_account + delete_account (core + mcp tests)
 - T3 | S3, S7 | inline | done, MCP save_loan + save_investment_value + get_assets
 - T4 | S4, S7 | inline | done (UI only, no new data, so no MCP tool)
-- T5 | S5 | inline | pending
+- T5 | S5, S7 | inline | done, MCP family member, card, charge and reimbursement tools; list_family shows charges and what each owes
 - T6 | S6 | inline | pending
 
 ## Log

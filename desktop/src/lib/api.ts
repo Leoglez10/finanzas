@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Kind, Plan } from "./goals";
 
 export interface AccountOverview { lastFour?: string | null; id: number; name: string; offBudget: boolean; closed: boolean; sortOrder: number; balance: number; icon: string | null; color: string | null; image: string | null }
-export interface EntryRow { id: number; date: string; amount: number; notes: string; cleared: boolean; accountId: number | null; categoryId: number | null; payeeId: number | null; accountName: string | null; payeeName: string | null; categoryName: string | null; wishId: number | null; wishItemId: number | null }
+export interface EntryRow { id: number; date: string; amount: number; notes: string; cleared: boolean; accountId: number | null; categoryId: number | null; payeeId: number | null; accountName: string | null; payeeName: string | null; categoryName: string | null; wishId: number | null; wishItemId: number | null; transferAccountId: number | null; transferAccount: string | null }
 export interface EntryInput { date: string; amount: number; accountId: number; payee: string; categoryId: number | null; notes: string }
 export interface Category { id: number; name: string; hidden: boolean }
 export interface CategoryGroup { id: number; name: string; isIncome: boolean; categories: Category[] }
@@ -99,6 +99,7 @@ export const pickCsv = () => invoke<CsvFile | null>("pick_csv");
 /** All rows or none; returns the new ids so the import can be undone. */
 export const importEntries = (entries: EntryInput[]) => invoke<number[]>("import_entries", { entries });
 /** Returns the new account id; a non-zero `opening` becomes a "Saldo inicial" movement dated `date`. */
+export const saveTransfer = (id: number | null, t: { from: number; to: number; amount: number; date: string; notes: string }) => invoke<EntryRow>("save_transfer", { id, ...t });
 export const createAccount = (name: string, offBudget: boolean, opening: number | null, date: string, card: CardTerms | null = null) => invoke<number>("create_account", { name, offBudget, opening, date, card });
 /** `null` puts the icon or color back to the default; the image is kept. */
 export const setAccountStyle = (accountId: number, icon: string | null, color: string | null) => invoke<void>("set_account_style", { accountId, icon, color });

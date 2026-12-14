@@ -83,6 +83,15 @@ fn entries(state: State<'_, AppState>, filter: Filter) -> Result<EntriesResult, 
         Ok(EntriesResult { rows, total, sum })
     })
 }
+/// Creates a transfer, or rewrites the one `id` belongs to. Returns the outgoing side.
+#[tauri::command(async)]
+fn save_transfer(state: State<'_, AppState>, id: Option<i64>, from: i64, to: i64, amount: i64, date: chrono::NaiveDate, notes: String) -> Result<EntryRow, String> {
+    let row = state.with_store(|s| match id {
+        Some(id) => service::update_transfer(s, id, from, to, amount, date, &notes),
+        None => service::add_transfer(s, from, to, amount, date, &notes),
+    }.map(|(out, _)| out).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(row)
+}
 #[tauri::command(async)]
 fn add_entry(state: State<'_, AppState>, entry: NewEntry) -> Result<EntryRow, String> {
     let row = state.with_store(|s| service::add_entry(s, entry).map_err(|e| e.to_string()))?; state.changed(); Ok(row)
@@ -272,7 +281,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             if _payload.event() == tauri::webview::PageLoadEvent::Finished && _webview.label() == "main" && let Ok(js) = std::env::var("FINANZAS_DEV_EVAL") && let Err(e) = _webview.eval(&js) { eprintln!("FINANZAS_DEV_EVAL: {e}"); }
         })
-        .invoke_handler(tauri::generate_handler![restart::restart_after_update, startup_error, accounts_overview, data_version, overview, entries, add_entry, update_entry, delete_entry, payee_suggestions, suggested_category, categories_grouped, wishes, save_wish, reserve_wish, set_wish_item_paid, complete_wish, tag_entry, archive_wish, restore_wish, today, parse_amount, qa_log, qa_sleep,
+        .invoke_handler(tauri::generate_handler![restart::restart_after_update, startup_error, accounts_overview, data_version, overview, entries, add_entry, update_entry, delete_entry, save_transfer, payee_suggestions, suggested_category, categories_grouped, wishes, save_wish, reserve_wish, set_wish_item_paid, complete_wish, tag_entry, archive_wish, restore_wish, today, parse_amount, qa_log, qa_sleep,
             family::family_members, family::family_details, family::add_family_member, family::add_family_card, family::update_family_card, family::delete_family_card,
             family::add_family_charge, family::add_family_subscription, family::post_family_subscription, family::stop_family_subscription, family::update_family_subscription, family::delete_family_subscription,
             features::budget, features::assign_budget, features::create_account, features::debts, features::set_account_style, features::pick_account_image, features::clear_account_image, features::set_card_terms, features::debit_cards, features::set_debit_card, features::save_installment, features::delete_installment, features::change_category, features::change_group, features::create_category, features::upcoming, features::schedules, features::save_schedule, features::post_schedule, features::skip_schedule, features::delete_schedule, features::restore_schedule, prefs::get_settings, prefs::update_settings, prefs::profiles, prefs::switch_profile, prefs::create_profile, prefs::rename_profile, prefs::delete_profile, prefs::test_notification, prefs::agents, prefs::database_path, features::import_availability, features::import_data, features::read_csv, features::pick_csv, features::import_entries, tray::refresh_tray, menu::show_quick, menu::hide_quick])

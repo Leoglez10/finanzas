@@ -78,7 +78,7 @@
     ? personal.subscriptions.map(s => ({ id: s.schedule.id, name: s.schedule.name, meta: s.nextDate ? `Próximo cobro: ${date(s.nextDate)}` : "Sin próximo cobro", amount: -s.schedule.amount }))
     : (external?.subscriptions ?? []).map(s => ({ id: s.id, name: s.name, meta: s.nextDate ? `Próximo cobro: ${date(s.nextDate)}` : "Sin próximo cobro", amount: s.amount })));
   let charges = $derived(personal
-    ? personal.charges.map(e => ({ id: e.id, name: e.payeeName ?? (e.notes || "Gasto"), meta: [date(e.date), e.categoryName].filter(Boolean).join(" · "), amount: -e.amount }))
+    ? personal.charges.map(e => ({ id: e.id, name: e.transferAccount ? `Transferencia a ${e.transferAccount}` : e.payeeName ?? (e.notes || "Gasto"), meta: [date(e.date), e.categoryName].filter(Boolean).join(" · "), amount: -e.amount }))
     : (external?.charges ?? []).map(c => ({ id: c.id, name: c.name, meta: date(c.date), amount: c.amount })));
   let plans = $derived(card?.debt?.installments.filter(p => p.left > 0) ?? []);
 

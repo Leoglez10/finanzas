@@ -11,7 +11,8 @@
   import Icon from "./Icon.svelte";
 
   let dialog: HTMLDialogElement;
-  let kind = $state<"gasto" | "ingreso">("gasto");
+  let kind = $state<"gasto" | "ingreso" | "transferencia">("gasto");
+  let toId = $state(0);
   let amount = $state(""), payee = $state(""), notes = $state(""), date = $state("");
   let accountId = $state(0), categoryId = $state<number | null>(null);
   let groups = $state<api.CategoryGroup[]>([]), payees = $state<string[]>([]);
@@ -31,6 +32,12 @@
     date = row?.date ?? isoDay(draft?.date ?? app.today);
     accountId = row?.accountId ?? draft?.accountId ?? app.accounts.find(a => !a.closed)?.id ?? 0;
     categoryId = row?.categoryId ?? draft?.categoryId ?? null;
+    toId = app.accounts.find(a => !a.closed && a.id !== accountId)?.id ?? 0;
+    if (row?.transferAccountId) {
+      kind = "transferencia";
+      // `accountId` is always where the money leaves.
+      [accountId, toId] = row.amount < 0 ? [row.accountId!, row.transferAccountId] : [row.transferAccountId, row.accountId!];
+    }
     api.categoriesGrouped().then(g => groups = g);
     tag = initialTag = row?.wishItemId ? `i:${row.wishItemId}` : row?.wishId ? `w:${row.wishId}` : "";
     // Archived goals are loaded too: movements recorded when a goal was completed stay tagged with it.
@@ -61,12 +68,28 @@
     if (suggested !== null) categoryId = suggested;
   }
 
+  async function saveTransfer(cents: number) {
+    if (!toId || toId === accountId) { error = "Elige dos cuentas distintas"; return; }
+    saving = true;
+    try {
+      const row = entryDialog.row;
+      const saved = await api.saveTransfer(row?.id ?? null, { from: accountId, to: toId, amount: cents, date, notes: notes.trim() });
+      if (row) {
+        const [from, to] = row.amount < 0 ? [row.accountId!, row.transferAccountId!] : [row.transferAccountId!, row.accountId!];
+        remember("Transferencia actualizada", () => api.saveTransfer(saved.id, { from, to, amount: Math.abs(row.amount), date: row.date, notes: row.notes }).then(refresh));
+      } else remember(`Transferiste ${money(cents)}`, () => api.deleteEntry(saved.id).then(refresh));
+      dialog.close();
+      await refresh();
+    } catch (err) { error = String(err); } finally { saving = false; }
+  }
+
   async function save(e: SubmitEvent) {
     if ((e.submitter as HTMLButtonElement | null)?.value !== "save") return;
     e.preventDefault();
     const cents = parseCents(amount);
     if (!cents || cents < 0) { error = "Escribe un monto mayor a cero, por ejemplo 1,250.50"; return; }
     if (!accountId) { error = "Primero crea una cuenta"; return; }
+    if (kind === "transferencia") { await saveTransfer(cents); return; }
     const input: api.EntryInput = { date, amount: kind === "gasto" ? -cents : cents, accountId, payee: payee.trim(), categoryId, notes: notes.trim() };
     const [tagKind, tagId] = tag.split(":"), tagNum = Number(tagId);
     const itemGoal = tagKind === "i" ? goals.find(g => g.items.some(i => i.id === tagNum))?.wish.id ?? null : null;
@@ -96,9 +119,15 @@
     <div class="dlg-h"><div><h2 id="tx-title">{entryDialog.row ? "Editar movimiento" : "Nuevo movimiento"}</h2><p>Se registra en la cuenta que elijas.</p></div>
       <button class="btn icon ghost" type="button" onclick={() => dialog.close()} aria-label="Cerrar"><Icon name="x" /></button></div>
     <div class="dlg-b">
+      <!-- A movement cannot turn into a transfer, or back: delete it and add the other. -->
       <fieldset class="kind"><legend class="sr">Tipo</legend>
-        <label><input type="radio" bind:group={kind} value="gasto" /><Icon name="down" />Gasto</label>
-        <label><input type="radio" bind:group={kind} value="ingreso" /><Icon name="up" />Ingreso</label>
+        {#if !entryDialog.row?.transferAccountId}
+          <label><input type="radio" bind:group={kind} value="gasto" /><Icon name="down" />Gasto</label>
+          <label><input type="radio" bind:group={kind} value="ingreso" /><Icon name="up" />Ingreso</label>
+        {/if}
+        {#if !entryDialog.row || entryDialog.row.transferAccountId}
+          <label><input type="radio" bind:group={kind} value="transferencia" /><Icon name="repeat" />Transferencia</label>
+        {/if}
       </fieldset>
       <div>
         <!-- svelte-ignore a11y_autofocus (inside a modal <dialog> autofocus picks the first field, as intended) -->
@@ -106,6 +135,14 @@
         <p class="hint" id="amount-hint">Coma para miles, punto para centavos: 1,250.50</p>
         {#if error}<p class="err" role="alert" style="text-align:center">{error}</p>{/if}
       </div>
+      {#if kind === "transferencia"}
+        <div class="two">
+          <label class="field">Desde<select class="input" bind:value={accountId}>{#each app.accounts.filter(a => !a.closed) as a (a.id)}<option value={a.id}>{cardLabel(a.name, a.lastFour)}</option>{/each}</select></label>
+          <label class="field">Hacia<select class="input" bind:value={toId}>{#each app.accounts.filter(a => !a.closed && a.id !== accountId) as a (a.id)}<option value={a.id}>{cardLabel(a.name, a.lastFour)}</option>{/each}</select></label>
+          <div class="field">Fecha<DatePicker bind:value={date} label="Fecha" /></div>
+        </div>
+        <p class="hint">No cuenta como gasto ni como ingreso.</p>
+      {:else}
       <div class="two">
         <label class="field">Cuenta<select class="input" bind:value={accountId}>{#each app.accounts.filter(a => !a.closed) as a (a.id)}<option value={a.id}>{cardLabel(a.name, a.lastFour)}</option>{/each}</select></label>
         <div class="field">Fecha<DatePicker bind:value={date} label="Fecha" /></div>
@@ -118,8 +155,9 @@
             {#each groups as g (g.id)}<optgroup label={g.name}>{#each g.categories.filter(c => !c.hidden || c.id === categoryId) as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</optgroup>{/each}
           </select></label>
       </div>
+      {/if}
       <datalist id="payee-list">{#each payees as p (p)}<option value={p}></option>{/each}</datalist>
-      {#if goals.length}
+      {#if goals.length && kind !== "transferencia"}
         <label class="field"><span>Meta <span class="opt">· opcional, para un viaje o un plan</span></span><select class="input" bind:value={tag}>
           <option value="">Ninguna</option>
           {#each goals.filter(g => !g.wish.archived || tag === `w:${g.wish.id}` || g.items.some(i => tag === `i:${i.id}`)) as g (g.wish.id)}

@@ -188,8 +188,19 @@ impl Store {
         Ok(self.conn.last_insert_rowid())
     }
 
+    pub(crate) fn link_transfer(&self, out_id: Id, in_id: Id) -> Result<()> {
+        self.conn.execute("INSERT INTO transfer(out_id, in_id) VALUES (?1, ?2)", params![out_id, in_id])?;
+        Ok(())
+    }
+
+    /// (out, in) of the transfer that `entry_id` belongs to.
+    pub(crate) fn transfer_of(&self, entry_id: Id) -> Result<Option<(Id, Id)>> {
+        use rusqlite::OptionalExtension;
+        self.conn.query_row("SELECT out_id, in_id FROM transfer WHERE out_id = ?1 OR in_id = ?1", [entry_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()
+    }
+
     pub fn uncategorized_income(&self, month: MonthKey) -> Result<Cents> {
-        self.conn.query_row("SELECT COALESCE(SUM(e.amount), 0) FROM entry e JOIN account a ON a.id = e.account_id WHERE a.off_budget = 0 AND e.category_id IS NULL AND e.amount > 0 AND CAST(strftime('%Y%m', e.date) AS INTEGER) = ?1", [month], |row| row.get(0))
+        self.conn.query_row("SELECT COALESCE(SUM(e.amount), 0) FROM entry e JOIN account a ON a.id = e.account_id WHERE a.off_budget = 0 AND e.category_id IS NULL AND e.amount > 0 AND e.id NOT IN (SELECT in_id FROM transfer) AND CAST(strftime('%Y%m', e.date) AS INTEGER) = ?1", [month], |row| row.get(0))
     }
 
     pub fn account_balances(&self) -> Result<HashMap<Id, Cents>> {

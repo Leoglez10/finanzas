@@ -31,6 +31,7 @@ export const COMMANDS: Command[] = [
   { id: "go-deseos", label: "Ir a Deseos", group: "Navegar", icon: "gift", keys: "⌘5", run: () => go("deseos") },
   { id: "go-ajustes", label: "Abrir Ajustes", group: "Navegar", icon: "gear", keys: "⌘,", run: () => go("ajustes") },
   { id: "new-gasto", label: "Nuevo gasto", group: "Acciones", icon: "down", keys: "⌘N", run: () => openEntry("gasto") },
+  { id: "new-transfer", label: "Nueva transferencia", group: "Acciones", icon: "repeat", keys: "", run: () => openEntry("transferencia") },
   { id: "new-ingreso", label: "Nuevo ingreso", group: "Acciones", icon: "up", keys: "⇧⌘N", run: () => openEntry("ingreso") },
   { id: "quick", label: "Captura rápida", group: "Acciones", icon: "bolt", keys: "⌥⇧F", run: () => invoke("show_quick") },
   { id: "new-wish", label: "Nueva meta o deseo", group: "Acciones", icon: "gift", keys: "", run: () => openWish() },

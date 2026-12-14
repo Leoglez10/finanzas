@@ -50,8 +50,11 @@
       (!q || norm([r.payeeName, r.categoryName, r.notes, r.accountName].join(" ")).includes(q)));
   });
   let days = $derived(Map.groupBy(visible, r => r.date));
-  let inflow = $derived(visible.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0));
-  let outflow = $derived(-visible.filter(r => r.amount < 0).reduce((s, r) => s + r.amount, 0));
+  // Across all accounts a transfer is money that neither came in nor left.
+  let moved = $derived(accountId ? visible : visible.filter(r => !r.transferAccountId));
+  const label = (r: api.EntryRow) => r.transferAccount ? `${r.amount < 0 ? "A" : "De"} ${r.transferAccount}` : r.payeeName ?? "Sin comercio";
+  let inflow = $derived(moved.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0));
+  let outflow = $derived(-moved.filter(r => r.amount < 0).reduce((s, r) => s + r.amount, 0));
   let balance = $derived(account ? account.balance : app.accounts.filter(a => !a.closed).reduce((s, a) => s + a.balance, 0));
   const dayTotal = (list: api.EntryRow[]) => list.reduce((s, r) => s + r.amount, 0);
   const longDay = (iso: string) => parseDay(iso).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: parseDay(iso).getFullYear() === app.today.getFullYear() ? undefined : "numeric" });
@@ -106,6 +109,7 @@
     {#if account}<button class="btn ghost" onclick={() => openAccountStyle(account!.id)}><Icon name="edit" />Apariencia</button>{/if}
     {#if card}<button class="btn ghost" onclick={() => openCard(card!)}><Icon name="card" />Datos de la tarjeta</button>{/if}
     <button class="btn" onclick={() => runCommand("import")}><Icon name="upload" />Importar</button>
+    <button class="btn" onclick={() => openEntry("transferencia", null, { accountId: accountId || null })}><Icon name="repeat" />Transferir</button>
     <button class="btn" onclick={() => openEntry("ingreso", null, { accountId: accountId || null })}><Icon name="plus" />Ingreso</button>
     <button class="btn primary" onclick={() => openEntry("gasto", null, { accountId: accountId || null })}><Icon name="minus" />Gasto</button>
   {/snippet}
@@ -140,7 +144,7 @@
         <tr><th colspan={accountId ? 5 : 6} class="day" scope="rowgroup">{longDay(date)}<span class="num" class:pos={dayTotal(list) > 0}>{money(dayTotal(list), true)}</span></th></tr>
         {#each list as r (r.id)}
           <tr class="tx" oncontextmenu={e => showMenu(e, rowMenu(r))}>
-            <td><div class="who"><span class="merchant" style="--c:{categoryColor(r.categoryId)}">{initials(r.payeeName)}</span><b><button class="edit-name" title="Editar movimiento" onclick={() => openEntry(r.amount < 0 ? "gasto" : "ingreso", r)}>{r.payeeName ?? "Sin comercio"}</button></b>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
+            <td><div class="who"><span class="merchant" style="--c:{categoryColor(r.categoryId)}">{#if r.transferAccountId}<Icon name="repeat" />{:else}{initials(r.payeeName)}{/if}</span><b><button class="edit-name" title="Editar movimiento" onclick={() => openEntry(r.amount < 0 ? "gasto" : "ingreso", r)}>{label(r)}</button></b>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
             <td data-edit ondblclick={() => startEdit(r.id, "category")} title="Doble clic para cambiar">
               {#if editing?.id === r.id && editing?.field === "category"}
                 <select class="input inline" aria-label="Categoría de {r.payeeName ?? 'movimiento'}" use:focusOnMount
@@ -150,7 +154,7 @@
                   {#each groups as g (g.id)}<optgroup label={g.name}>{#each g.categories as c (c.id)}<option value={c.id} selected={c.id === r.categoryId}>{c.name}</option>{/each}</optgroup>{/each}
                 </select>
               {:else}
-                <span class="chip" style="--c:{categoryColor(r.categoryId)}"><span class="dot"></span>{r.categoryName ?? "Sin categoría"}</span>
+                <span class="chip" style="--c:{categoryColor(r.categoryId)}"><span class="dot"></span>{r.categoryName ?? (r.transferAccountId ? "Transferencia" : "Sin categoría")}</span>
               {/if}
             </td>
             {#if !accountId}<td class="hide-narrow muted">{#if r.accountId !== null}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${r.accountId}`)}>{r.accountName}</button>{/if}</td>{/if}

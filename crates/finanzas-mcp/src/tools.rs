@@ -8,6 +8,7 @@ use crate::args::Args;
 pub struct ToolError(pub String);
 #[derive(Debug)]
 pub struct ToolSpec { pub name: &'static str, pub description: &'static str, pub input_schema: Value, pub read_only: bool, pub destructive: bool }
+mod extra;
 fn schema(properties: Value, required: &[&str]) -> Value { json!({"type":"object","properties":properties,"required":required}) }
 fn spec(name: &'static str, description: &'static str, properties: Value, required: &[&str], read_only: bool, destructive: bool) -> ToolSpec {
     let mut properties = properties;
@@ -18,7 +19,7 @@ pub fn specs() -> Vec<ToolSpec> {
     let date = json!({"type":"string","description":"YYYY-MM-DD"});
     let month = json!({"type":"string","description":"YYYY-MM"});
     let amount = json!({"type":"number","description":"Decimal currency units, max 2 decimals; negative = outflow"});
-    vec![
+    let mut tools = vec![
         spec("list_accounts", "List all accounts with id, name, off-budget/closed flags, current balance and look (icon, color, hasImage).", json!({}), &[], true, false),
         spec("get_transactions", "Get transactions in a date range (newest first), optionally for one account and/or category. Amounts: negative = outflow.", json!({"accountId":{"type":"string","description":"Account id; all accounts if omitted"},"startDate":date,"endDate":date,"categoryId":{"type":"string","description":"Only transactions in this category"},"limit":{"type":"integer","minimum":1,"maximum":1000,"description":"Max rows (default 100, max 1000)"}}), &["startDate","endDate"], true, false),
         spec("list_categories", "List category groups with their categories (ids, hidden and income flags).", json!({}), &[], true, false),
@@ -57,7 +58,9 @@ pub fn specs() -> Vec<ToolSpec> {
         spec("save_family_subscription", "Create a family member's subscription, or replace one when id is supplied (omitted optional fields go back to their defaults). Paid with exactly one of accountId (own account) or cardId (the member's external card). A stopped subscription stays stopped. Returns the subscription.", json!({"memberId":{"type":"string","description":"FamilyMember id (see list_family)"},"id":{"type":"string","description":"Schedule id to replace"},"name":{"type":"string"},"amount":{"type":"number","description":"Positive decimal currency units, max 2 decimals"},"accountId":{"type":"string"},"cardId":{"type":"string"},"frequency":{"type":"string","enum":["daily","weekly","monthly","yearly"],"description":"Default monthly"},"start":{"type":"string","description":"YYYY-MM-DD first occurrence"},"autoPost":{"type":"boolean","description":"Record it automatically when due (default false)"}}), &["memberId","name","amount","start"], false, false),
         spec("delete_family_subscription", "Permanently delete a family member's subscription. Charges it already recorded stay. Returns the deleted subscription.", json!({"memberId":{"type":"string"},"id":{"type":"string","description":"Schedule id"}}), &["memberId","id"], false, true),
         spec("list_profiles", "List the profiles created in the app; pass one as `perfil` to any tool to use its data.", json!({}), &[], true, false),
-    ]
+    ];
+    tools.extend(extra::specs());
+    tools
 }
 /// The `perfil` argument, `personal` when omitted.
 pub fn profile(args: &Value) -> Result<String, ToolError> {
@@ -75,7 +78,7 @@ fn required_id(a: &Args<'_>, key: &str, entity: &str) -> Result<i64, ToolError> 
     a.id(key, entity)?.ok_or_else(|| ToolError(format!("{key}: required")))
 }
 fn entry_json(r: finanzas_core::store::EntryRow) -> Value {
-    json!({"id":id("LedgerEntry",r.id),"date":r.date.to_string(),"amount":dec(r.amount),"accountId":oid("Account",r.account_id),"account":r.account_name,"payee":r.payee_name,"categoryId":oid("Category",r.category_id),"category":r.category_name,"notes":r.notes,"cleared":r.cleared,"scheduleId":oid("Schedule",r.schedule_id),"wishId":oid("Wish",r.wish_id),"wishItemId":oid("WishItem",r.wish_item_id)})
+    json!({"id":id("LedgerEntry",r.id),"date":r.date.to_string(),"amount":dec(r.amount),"accountId":oid("Account",r.account_id),"account":r.account_name,"transferAccountId":oid("Account",r.transfer_account_id),"transferAccount":r.transfer_account,"payee":r.payee_name,"categoryId":oid("Category",r.category_id),"category":r.category_name,"notes":r.notes,"cleared":r.cleared,"scheduleId":oid("Schedule",r.schedule_id),"wishId":oid("Wish",r.wish_id),"wishItemId":oid("WishItem",r.wish_item_id)})
 }
 fn category(a: &Args<'_>, store: &Store) -> Result<Option<i64>, ToolError> {
     let category = a.id("categoryId", "Category")?;
@@ -274,7 +277,7 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
             if let Some(n) = category { if store.get_category(n).map_err(err)?.is_none() { return Err(ToolError("categoryId: not found".into())); } }
             let limit = a.int("limit",100,1,1000)? as usize;
             let (rows,total) = store.entries(&EntryFilter { account_id:account,category_id:category,start:Some(start),end:Some(end),limit:Some(limit),..Default::default() }).map_err(err)?;
-            json!({"total":total,"truncated":total>limit,"transactions":rows.into_iter().map(|r| json!({"id":id("LedgerEntry",r.id),"date":r.date.to_string(),"amount":dec(r.amount),"accountId":oid("Account",r.account_id),"account":r.account_name,"payee":r.payee_name,"categoryId":oid("Category",r.category_id),"category":r.category_name,"notes":r.notes,"cleared":r.cleared,"scheduleId":oid("Schedule",r.schedule_id),"wishId":oid("Wish",r.wish_id),"wishItemId":oid("WishItem",r.wish_item_id)})).collect::<Vec<_>>()})
+            json!({"total":total,"truncated":total>limit,"transactions":rows.into_iter().map(|r| json!({"id":id("LedgerEntry",r.id),"date":r.date.to_string(),"amount":dec(r.amount),"accountId":oid("Account",r.account_id),"account":r.account_name,"transferAccountId":oid("Account",r.transfer_account_id),"transferAccount":r.transfer_account,"payee":r.payee_name,"categoryId":oid("Category",r.category_id),"category":r.category_name,"notes":r.notes,"cleared":r.cleared,"scheduleId":oid("Schedule",r.schedule_id),"wishId":oid("Wish",r.wish_id),"wishItemId":oid("WishItem",r.wish_item_id)})).collect::<Vec<_>>()})
         }
         "list_categories" => {
             let categories = store.list_categories().map_err(err)?;
@@ -505,6 +508,6 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
             let r = service::skip_schedule(store,n,through).map_err(err)?;
             json!({"id":id("Schedule",n),"name":s.name,"previousNextDate":r.previous_next_date.map(|d| d.to_string()),"nextDate":r.next_date.map(|d| d.to_string()),"completed":r.completed,"skipped":r.skipped})
         }
-        _ => return Err(ToolError(format!("Unknown tool: {name}"))),
+        _ => extra::call(store, name, &a, today)?,
     })
 }

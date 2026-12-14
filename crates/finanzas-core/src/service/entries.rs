@@ -28,7 +28,14 @@ pub fn add_entry(store: &Store, new: NewEntry) -> Result<EntryRow> {
 }
 pub fn update_entry(store: &Store, id: Id, changes: EntryChanges) -> Result<EntryRow> {
     let mut entry = store.get_entry(id)?.ok_or(ServiceError::NotFound)?;
-    if let Some(account) = changes.account_id { validate_account(store, account)?; entry.account_id = Some(account); }
+    if let Some(account) = changes.account_id {
+        validate_account(store, account)?;
+        if let Some((out, into)) = store.transfer_of(id)? {
+            let other = row(store, if out == id { into } else { out })?;
+            if other.account_id == Some(account) { return Err(ServiceError::Invalid("Una transferencia necesita dos cuentas distintas")); }
+        }
+        entry.account_id = Some(account);
+    }
     if let Some(value) = changes.date { entry.date = value; }
     if let Some(value) = changes.amount { entry.amount = value; }
     if let Some(value) = changes.payee { entry.payee_id = store.find_or_create_payee(&value)?; }
@@ -42,4 +49,41 @@ pub fn delete_entry(store: &Store, id: Id) -> Result<EntryRow> {
     let deleted = row(store, id)?;
     store.delete_entry(id)?;
     Ok(deleted)
+}
+
+fn validate_transfer(store: &Store, from: Id, to: Id, amount: Cents) -> Result<()> {
+    if from == to { return Err(ServiceError::Invalid("Una transferencia necesita dos cuentas distintas")); }
+    if amount <= 0 { return Err(ServiceError::Invalid("El importe debe ser mayor que cero")); }
+    validate_account(store, from)?;
+    validate_account(store, to)
+}
+
+/// Money from one own account to another: two linked movements, neither income nor spending.
+pub fn add_transfer(store: &mut Store, from: Id, to: Id, amount: Cents, date: NaiveDate, notes: &str) -> Result<(EntryRow, EntryRow)> {
+    store.transaction(|s| {
+        validate_transfer(s, from, to, amount)?;
+        let leg = |account: Id, amount: Cents| Entry { id: 0, date, amount, notes: notes.trim().into(), cleared: true,
+            account_id: Some(account), category_id: None, payee_id: None, schedule_id: None };
+        let out = s.insert_entry(&leg(from, -amount))?;
+        let into = s.insert_entry(&leg(to, amount))?;
+        s.link_transfer(out, into)?;
+        Ok((row(s, out)?, row(s, into)?))
+    })
+}
+
+/// Rewrites both sides; `entry_id` is either one of them.
+pub fn update_transfer(store: &mut Store, entry_id: Id, from: Id, to: Id, amount: Cents, date: NaiveDate, notes: &str) -> Result<(EntryRow, EntryRow)> {
+    store.transaction(|s| {
+        validate_transfer(s, from, to, amount)?;
+        let (out, into) = s.transfer_of(entry_id)?.ok_or(ServiceError::NotFound)?;
+        for (id, account, value) in [(out, from, -amount), (into, to, amount)] {
+            let mut entry = s.get_entry(id)?.ok_or(ServiceError::NotFound)?;
+            entry.account_id = Some(account);
+            entry.amount = value;
+            entry.date = date;
+            entry.notes = notes.trim().into();
+            s.update_entry(&entry)?;
+        }
+        Ok((row(s, out)?, row(s, into)?))
+    })
 }

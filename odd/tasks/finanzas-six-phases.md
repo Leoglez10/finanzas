@@ -10,10 +10,11 @@ Never run a dev build against the real database: set `FINANZAS_DB` to a scratch 
 - S4 "Botón \"+\", barra agrupada, iconos": global "+" asking what to add; sidebar grouped Día a día / Planear / Lo mío; distinct icons; Nueva cuenta in two steps (type, then data); Tarjetas and Deudas linked.
 - S5 "Familia completa y MCP al día": rename/delete member; edit/delete family expense; "me lo pagó" reimbursement; what each person owes; MCP tools for all of it and for everything added here; `list_accounts` says the account type.
 - S6 "Suscripciones, reportes, calendario": all subscriptions with monthly and yearly cost and price rises; reports month vs month, by payee, net worth, CSV export; calendar of cuts, payments and charges.
+- S7 "todo con su nmcp correspondiente": every feature above ships with its MCP tool in the same task.
 
 ## Tasks
-- T0 | S0 | inline | pending
-- T1 | S1 | inline | pending
+- T0 | S0 | inline | done (f7ce202, 6634946)
+- T1 | S1, S7 | inline | done, MCP save_transfer (RED then GREEN core + mcp)
 - T2 | S2 | inline | pending
 - T3 | S3 | inline | pending
 - T4 | S4 | inline | pending

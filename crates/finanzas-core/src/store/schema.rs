@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Result};
 
-pub(super) const CURRENT_VERSION: i64 = 13;
+pub(super) const CURRENT_VERSION: i64 = 14;
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -203,6 +203,41 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
             ))?;
         }
         tx.pragma_update(None, "user_version", 13)?;
+        tx.commit()?;
+    }
+    if version < 14 {
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            // A transfer is two movements. The triggers keep them in step whoever edits them.
+            "CREATE TABLE transfer (
+                out_id INTEGER PRIMARY KEY REFERENCES entry(id) ON DELETE CASCADE,
+                in_id INTEGER NOT NULL UNIQUE REFERENCES entry(id) ON DELETE CASCADE
+            );
+            CREATE TRIGGER transfer_delete_pair AFTER DELETE ON transfer
+            BEGIN DELETE FROM entry WHERE id IN (OLD.out_id, OLD.in_id); END;
+            CREATE TRIGGER transfer_mirror AFTER UPDATE OF amount, date ON entry
+            BEGIN
+                UPDATE entry SET amount = -NEW.amount, date = NEW.date
+                WHERE id = (SELECT in_id FROM transfer WHERE out_id = NEW.id UNION ALL SELECT out_id FROM transfer WHERE in_id = NEW.id)
+                  AND (amount <> -NEW.amount OR date <> NEW.date);
+            END;
+            CREATE TABLE loan (
+                account_id INTEGER PRIMARY KEY REFERENCES account(id) ON DELETE CASCADE,
+                principal INTEGER NOT NULL CHECK(principal > 0),
+                annual_rate INTEGER NOT NULL DEFAULT 0 CHECK(annual_rate BETWEEN 0 AND 100000),
+                monthly_payment INTEGER NOT NULL CHECK(monthly_payment > 0),
+                term_months INTEGER CHECK(term_months IS NULL OR term_months BETWEEN 1 AND 600),
+                start_date TEXT NOT NULL
+            );
+            CREATE TABLE investment_value (
+                account_id INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+                date TEXT NOT NULL,
+                value INTEGER NOT NULL CHECK(value >= 0),
+                PRIMARY KEY (account_id, date)
+            );
+            ALTER TABLE family_charge ADD COLUMN reimbursed_date TEXT;"
+        )?;
+        tx.pragma_update(None, "user_version", 14)?;
         tx.commit()?;
     }
     Ok(())

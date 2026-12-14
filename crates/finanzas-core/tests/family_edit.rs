@@ -53,3 +53,16 @@ fn members_and_charges_can_be_edited_and_paid_back() {
     service::delete_family_member(&db, mom).unwrap();
     assert!(db.family_members().unwrap().is_empty());
 }
+
+#[test]
+fn a_charge_paid_back_without_an_account_can_still_be_deleted() {
+    let mut db = Store::open_in_memory().unwrap();
+    let bank = service::create_account(&mut db, "Banco", false, Some(100_000), day(1), None).unwrap().id;
+    let mom = db.add_family_member("Mamá").unwrap().id;
+    let charge = service::add_family_charge(&mut db, mom, FamilyChargeDraft { date: day(2), name: "Súper".into(), amount: 500, payment: FamilyPayment::Personal { account_id: bank } }).unwrap();
+    service::set_family_reimbursed(&mut db, mom, charge.id, Some(Reimbursement { date: day(5), account_id: None })).unwrap();
+
+    service::delete_family_charge(&mut db, mom, charge.id).unwrap();
+    assert!(db.family_charges(mom).unwrap().is_empty());
+    assert_eq!(db.account_balances().unwrap()[&bank], 100_000);
+}

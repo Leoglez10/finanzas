@@ -266,7 +266,8 @@ pub fn delete_family_charge(store: &mut Store, member_id: Id, id: Id) -> Result<
         let charge = charge_of(s, member_id, id)?;
         if let Some(paid_back) = s.reimbursement_entry(id)? { delete_entry(s, paid_back)?; }
         match charge.entry_id {
-            Some(entry) => { delete_entry(s, entry)?; }
+            // Past the guard against deleting a settled expense: here the whole charge goes.
+            Some(entry) => { s.delete_entry(entry)?; }
             None => s.delete_family_charge_row(id)?,
         }
         Ok(())

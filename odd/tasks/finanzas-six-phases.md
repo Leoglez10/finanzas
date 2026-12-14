@@ -28,3 +28,4 @@ Never run a dev build against the real database: set `FINANZAS_DB` to a scratch 
 - L4 (2026-12-14) User verbatim: "todo con su nmcp correspondiente" (recorded as S7).
 - L5 Independent verifier (baseline aaaf528): v13 to v14 migration clean (rows unchanged, integrity and foreign keys ok); 8 defects in S1, S2, S3, S5, S6. Fixed in one batch with regression tests (201 rust tests, 73 desktop tests, svelte-check 0 errors). Recheck limited to those 8.
 - L6 Known minor gaps, not fixed: importing a bank statement can duplicate a transfer side; transfers to off-budget accounts do not reduce "to budget"; a loan's opening entry counts in spending_by_category; delete_account also drops card terms and installments of an unused account.
+- L7 Recheck: all 8 fixed; the fix broke deleting a charge paid back without an account. Fixed with a test (202 rust tests pass). Phases 0 to 6 complete; release, push and PR are the user's call.

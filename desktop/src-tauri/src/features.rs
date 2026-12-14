@@ -81,6 +81,28 @@ pub fn set_investment_value(state: State<'_, AppState>, id: i64, date: chrono::N
     state.changed(); Ok(())
 }
 #[tauri::command(async)]
+pub fn subscriptions(state: State<'_, AppState>) -> Result<Vec<service::SubscriptionView>, String> {
+    state.with_store(|s| service::subscriptions(s).map_err(|e| e.to_string()))
+}
+#[tauri::command(async)]
+pub fn report(state: State<'_, AppState>, date: chrono::NaiveDate) -> Result<service::Report, String> {
+    state.with_store(|s| service::report(s, date).map_err(|e| e.to_string()))
+}
+#[tauri::command(async)]
+pub fn month_calendar(state: State<'_, AppState>, date: chrono::NaiveDate) -> Result<Vec<service::CalendarEvent>, String> {
+    state.with_store(|s| service::calendar(s, date).map_err(|e| e.to_string()))
+}
+/// Saves every movement where the user chooses; false when they cancel.
+#[tauri::command(async)]
+pub fn export_csv(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    let csv = state.with_store(|s| service::export_csv(s).map_err(|e| e.to_string()))?;
+    let Some(file) = app.dialog().file().set_title("Exportar movimientos").set_file_name("finanzas.csv").add_filter("CSV", &["csv"]).blocking_save_file() else { return Ok(false) };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    // The BOM makes spreadsheet apps read the accents right.
+    std::fs::write(path, format!("\u{feff}{csv}")).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+#[tauri::command(async)]
 pub fn save_installment(state: State<'_, AppState>, id: Option<i64>, draft: service::InstallmentDraft) -> Result<service::Installment, String> {
     let plan = state.with_store(|s| service::save_installment(s, id, draft).map_err(|e| e.to_string()))?;
     state.changed(); Ok(plan)

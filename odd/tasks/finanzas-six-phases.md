@@ -19,7 +19,7 @@ Never run a dev build against the real database: set `FINANZAS_DB` to a scratch 
 - T3 | S3, S7 | inline | done, MCP save_loan + save_investment_value + get_assets
 - T4 | S4, S7 | inline | done (UI only, no new data, so no MCP tool)
 - T5 | S5, S7 | inline | done, MCP family member, card, charge and reimbursement tools; list_family shows charges and what each owes
-- T6 | S6 | inline | pending
+- T6 | S6, S7 | inline | done, MCP get_subscriptions, get_report, get_calendar, export_csv
 
 ## Log
 - L1 (2026-12-14) User request verbatim: "/goal acabar las 6 fases", referring to the phase table of the previous report (phases 0 to 6).

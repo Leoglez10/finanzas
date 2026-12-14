@@ -16,8 +16,8 @@
   // Grouped by what you are doing: the day, the future, your own things. "" is the untitled first group.
   const MENU: [string, [string, string, string][]][] = [
     ["", [["resumen", "Resumen", "home"]]],
-    ["Día a día", [["movimientos", "Movimientos", "list"], ["presupuesto", "Presupuesto", "pie"], ["proximos", "Próximos pagos", "clock"]]],
-    ["Planear", [["deseos", "Deseos", "gift"], ["deudas", "Deudas", "alert"]]],
+    ["Día a día", [["movimientos", "Movimientos", "list"], ["presupuesto", "Presupuesto", "pie"], ["proximos", "Próximos pagos", "clock"], ["suscripciones", "Suscripciones", "repeat"], ["calendario", "Calendario", "cal"]]],
+    ["Planear", [["deseos", "Deseos", "gift"], ["deudas", "Deudas", "alert"], ["reportes", "Reportes", "chart"]]],
     ["Lo mío", [["tarjetas", "Tarjetas", "card"], ["familia", "Familia", "users"]]],
   ];
   let menu = $derived(MENU.map(([title, items]) => [title, items.filter(([id]) => id !== "deudas" || app.settings?.debts_page)] as const));

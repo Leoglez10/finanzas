@@ -121,6 +121,17 @@ export interface Assets { loans: Loan[]; investments: Investment[] }
 export const assets = (extra = 0) => invoke<Assets>("assets", { extra });
 export const setLoan = (id: number, terms: LoanTerms | null) => invoke<void>("set_loan", { id, terms });
 export const setInvestmentValue = (id: number, date: string, value: number | null) => invoke<void>("set_investment_value", { id, date, value });
+export interface Subscription { scheduleId: number; name: string; amount: number; monthly: number; yearly: number; nextDate: string | null; account: string | null; previous: number | null; member: string | null; mine: boolean }
+export interface Report {
+  months: { month: string; income: number; spending: number; netWorth: number }[];
+  categories: { name: string; current: number; previous: number }[];
+  payees: { name: string; amount: number; count: number }[];
+}
+export interface CalendarEvent { date: string; kind: "cut" | "payment" | "charge" | "income" | "posted"; name: string; amount: number | null }
+export const subscriptions = () => invoke<Subscription[]>("subscriptions");
+export const report = (date: string) => invoke<Report>("report", { date });
+export const monthCalendar = (date: string) => invoke<CalendarEvent[]>("month_calendar", { date });
+export const exportCsv = () => invoke<boolean>("export_csv");
 export const debts = () => invoke<DebtsView>("debts");
 /** `terms: null` stops treating the account as a credit card. */
 export const setCardTerms = (accountId: number, terms: CardTerms | null) => invoke<void>("set_card_terms", { accountId, terms });

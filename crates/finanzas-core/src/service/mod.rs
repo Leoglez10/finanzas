@@ -16,6 +16,8 @@ pub use account_style::*;
 mod schedules;
 mod assets;
 pub use assets::*;
+mod insights;
+pub use insights::*;
 mod overview;
 pub use overview::*;
 pub use schedules::*;

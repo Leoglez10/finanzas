@@ -189,6 +189,13 @@ impl Store {
         Ok(self.conn.last_insert_rowid())
     }
 
+    /// (schedule, positive amount) of every recorded occurrence, newest first.
+    pub(crate) fn posted_amounts(&self) -> Result<Vec<(Id, Cents)>> {
+        let mut stmt = self.conn.prepare("SELECT schedule_id, -amount FROM entry WHERE schedule_id IS NOT NULL ORDER BY date DESC, id DESC")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
+    }
+
     pub(crate) fn link_transfer(&self, out_id: Id, in_id: Id) -> Result<()> {
         self.conn.execute("INSERT INTO transfer(out_id, in_id) VALUES (?1, ?2)", params![out_id, in_id])?;
         Ok(())

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import Calendario from "./screens/Calendario.svelte";
+  import Reportes from "./screens/Reportes.svelte";
+  import Suscripciones from "./screens/Suscripciones.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { onMount } from "svelte";
@@ -98,6 +101,12 @@
           <Deudas />
         {:else if screen === "proximos"}
           <Proximos />
+        {:else if screen === "suscripciones"}
+          <Suscripciones />
+        {:else if screen === "reportes"}
+          <Reportes />
+        {:else if screen === "calendario"}
+          <Calendario />
         {:else if screen === "familia"}
           {#key app.profiles.active}<Familia />{/key}
         {:else if screen === "tarjetas"}

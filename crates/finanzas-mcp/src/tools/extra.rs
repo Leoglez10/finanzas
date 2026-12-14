@@ -33,6 +33,11 @@ pub(super) fn specs() -> Vec<ToolSpec> {
         spec("delete_family_charge", "Delete a family expense together with the movements it recorded.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id")}), &["memberId","id"], false, true),
         spec("set_family_reimbursed", "Mark that a family member paid an expense back (with accountId, also records the money coming in). paid=false undoes it.",
             json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"paid":{"type":"boolean","default":true},"date":date,"accountId":text("Account the money reached")}), &["memberId","id"], false, true),
+        spec("get_subscriptions", "Every recurring payment with its monthly and yearly cost, next date and the previous price when it changed. Totals count only what your own money pays.", json!({}), &[], true, false),
+        spec("get_report", "Twelve months of income, spending and net worth, plus the chosen month against the one before by category, and by payee. Transfers and opening balances are left out.",
+            json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
+        spec("get_calendar", "Card cut and due days, loan payments and scheduled movements of a month.", json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
+        spec("export_csv", "All movements as CSV text.", json!({}), &[], true, false),
     ]
 }
 
@@ -164,6 +169,24 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
             } else { None };
             charge_json(&service::set_family_reimbursed(store, member, n, paid).map_err(missing("id"))?)
         }
+        "get_subscriptions" => {
+            let list = service::subscriptions(store).map_err(err)?;
+            let total = |f: fn(&service::SubscriptionView) -> i64| dec(list.iter().filter(|s| s.mine).map(f).sum());
+            json!({"monthly": total(|s| s.monthly), "yearly": total(|s| s.yearly), "subscriptions": list.iter().map(|s| json!({"id":id("Schedule",s.schedule_id),"name":s.name,
+                "amount":dec(s.amount),"monthly":dec(s.monthly),"yearly":dec(s.yearly),"nextDate":s.next_date.map(|d| d.to_string()),"account":s.account,
+                "previousAmount":s.previous.map(dec),"familyMember":s.member,"paidByYou":s.mine})).collect::<Vec<_>>()})
+        }
+        "get_report" => {
+            let report = service::report(store, month_day(a, today)?).map_err(err)?;
+            json!({"months": report.months.iter().map(|m| json!({"month":m.month,"income":dec(m.income),"spending":dec(m.spending),"netWorth":dec(m.net_worth)})).collect::<Vec<_>>(),
+                "categories": report.categories.iter().map(|c| json!({"name":c.name,"current":dec(c.current),"previous":dec(c.previous)})).collect::<Vec<_>>(),
+                "payees": report.payees.iter().map(|p| json!({"name":p.name,"amount":dec(p.amount),"count":p.count})).collect::<Vec<_>>()})
+        }
+        "get_calendar" => {
+            let events = service::calendar(store, month_day(a, today)?).map_err(err)?;
+            json!(events.iter().map(|e| json!({"date":e.date.to_string(),"kind":e.kind,"name":e.name,"amount":e.amount.map(dec)})).collect::<Vec<_>>())
+        }
+        "export_csv" => json!({"csv": service::export_csv(store).map_err(err)?}),
         _ => return Err(ToolError(format!("Unknown tool: {name}"))),
     })
 }
@@ -171,4 +194,12 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
 pub(super) fn charge_json(c: &finanzas_core::store::FamilyCharge) -> Value {
     json!({"id":id("FamilyCharge",c.id),"date":c.date.to_string(),"name":c.name,"amount":dec(c.amount),"paidWith":c.payment_label,
         "ownMoney":c.entry_id.is_some(),"reimbursedDate":c.reimbursed_date.map(|d| d.to_string())})
+}
+
+/// The first day of `month`, or today.
+fn month_day(a: &Args, today: NaiveDate) -> Result<NaiveDate, ToolError> {
+    match a.optional_string("month")? {
+        None => Ok(today),
+        Some(text) => NaiveDate::parse_from_str(&format!("{text}-01"), "%Y-%m-%d").map_err(|_| ToolError("month: expected YYYY-MM".into())),
+    }
 }

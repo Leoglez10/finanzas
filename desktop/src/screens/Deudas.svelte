@@ -39,7 +39,7 @@
 {/snippet}
 
 <Topbar title="Deudas" sub="Todo lo que debes, en un lugar">
-  {#snippet actions()}<button class="btn primary" onclick={() => openCard()}><Icon name="plus" />Agregar tarjeta</button>{/snippet}
+  {#snippet actions()}<button class="btn ghost" onclick={() => go("tarjetas")}><Icon name="card" />Ver tarjetas</button><button class="btn primary" onclick={() => openCard()}><Icon name="plus" />Agregar tarjeta</button>{/snippet}
 </Topbar>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}

@@ -6,15 +6,26 @@
   import { money } from "../lib/format";
   import { keyLabel } from "../lib/keys";
   import { openPalette, sidebar, toggleSidebar } from "../lib/commands.svelte";
-  import { openAccount, openAccountEdit, openAccountStyle, openCard } from "../lib/dialogs.svelte";
+  import { openAccount, openAccountEdit, openAccountStyle, openCard, openCardAccount, openEntry, openSchedule, openTypedAccount, openWish } from "../lib/dialogs.svelte";
   import { showMenu } from "../lib/contextmenu";
   import { installUpdate, restart, updates } from "../lib/updates.svelte";
 
   const current = (id: string) => app.route === id || app.route.startsWith(id + "/") || app.route.startsWith(id + "?");
   let open = $derived(app.accounts.filter(a => !a.closed));
   let closed = $derived(app.accounts.filter(a => a.closed));
-  const MENU = [["resumen", "Resumen", "home"], ["movimientos", "Movimientos", "list"], ["presupuesto", "Presupuesto", "pie"], ["proximos", "Próximos pagos", "cal"], ["familia", "Familia", "home"], ["tarjetas", "Tarjetas", "card"], ["deudas", "Deudas", "card"], ["deseos", "Deseos", "gift"]];
-  let menu = $derived(MENU.filter(([id]) => id !== "deudas" || app.settings?.debts_page));
+  // Grouped by what you are doing: the day, the future, your own things. "" is the untitled first group.
+  const MENU: [string, [string, string, string][]][] = [
+    ["", [["resumen", "Resumen", "home"]]],
+    ["Día a día", [["movimientos", "Movimientos", "list"], ["presupuesto", "Presupuesto", "pie"], ["proximos", "Próximos pagos", "clock"]]],
+    ["Planear", [["deseos", "Deseos", "gift"], ["deudas", "Deudas", "alert"]]],
+    ["Lo mío", [["tarjetas", "Tarjetas", "card"], ["familia", "Familia", "users"]]],
+  ];
+  let menu = $derived(MENU.map(([title, items]) => [title, items.filter(([id]) => id !== "deudas" || app.settings?.debts_page)] as const));
+  const addMenu = (e: MouseEvent) => showMenu(e, [
+    ["Gasto", () => openEntry("gasto")], ["Ingreso", () => openEntry("ingreso")], ["Transferencia", () => openEntry("transferencia")], null,
+    ["Pago programado o suscripción", () => openSchedule()], ["Deseo o meta", () => openWish()], null,
+    ["Cuenta", openAccount], ["Tarjeta de crédito", openCardAccount], ["Préstamo", () => openTypedAccount("loan")], ["Inversión", () => openTypedAccount("investment")],
+  ]);
   let index = $derived(Math.max(0, app.profiles.list.findIndex(p => p.slug === app.profiles.active)));
   let active = $derived(app.profiles.list[index]);
   const narrowQuery = matchMedia("(width < 760px)");
@@ -36,11 +47,15 @@
       title="{collapsed ? 'Mostrar' : 'Ocultar'} la barra lateral ({keyLabel('⌘S')})" aria-label="{collapsed ? 'Mostrar' : 'Ocultar'} la barra lateral"><Icon name="sidebar" /></button>{/if}
   </div>
   <button class="cmdk" type="button" title={tip("Buscar o ejecutar")} onclick={() => openPalette()}><Icon name="search" /><span>Buscar o ejecutar…</span><kbd>{keyLabel("⌘K")}</kbd></button>
-  {#each menu as [id, label, icon] (id)}
-    <button class="nav" title={tip(label)} aria-current={current(id) ? "page" : undefined} onclick={() => go(id)}>
-      <Icon name={icon} /><span>{label}</span>
-      {#if id === "proximos" && app.overdue}<span class="count" aria-label="{app.overdue} vencidos">{app.overdue}</span>{/if}
-    </button>
+  <button class="btn primary add-any" type="button" title={tip("Agregar")} aria-haspopup="menu" onclick={addMenu}><Icon name="plus" /><span>Agregar</span></button>
+  {#each menu as [title, items] (title)}
+    {#if title && items.length}<div class="section">{title}</div>{/if}
+    {#each items as [id, label, icon] (id)}
+      <button class="nav" title={tip(label)} aria-current={current(id) ? "page" : undefined} onclick={() => go(id)}>
+        <Icon name={icon} /><span>{label}</span>
+        {#if id === "proximos" && app.overdue}<span class="count" aria-label="{app.overdue} vencidos">{app.overdue}</span>{/if}
+      </button>
+    {/each}
   {/each}
   <div class="section">Cuentas</div>
   {#each open as a (a.id)}
@@ -79,5 +94,7 @@
 </nav>
 
 <style>
+  .add-any { justify-content: center; flex: none; margin-block: var(--space-2) var(--space-1); }
+  .collapsed .add-any span { display: none; }
   .account-label small { display: block; color: var(--muted); font-variant-numeric: tabular-nums; }
 </style>

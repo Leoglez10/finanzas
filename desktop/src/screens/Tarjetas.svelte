@@ -164,6 +164,7 @@
 
 <Topbar title="Tarjetas" sub="Qué se cobra en cada una">
   {#snippet actions()}
+    {#if app.settings?.debts_page}<button class="btn ghost" type="button" onclick={() => go("deudas")}><Icon name="alert" />Ver deudas</button>{/if}
     <button class="btn" type="button" disabled={!family.length} title={family.length ? undefined : "Primero agrega un familiar en Familia"} onclick={() => openFamilyCard(null)}><Icon name="plus" />De un familiar</button>
     <button class="btn primary" type="button" onclick={openCardAccount}><Icon name="plus" />Mi tarjeta</button>
   {/snippet}

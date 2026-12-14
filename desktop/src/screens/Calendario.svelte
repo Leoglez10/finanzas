@@ -16,7 +16,7 @@
   // Weeks start on Monday; blanks pad the first one.
   let blanks = $derived((first.getDay() + 6) % 7);
   let days = $derived(Array.from({ length: new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate() }, (_, i) => isoDay(new Date(first.getFullYear(), first.getMonth(), i + 1))));
-  let title = $derived(first.toLocaleDateString("es-MX", { month: "long", year: "numeric" }));
+  let title = $derived(first.toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(/^./, c => c.toUpperCase()));
   const move = (by: number) => first = new Date(first.getFullYear(), first.getMonth() + by, 1);
 </script>
 
@@ -51,7 +51,7 @@
 </section>
 
 <style>
-  .month { min-width: 11ch; text-align: center; text-transform: capitalize; align-self: center; }
+  .month { min-width: 11ch; text-align: center; align-self: center; }
   .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); list-style: none; padding: 0; margin: 0 0 var(--space-1); }
   li:not(.blank, .row, .muted) { border: 1px solid var(--border); border-radius: 8px; min-height: 72px; padding: 4px; }
   li.today { border-color: var(--brand); }

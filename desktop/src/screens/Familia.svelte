@@ -86,6 +86,8 @@
     subscriptionHoverTimer = undefined;
     selectedSubscription = null;
     await tick();
+    // WebKit keeps painting the caret of the removed dialog input over the list.
+    getSelection()?.removeAllRanges();
     if (subscriptionTrigger?.isConnected) subscriptionTrigger.focus();
     else document.getElementById("family-person")?.focus();
     subscriptionTrigger = undefined;

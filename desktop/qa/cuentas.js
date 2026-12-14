@@ -13,11 +13,12 @@
   try {
     await wait(1200);
     nav('Nueva cuenta').click();
-    await ok(() => $('dialog[open] input[placeholder="Cuenta principal"]'), () => '"Nueva cuenta" in the sidebar opens the dialog');
+    await wait(400); document.querySelector('dialog[open] .type').click(); await wait(200);
+    await ok(() => $('dialog[open] label.field > input.input'), () => '"Nueva cuenta" in the sidebar opens the dialog');
     const d = $('dialog[open]');
     d.querySelector('button[value="save"]').click(); await wait(200);
     await ok(() => d.querySelector('.err')?.textContent.includes('Ponle un nombre'), () => `empty name is rejected: "${d.querySelector('.err')?.textContent}"`);
-    set(d.querySelector('input[placeholder="Cuenta principal"]'), 'QA Ahorros');
+    set(d.querySelector('label.field > input.input'), 'QA Ahorros');
     set(d.querySelector('input[placeholder="0.00"]'), '1,2');
     d.querySelector('button[value="save"]').click(); await wait(200);
     await ok(() => d.querySelector('.err')?.textContent.includes('saldo válido'), () => 'invalid opening balance is rejected');

@@ -33,8 +33,16 @@ fn only_an_unused_account_can_be_deleted() {
     let empty = service::create_account(&mut db, "Vacía", false, None, day(), None).unwrap().id;
     service::set_debit_card(&db, empty, Some("1234")).unwrap();
 
-    assert_eq!(service::delete_account(&mut db, used).unwrap_err().to_string(), "La cuenta tiene movimientos o pagos programados; ciérrala en vez de borrarla.");
+    assert_eq!(service::delete_account(&mut db, used).unwrap_err().to_string(), "La cuenta tiene movimientos, pagos programados o compras a meses; ciérrala en vez de borrarla.");
     service::delete_account(&mut db, empty).unwrap();
     assert!(db.get_account(empty).unwrap().is_none());
     assert!(service::debit_cards(&db).unwrap().is_empty(), "a reused id must not inherit the mark");
+}
+
+#[test]
+fn an_account_with_purchases_in_months_is_not_deleted() {
+    let mut db = Store::open_in_memory().unwrap();
+    let card = service::create_account(&mut db, "Oro", false, None, day(), Some(Default::default())).unwrap().id;
+    service::save_installment(&mut db, None, service::InstallmentDraft { account_id: card, name: "Tele".into(), total: 1_200, months: 12, start_date: day(), annual_rate: 0 }).unwrap();
+    assert!(service::delete_account(&mut db, card).is_err());
 }

@@ -115,7 +115,7 @@
 <Topbar title={account?.name ?? "Movimientos"} sub={account ? "Cuenta" : "Todas las cuentas"}>
   {#snippet lead()}{#if account}<button class="badge-btn" title="Cambiar apariencia" aria-label="Cambiar apariencia de {account.name}" onclick={() => openAccountStyle(account!.id)}><AccountBadge {account} size={40} /></button>{/if}{/snippet}
   {#snippet actions()}
-    {#if account}<button class="btn ghost" onclick={() => openAccountEdit(account!.id)}><Icon name="edit" />Editar cuenta</button>{/if}
+    {#if account}<button class="btn ghost" onclick={() => openAccountStyle(account!.id)}><Icon name="star" />Apariencia</button><button class="btn ghost" onclick={() => openAccountEdit(account!.id)}><Icon name="edit" />Editar cuenta</button>{/if}
     {#if card}<button class="btn ghost" onclick={() => openCard(card!)}><Icon name="card" />Datos de la tarjeta</button>{/if}
     <button class="btn" onclick={() => runCommand("import")}><Icon name="upload" />Importar</button>
     <button class="btn" onclick={() => openEntry("transferencia", null, { accountId: accountId || null })}><Icon name="repeat" />Transferir</button>

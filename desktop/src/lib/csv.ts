@@ -287,6 +287,7 @@ export const withSaved = (d: Detection, saved: SavedMapping | null | undefined):
   saved && saved.roles.length === d.roles.length
     ? { ...d, roles: saved.roles, dateOrder: saved.dateOrder, decimal: saved.decimal, flip: saved.flip, dateAmbiguous: false } : d;
 
-/** Same account, day, amount and payee as an existing movement. */
-export const isDuplicate = (row: ImportRow, existing: { date: string; amount: number; payeeName: string | null }[]) =>
-  existing.some(e => e.date === row.date && e.amount === row.cents && norm(e.payeeName ?? "") === norm(row.payee));
+/** Same account, day, amount and payee as an existing movement. A side of a transfer has no payee, so the
+ * bank's wording for it cannot be compared. */
+export const isDuplicate = (row: ImportRow, existing: { date: string; amount: number; payeeName: string | null; transferAccountId?: number | null }[]) =>
+  existing.some(e => e.date === row.date && e.amount === row.cents && (!!e.transferAccountId || norm(e.payeeName ?? "") === norm(row.payee)));

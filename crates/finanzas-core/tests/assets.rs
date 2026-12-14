@@ -84,3 +84,12 @@ fn loan_data_follows_corrections_and_the_account_type() {
     assert!(service::assets(&db, day(12, 14), 0).unwrap().loans.is_empty());
     assert!(service::calendar(&db, day(12, 14)).unwrap().is_empty());
 }
+
+#[test]
+fn the_opening_debt_of_a_loan_is_not_spending() {
+    let mut db = Store::open_in_memory().unwrap();
+    let id = service::create_account(&mut db, "Auto", false, None, day(1, 1), None).unwrap().id;
+    service::set_account_style(&db, id, Some("house"), None).unwrap();
+    service::set_loan(&mut db, id, Some(LoanTerms { principal: 120_000, annual_rate: 0, monthly_payment: 10_000, term_months: None, start_date: day(1, 1) })).unwrap();
+    assert!(db.spending_by_category(day(1, 1), day(12, 31), false).unwrap().is_empty());
+}

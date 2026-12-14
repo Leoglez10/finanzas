@@ -151,8 +151,9 @@ pub fn delete_account(store: &mut Store, id: Id) -> Result<()> {
     store.transaction(|s| {
         s.get_account(id)?.ok_or(ServiceError::NotFound)?;
         let used = s.entries(&crate::store::EntryFilter { account_id: Some(id), limit: Some(1), ..Default::default() })?.1 > 0
-            || s.list_schedules()?.iter().any(|x| x.account_id == Some(id));
-        if used { return Err(ServiceError::Invalid("La cuenta tiene movimientos o pagos programados; ciérrala en vez de borrarla.")); }
+            || s.list_schedules()?.iter().any(|x| x.account_id == Some(id))
+            || s.installments()?.iter().any(|x| x.account_id == id);
+        if used { return Err(ServiceError::Invalid("La cuenta tiene movimientos, pagos programados o compras a meses; ciérrala en vez de borrarla.")); }
         s.put_debit_card(id, None)?;
         s.delete_account(id)?;
         Ok(())

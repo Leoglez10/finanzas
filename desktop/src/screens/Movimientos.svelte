@@ -1,7 +1,7 @@
 <script lang="ts">
   import AssetPanel from "../components/AssetPanel.svelte";
   import { accountType } from "../lib/accounts";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import * as api from "../lib/api";
   import { app, go, refresh } from "../lib/app.svelte";
   import { openEntry } from "../lib/dialogs.svelte";
@@ -102,11 +102,21 @@
       await refresh();
     } catch (e) { toast(String(e)); }
   }
-  function commitAmount(row: api.EntryRow, text: string) {
-    editing = null;
+  function commitAmount(row: api.EntryRow, text: string, refocus = false) {
+    stopEdit(row.id, "amount", refocus);
     const cents = parseCents(text);
     if (!cents) return toast("Monto no válido: usa 1,250.50");
     if (cents !== row.amount) void change(row, { amount: cents });
+  }
+  const isEditing = (id: number, field: "amount" | "category") => editing?.id === id && editing?.field === field;
+  /// Leaves edit mode; from the keyboard the focus goes back to the cell so Tab keeps its place.
+  function stopEdit(id: number, field: "amount" | "category", refocus: boolean) {
+    editing = null;
+    if (refocus) void tick().then(() => document.getElementById(`cell-${id}-${field}`)?.focus());
+  }
+  /// Enter on the cell itself (not on the field inside it) starts the edit, like a double click.
+  function cellKey(e: KeyboardEvent, id: number, field: "amount" | "category") {
+    if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); startEdit(id, field); }
   }
   function startEdit(id: number, field: "amount" | "category") { editing = { id, field }; }
   function focusOnMount(node: HTMLInputElement | HTMLSelectElement) { untrack(() => { node.focus(); if (node instanceof HTMLInputElement) node.select(); }); }
@@ -155,11 +165,12 @@
         {#each list as r (r.id)}
           <tr class="tx" oncontextmenu={e => showMenu(e, rowMenu(r))}>
             <td><div class="who"><span class="merchant" style="--c:{categoryColor(r.categoryId)}">{#if r.transferAccountId}<Icon name="repeat" />{:else}{initials(r.payeeName)}{/if}</span><b><button class="edit-name" title="Editar movimiento" onclick={() => openEntry(r.amount < 0 ? "gasto" : "ingreso", r)}>{label(r)}</button></b>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
-            <td data-edit ondblclick={() => startEdit(r.id, "category")} title="Doble clic para cambiar">
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the cell is the edit control: Enter or double click) -->
+            <td data-edit id="cell-{r.id}-category" tabindex={isEditing(r.id, "category") ? undefined : 0} ondblclick={() => startEdit(r.id, "category")} onkeydown={e => cellKey(e, r.id, "category")} title="Doble clic o Enter para cambiar">
               {#if editing?.id === r.id && editing?.field === "category"}
                 <select class="input inline" aria-label="Categoría de {r.payeeName ?? 'movimiento'}" use:focusOnMount
-                  onchange={e => { editing = null; const v = (e.currentTarget as HTMLSelectElement).value; void change(r, { categoryId: v ? Number(v) : null }); }}
-                  onblur={() => editing = null} onkeydown={e => { if (e.key === "Escape") { e.preventDefault(); editing = null; } }}>
+                  onchange={e => { stopEdit(r.id, "category", true); const v = (e.currentTarget as HTMLSelectElement).value; void change(r, { categoryId: v ? Number(v) : null }); }}
+                  onblur={() => editing = null} onkeydown={e => { if (e.key === "Escape") { e.preventDefault(); stopEdit(r.id, "category", true); } }}>
                   <option value="" selected={r.categoryId === null}>Sin categoría</option>
                   {#each groups as g (g.id)}<optgroup label={g.name}>{#each g.categories as c (c.id)}<option value={c.id} selected={c.id === r.categoryId}>{c.name}</option>{/each}</optgroup>{/each}
                 </select>
@@ -169,10 +180,11 @@
             </td>
             {#if !accountId}<td class="hide-narrow muted">{#if r.accountId !== null}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${r.accountId}`)}>{r.accountName}</button>{/if}</td>{/if}
             <td class="hide-narrow muted">{r.notes}</td>
-            <td class="r amt" class:pos={r.amount > 0} data-edit ondblclick={() => startEdit(r.id, "amount")} title="Doble clic para editar">
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the cell is the edit control: Enter or double click) -->
+            <td class="r amt" class:pos={r.amount > 0} data-edit id="cell-{r.id}-amount" tabindex={isEditing(r.id, "amount") ? undefined : 0} ondblclick={() => startEdit(r.id, "amount")} onkeydown={e => cellKey(e, r.id, "amount")} title="Doble clic o Enter para editar">
               {#if editing?.id === r.id && editing?.field === "amount"}
                 <input class="input inline num" value={(r.amount / 100).toFixed(2)} inputmode="decimal" aria-label="Monto de {r.payeeName ?? 'movimiento'}" use:focusOnMount
-                  onkeydown={e => { if (e.key === "Enter") commitAmount(r, e.currentTarget.value); if (e.key === "Escape") { e.preventDefault(); editing = null; } }}
+                  onkeydown={e => { if (e.key === "Enter") commitAmount(r, e.currentTarget.value, true); if (e.key === "Escape") { e.preventDefault(); stopEdit(r.id, "amount", true); } }}
                   onblur={e => { if (editing) commitAmount(r, e.currentTarget.value); }} />
               {:else}{money(r.amount, true)}{/if}
             </td>

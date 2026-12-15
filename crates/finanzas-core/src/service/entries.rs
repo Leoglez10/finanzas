@@ -106,6 +106,8 @@ pub fn add_transfer(store: &mut Store, from: Id, to: Id, amount: Cents, date: Na
 }
 
 /// Rewrites both sides; `entry_id` is either one of them.
+// ponytail: eight arguments mirror add_transfer plus the id; a TransferDraft struct if a third caller needs one.
+#[allow(clippy::too_many_arguments)]
 pub fn update_transfer(store: &mut Store, entry_id: Id, from: Id, to: Id, amount: Cents, date: NaiveDate, notes: &str, category: Option<Id>) -> Result<(EntryRow, EntryRow)> {
     store.transaction(|s| {
         validate_transfer(s, from, to, amount)?;

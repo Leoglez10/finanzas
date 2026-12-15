@@ -42,3 +42,14 @@ fn the_category_of_a_transfer_is_kept_when_omitted_and_removed_with_null() {
     args["toAccountId"] = json!(cash);
     assert_eq!(save(&args), json!(null));
 }
+
+#[test]
+fn an_unknown_category_is_reported_as_the_category() {
+    let mut db = Store::open_in_memory().unwrap();
+    let today = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+    let bank = service::create_account(&mut db, "Banco", false, None, today, None).unwrap().id;
+    let fund = service::create_account(&mut db, "Fondo", true, None, today, None).unwrap().id;
+    let args = json!({"fromAccountId": format!("Account/p{bank}"), "toAccountId": format!("Account/p{fund}"), "amount": 1, "date": "2026-12-10", "categoryId": "Category/p999"});
+    let error = call(&mut db, "save_transfer", &args, today).unwrap_err();
+    assert!(error.0.contains("La categoría no existe"), "{}", error.0);
+}

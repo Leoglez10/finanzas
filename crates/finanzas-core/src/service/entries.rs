@@ -69,7 +69,7 @@ pub fn delete_entry(store: &Store, id: Id) -> Result<EntryRow> {
 }
 
 fn known_category(store: &Store, category: Option<Id>) -> Result<()> {
-    if let Some(id) = category { store.get_category(id)?.ok_or(ServiceError::NotFound)?; }
+    if let Some(id) = category { store.get_category(id)?.ok_or(ServiceError::Invalid("La categoría no existe"))?; }
     Ok(())
 }
 

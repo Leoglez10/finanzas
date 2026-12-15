@@ -82,7 +82,7 @@
   const rowMenu = (r: api.EntryRow): MenuEntry[] => [
     ["Editar…", () => openEntry(kindOfRow(r), r)],
     ["Duplicar con fecha de hoy…", () => r.transferAccountId
-      ? openEntry("transferencia", null, { cents: Math.abs(r.amount), accountId: r.amount < 0 ? r.accountId : r.transferAccountId, toId: r.amount < 0 ? r.transferAccountId : r.accountId! })
+      ? openEntry("transferencia", null, { cents: Math.abs(r.amount), accountId: r.amount < 0 ? r.accountId : r.transferAccountId, toId: r.amount < 0 ? r.transferAccountId : r.accountId!, categoryId: r.transferCategoryId })
       : openEntry(kindOfRow(r), null, { cents: Math.abs(r.amount), payee: r.payeeName ?? "", categoryId: r.categoryId, accountId: r.accountId })],
     r.categoryId !== null && [`Ver solo ${r.categoryName ?? "esta categoría"}`, () => go(`movimientos?categoria=${r.categoryId}`)],
     r.accountId !== null && !accountId && [`Abrir ${r.accountName ?? "la cuenta"}`, () => go(`cuenta-${r.accountId}`)],
@@ -96,7 +96,7 @@
       // ponytail: undo re-adds the movement with a new id; a link to its scheduled payment is not restored.
       // A transfer comes back whole, both sides.
       const restore = row.transferAccountId
-        ? () => api.saveTransfer(null, { from: row.amount < 0 ? row.accountId! : row.transferAccountId!, to: row.amount < 0 ? row.transferAccountId! : row.accountId!, amount: Math.abs(row.amount), date: row.date, notes: row.notes })
+        ? () => api.saveTransfer(null, { from: row.amount < 0 ? row.accountId! : row.transferAccountId!, to: row.amount < 0 ? row.transferAccountId! : row.accountId!, amount: Math.abs(row.amount), date: row.date, notes: row.notes, categoryId: row.transferCategoryId })
         : () => api.addEntry(before);
       remember(`Eliminado: ${row.transferAccountId ? "transferencia" : row.payeeName ?? "movimiento"}`, () => restore().then(refresh));
       await refresh();

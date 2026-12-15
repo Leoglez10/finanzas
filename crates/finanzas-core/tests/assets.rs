@@ -12,7 +12,7 @@ fn a_loan_knows_what_is_paid_when_it_ends_and_what_paying_extra_saves() {
     let terms = LoanTerms { principal: 120_000, annual_rate: 1200, monthly_payment: 10_000, term_months: Some(13), start_date: day(1, 1) };
     service::set_loan(&mut db, id, Some(terms.clone())).unwrap();
     // With no movements yet, the original amount is what is owed.
-    service::add_transfer(&mut db, bank, id, 20_000, day(2, 1), "").unwrap();
+    service::add_transfer(&mut db, bank, id, 20_000, day(2, 1), "", None).unwrap();
 
     let loan = &service::assets(&db, day(12, 14), 0).unwrap().loans[0];
     assert_eq!((loan.owed, loan.paid, loan.terms.clone()), (100_000, 20_000, terms));
@@ -56,12 +56,12 @@ fn a_recorded_value_keeps_up_with_money_moved_afterwards() {
     let bank = service::create_account(&mut db, "Banco", false, Some(9_000), day(1, 1), None).unwrap().id;
     service::set_account_style(&db, fund, Some("chart"), None).unwrap();
     service::set_investment_value(&db, fund, day(2, 1), Some(1_100)).unwrap();
-    service::add_transfer(&mut db, bank, fund, 500, day(3, 1), "").unwrap();
+    service::add_transfer(&mut db, bank, fund, 500, day(3, 1), "", None).unwrap();
     let view = service::assets(&db, day(12, 14), 0).unwrap().investments[0].clone();
     assert_eq!((view.contributed, view.value, view.gain), (1_500, 1_600, 100));
     assert_eq!(service::report(&db, day(12, 14)).unwrap().months.last().unwrap().net_worth, 10_100);
 
-    service::add_transfer(&mut db, fund, bank, 1_600, day(4, 1), "").unwrap();
+    service::add_transfer(&mut db, fund, bank, 1_600, day(4, 1), "", None).unwrap();
     assert_eq!(service::report(&db, day(12, 14)).unwrap().months.last().unwrap().net_worth, 10_100);
     // Retyped, it is a plain account again.
     service::set_account_style(&db, fund, Some("piggy"), None).unwrap();

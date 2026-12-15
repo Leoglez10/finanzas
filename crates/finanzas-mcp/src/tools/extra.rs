@@ -6,8 +6,8 @@ pub(super) fn specs() -> Vec<ToolSpec> {
     let date = json!({"type":"string","description":"YYYY-MM-DD"});
     let text = |d: &str| json!({"type":"string","description":d});
     vec![
-        spec("save_transfer", "Move money between two own accounts (paying a credit card from a bank account, saving, cash withdrawal). It is neither income nor spending. Pass id (either side) to rewrite an existing transfer. delete_transaction on one side removes both.",
-            json!({"id":text("LedgerEntry id of an existing transfer"),"fromAccountId":text("Account the money leaves"),"toAccountId":text("Account the money reaches"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"notes":text("Optional note")}),
+        spec("save_transfer", "Move money between two own accounts (paying a credit card from a bank account, saving, cash withdrawal). It is neither income nor spending, except that a transfer to or from an off-budget account may take a categoryId, which counts it against that category. Pass id (either side) to rewrite an existing transfer. delete_transaction on one side removes both.",
+            json!({"id":text("LedgerEntry id of an existing transfer"),"fromAccountId":text("Account the money leaves"),"toAccountId":text("Account the money reaches"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"notes":text("Optional note"),"categoryId":text("Only when one account is off budget; omitted keeps the current one when rewriting")}),
             &["fromAccountId","toAccountId","amount","date"], false, false),
         spec("update_account", "Rename an account, change its type, close or reopen it, or take it off budget. Only the given fields change. type credit starts with empty card terms (see set_card_terms).",
             json!({"accountId":text("Account id"),"name":text("New name"),"type":{"type":"string","enum":service::AccountType::NAMES},"offBudget":{"type":"boolean"},"closed":{"type":"boolean"},"lastFour":text("Last four digits of its debit or credit card")}),
@@ -50,9 +50,13 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
             let amount = a.cents("amount")?;
             let date = a.date("date")?;
             let notes = a.optional_string("notes")?.unwrap_or("");
+            let category = a.id("categoryId", "Category")?;
             let (out, into) = match existing {
-                Some(entry) => service::update_transfer(store, entry, from, to, amount, date, notes).map_err(missing("id"))?,
-                None => service::add_transfer(store, from, to, amount, date, notes).map_err(missing("fromAccountId"))?,
+                Some(entry) => {
+                    let category = match category { Some(c) => Some(c), None => store.entry_row(entry).map_err(|e| ToolError(e.to_string()))?.and_then(|r| r.transfer_category_id) };
+                    service::update_transfer(store, entry, from, to, amount, date, notes, category).map_err(missing("id"))?
+                }
+                None => service::add_transfer(store, from, to, amount, date, notes, category).map_err(missing("fromAccountId"))?,
             };
             json!({"from": entry_json(out), "to": entry_json(into)})
         }

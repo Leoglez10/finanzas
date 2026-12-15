@@ -35,6 +35,7 @@
     toId = draft?.toId ?? app.accounts.find(a => !a.closed && a.id !== accountId)?.id ?? 0;
     if (row?.transferAccountId) {
       kind = "transferencia";
+      categoryId = row.transferCategoryId;
       // `accountId` is always where the money leaves.
       [accountId, toId] = row.amount < 0 ? [row.accountId!, row.transferAccountId] : [row.transferAccountId, row.accountId!];
     }
@@ -68,15 +69,18 @@
     if (suggested !== null) categoryId = suggested;
   }
 
+  // Money that leaves or enters the budget can be counted against a category.
+  let crosses = $derived(!!app.accounts.find(a => a.id === accountId)?.offBudget !== !!app.accounts.find(a => a.id === toId)?.offBudget);
+
   async function saveTransfer(cents: number) {
     if (!toId || toId === accountId) { error = "Elige dos cuentas distintas"; return; }
     saving = true;
     try {
       const row = entryDialog.row;
-      const saved = await api.saveTransfer(row?.id ?? null, { from: accountId, to: toId, amount: cents, date, notes: notes.trim() });
+      const saved = await api.saveTransfer(row?.id ?? null, { from: accountId, to: toId, amount: cents, date, notes: notes.trim(), categoryId: crosses ? categoryId : null });
       if (row) {
         const [from, to] = row.amount < 0 ? [row.accountId!, row.transferAccountId!] : [row.transferAccountId!, row.accountId!];
-        remember("Transferencia actualizada", () => api.saveTransfer(saved.id, { from, to, amount: Math.abs(row.amount), date: row.date, notes: row.notes }).then(refresh));
+        remember("Transferencia actualizada", () => api.saveTransfer(saved.id, { from, to, amount: Math.abs(row.amount), date: row.date, notes: row.notes, categoryId: row.transferCategoryId }).then(refresh));
       } else remember(`Transferiste ${money(cents)}`, () => api.deleteEntry(saved.id).then(refresh));
       dialog.close();
       await refresh();
@@ -141,7 +145,14 @@
           <label class="field">Hacia<select class="input" bind:value={toId}>{#each app.accounts.filter(a => !a.closed && a.id !== accountId) as a (a.id)}<option value={a.id}>{cardLabel(a.name, a.lastFour)}</option>{/each}</select></label>
           <div class="field">Fecha<DatePicker bind:value={date} label="Fecha" /></div>
         </div>
-        <p class="hint">No cuenta como gasto ni como ingreso.</p>
+        {#if crosses}
+          <label class="field">Categoría
+            <select class="input" bind:value={categoryId}>
+              <option value={null}>Sin categoría</option>
+              {#each groups as g (g.id)}<optgroup label={g.name}>{#each g.categories.filter(c => !c.hidden || c.id === categoryId) as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</optgroup>{/each}
+            </select></label>
+          <p class="hint">Sale del presupuesto: con categoría, se descuenta de ella.</p>
+        {:else}<p class="hint">No cuenta como gasto ni como ingreso.</p>{/if}
       {:else}
       <div class="two">
         <label class="field">Cuenta<select class="input" bind:value={accountId}>{#each app.accounts.filter(a => !a.closed) as a (a.id)}<option value={a.id}>{cardLabel(a.name, a.lastFour)}</option>{/each}</select></label>

@@ -287,7 +287,9 @@ export const withSaved = (d: Detection, saved: SavedMapping | null | undefined):
   saved && saved.roles.length === d.roles.length
     ? { ...d, roles: saved.roles, dateOrder: saved.dateOrder, decimal: saved.decimal, flip: saved.flip, dateAmbiguous: false } : d;
 
+// ponytail: keyword list of how banks word a transfer; extend it when a bank words it differently.
+const TRANSFER_WORDS = /transfer|traspaso|spei|\bpago\b|abono|deposito|retiro|envio/;
 /** Same account, day, amount and payee as an existing movement. A side of a transfer has no payee, so the
- * bank's wording for it cannot be compared. */
+ * bank's wording only has to sound like one: a purchase for the same amount is still imported. */
 export const isDuplicate = (row: ImportRow, existing: { date: string; amount: number; payeeName: string | null; transferAccountId?: number | null }[]) =>
-  existing.some(e => e.date === row.date && e.amount === row.cents && (!!e.transferAccountId || norm(e.payeeName ?? "") === norm(row.payee)));
+  existing.some(e => e.date === row.date && e.amount === row.cents && (e.transferAccountId ? TRANSFER_WORDS.test(norm(row.payee)) : norm(e.payeeName ?? "") === norm(row.payee)));

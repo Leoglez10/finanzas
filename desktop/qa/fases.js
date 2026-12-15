@@ -67,6 +67,21 @@
     await ok(() => main().includes('Ganancia') && main().includes('$500.00'), 'the investment shows its gain');
     noError('the investment page');
 
+    // A transfer out of the budget can be counted against a category.
+    const category = (await inv('categories_grouped')).find(g => !g.isIncome).categories[0];
+    await open('movimientos');
+    button('Transferir').click(); await wait(500);
+    d = $('dialog[open]');
+    set(d.querySelector('input[aria-label="Monto"]'), '75');
+    set(field(d, 'Desde'), String(bank)); await wait(200);
+    set(field(d, 'Hacia'), String(fund)); await wait(300);
+    await ok(() => !!field(d, 'Categoría'), 'leaving the budget offers a category');
+    const select = field(d, 'Categoría');
+    select.selectedIndex = [...select.options].findIndex(o => o.textContent === category.name);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    d.querySelector('button[value="save"]').click();
+    await ok(async () => (await inv('entries', { filter: { accountId: bank } })).rows.some(e => e.transferAccountId === fund && e.amount === -7500 && e.categoryId === category.id), 'it is recorded against ' + category.name);
+
     // The global add button.
     const qa = window.__finanzas; qa.capture = true;
     qa.lastMenu = null; $('.sidebar .add-any').click();

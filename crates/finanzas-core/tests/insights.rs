@@ -10,7 +10,7 @@ fn seed() -> (Store, i64, i64) {
     let netflix = service::save_schedule(&mut db, None, &ScheduleDraft { name: "Netflix".into(), amount: -200, account_id: bank, category_id: None, payee: "Netflix".into(),
         frequency: Frequency::Monthly, interval: 1, start: day(11, 20), skip_weekend: false, auto_post: false }).unwrap();
     service::post_schedule(&mut db, netflix, day(11, 20)).unwrap();
-    service::add_transfer(&mut db, bank, save, 5_000, day(12, 2), "").unwrap();
+    service::add_transfer(&mut db, bank, save, 5_000, day(12, 2), "", None).unwrap();
     for (date, amount, payee) in [(day(12, 3), -1_000, "=Súper"), (day(12, 4), 3_000, "Nómina"), (day(11, 5), -400, "Súper")] {
         service::add_entry(&db, service::NewEntry { date, amount, account_id: bank, payee: Some(payee.into()), category_id: None, notes: "a,b".into(), cleared: true }).unwrap();
     }

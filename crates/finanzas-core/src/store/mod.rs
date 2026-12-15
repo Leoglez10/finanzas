@@ -218,7 +218,7 @@ impl Store {
     }
 
     pub fn activity_by_month_category(&self) -> Result<HashMap<(MonthKey, Id), Cents>> {
-        let mut stmt = self.conn.prepare("SELECT CAST(strftime('%Y%m', e.date) AS INTEGER), e.category_id, SUM(e.amount) FROM entry e JOIN account a ON a.id = e.account_id WHERE e.category_id IS NOT NULL AND a.off_budget = 0 GROUP BY 1, 2")?;
+        let mut stmt = self.conn.prepare("SELECT CAST(strftime('%Y%m', e.date) AS INTEGER), e.category_id, SUM(e.amount) FROM entry e JOIN account a ON a.id = e.account_id WHERE e.category_id IS NOT NULL AND a.off_budget = 0 AND NOT EXISTS (SELECT 1 FROM transfer t JOIN entry o ON o.id=CASE t.out_id WHEN e.id THEN t.in_id ELSE t.out_id END JOIN account oa ON oa.id=o.account_id WHERE (t.out_id=e.id OR t.in_id=e.id) AND oa.off_budget=0) GROUP BY 1, 2")?;
         let rows = stmt.query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?;
         rows.collect()
     }

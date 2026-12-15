@@ -85,10 +85,10 @@ fn entries(state: State<'_, AppState>, filter: Filter) -> Result<EntriesResult, 
 }
 /// Creates a transfer, or rewrites the one `id` belongs to. Returns the outgoing side.
 #[tauri::command(async)]
-fn save_transfer(state: State<'_, AppState>, id: Option<i64>, from: i64, to: i64, amount: i64, date: chrono::NaiveDate, notes: String) -> Result<EntryRow, String> {
+fn save_transfer(state: State<'_, AppState>, id: Option<i64>, from: i64, to: i64, amount: i64, date: chrono::NaiveDate, notes: String, category_id: Option<i64>) -> Result<EntryRow, String> {
     let row = state.with_store(|s| match id {
-        Some(id) => service::update_transfer(s, id, from, to, amount, date, &notes),
-        None => service::add_transfer(s, from, to, amount, date, &notes),
+        Some(id) => service::update_transfer(s, id, from, to, amount, date, &notes, category_id),
+        None => service::add_transfer(s, from, to, amount, date, &notes, category_id),
     }.map(|(out, _)| out).map_err(|e| e.to_string()))?;
     state.changed(); Ok(row)
 }

@@ -29,7 +29,12 @@ pub fn add_entry(store: &Store, new: NewEntry) -> Result<EntryRow> {
 pub fn update_entry(store: &Store, id: Id, changes: EntryChanges) -> Result<EntryRow> {
     let mut entry = store.get_entry(id)?.ok_or(ServiceError::NotFound)?;
     if store.transfer_of(id)?.is_some() {
-        if matches!(changes.category_id, Some(Some(_))) { return Err(ServiceError::Invalid("Una transferencia no lleva categoría")); }
+        if matches!(changes.category_id, Some(Some(_))) {
+            let (out, into) = store.transfer_of(id)?.ok_or(ServiceError::NotFound)?;
+            let other = row(store, if out == id { into } else { out })?;
+            let account = |a: Option<Id>| a.ok_or(ServiceError::NotFound);
+            if budget_side(store, account(entry.account_id)?, account(other.account_id)?)? != entry.account_id { return Err(ServiceError::Invalid(NO_CATEGORY)); }
+        }
         if changes.amount.is_some_and(|value| value == 0 || (value < 0) != (entry.amount < 0)) {
             return Err(ServiceError::Invalid("En una transferencia el importe no cambia de sentido ni queda en cero; edítala como transferencia"));
         }
@@ -63,6 +68,14 @@ pub fn delete_entry(store: &Store, id: Id) -> Result<EntryRow> {
     Ok(deleted)
 }
 
+const NO_CATEGORY: &str = "Solo una transferencia hacia o desde una cuenta fuera del presupuesto lleva categoría, en la cuenta que sí está dentro";
+
+/// The on-budget account of a transfer that crosses the budget's edge: only that side takes a category.
+fn budget_side(store: &Store, a: Id, b: Id) -> Result<Option<Id>> {
+    let off = |id| -> Result<bool> { Ok(store.get_account(id)?.ok_or(ServiceError::NotFound)?.off_budget) };
+    Ok(match (off(a)?, off(b)?) { (false, true) => Some(a), (true, false) => Some(b), _ => None })
+}
+
 fn validate_transfer(store: &Store, from: Id, to: Id, amount: Cents) -> Result<()> {
     if from == to { return Err(ServiceError::Invalid("Una transferencia necesita dos cuentas distintas")); }
     if amount <= 0 { return Err(ServiceError::Invalid("El importe debe ser mayor que cero")); }
@@ -70,12 +83,15 @@ fn validate_transfer(store: &Store, from: Id, to: Id, amount: Cents) -> Result<(
     validate_account(store, to)
 }
 
-/// Money from one own account to another: two linked movements, neither income nor spending.
-pub fn add_transfer(store: &mut Store, from: Id, to: Id, amount: Cents, date: NaiveDate, notes: &str) -> Result<(EntryRow, EntryRow)> {
+/// Money from one own account to another: two linked movements, neither income nor spending, unless it leaves
+/// the budget and is given a category.
+pub fn add_transfer(store: &mut Store, from: Id, to: Id, amount: Cents, date: NaiveDate, notes: &str, category: Option<Id>) -> Result<(EntryRow, EntryRow)> {
     store.transaction(|s| {
         validate_transfer(s, from, to, amount)?;
+        let side = budget_side(s, from, to)?;
+        if category.is_some() && side.is_none() { return Err(ServiceError::Invalid(NO_CATEGORY)); }
         let leg = |account: Id, amount: Cents| Entry { id: 0, date, amount, notes: notes.trim().into(), cleared: true,
-            account_id: Some(account), category_id: None, payee_id: None, schedule_id: None };
+            account_id: Some(account), category_id: category.filter(|_| side == Some(account)), payee_id: None, schedule_id: None };
         let out = s.insert_entry(&leg(from, -amount))?;
         let into = s.insert_entry(&leg(to, amount))?;
         s.link_transfer(out, into)?;
@@ -84,13 +100,16 @@ pub fn add_transfer(store: &mut Store, from: Id, to: Id, amount: Cents, date: Na
 }
 
 /// Rewrites both sides; `entry_id` is either one of them.
-pub fn update_transfer(store: &mut Store, entry_id: Id, from: Id, to: Id, amount: Cents, date: NaiveDate, notes: &str) -> Result<(EntryRow, EntryRow)> {
+pub fn update_transfer(store: &mut Store, entry_id: Id, from: Id, to: Id, amount: Cents, date: NaiveDate, notes: &str, category: Option<Id>) -> Result<(EntryRow, EntryRow)> {
     store.transaction(|s| {
         validate_transfer(s, from, to, amount)?;
+        let side = budget_side(s, from, to)?;
+        if category.is_some() && side.is_none() { return Err(ServiceError::Invalid(NO_CATEGORY)); }
         let (out, into) = s.transfer_of(entry_id)?.ok_or(ServiceError::NotFound)?;
         for (id, account, value) in [(out, from, -amount), (into, to, amount)] {
             let mut entry = s.get_entry(id)?.ok_or(ServiceError::NotFound)?;
             entry.account_id = Some(account);
+            entry.category_id = category.filter(|_| side == Some(account));
             entry.amount = value;
             entry.date = date;
             entry.notes = notes.trim().into();

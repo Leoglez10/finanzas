@@ -4,8 +4,8 @@
 #   brew install --cask finanzas
 # .github/workflows/release.yml rewrites `version` and `sha256` after each release.
 cask "finanzas" do
-  version "0.10.6"
-  sha256 "1982e37df7adcaa89be23d7c2b6a179c715c975fd85b7ec1008da6a3408b8c78"
+  version "0.11.0"
+  sha256 "9f8f5db6dd9978a30c39ca8a29a6b2383ae71977e439ce617198743d00b6dcae"
 
   url "https://github.com/Leoglez10/finanzas/releases/download/v#{version}/Finanzas-macos-arm64.dmg"
   name "Finanzas"

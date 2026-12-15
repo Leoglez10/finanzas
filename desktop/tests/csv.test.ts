@@ -203,4 +203,7 @@ test("a transfer already recorded is not imported again", () => {
   assert.equal(isDuplicate(row, [{ date: "2026-12-02", amount: -5000, payeeName: null, transferAccountId: 2 }]), true);
   assert.equal(isDuplicate(row, [{ date: "2026-12-02", amount: -5000, payeeName: null }]), false);
   assert.equal(isDuplicate({ ...(row as object), payee: "OXXO 123" } as never, [{ date: "2026-12-02", amount: -5000, payeeName: null, transferAccountId: 2 }]), false);
+  const side = [{ date: "2026-12-02", amount: -5000, payeeName: null, transferAccountId: 2 }];
+  for (const payee of ["Mercado Pago", "PAGO OXXO"]) assert.equal(isDuplicate({ ...(row as object), payee } as never, side), false, payee);
+  for (const payee of ["PAGO TDC", "SU PAGO GRACIAS", "Pago de tarjeta"]) assert.equal(isDuplicate({ ...(row as object), payee } as never, side), true, payee);
 });

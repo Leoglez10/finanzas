@@ -19,3 +19,26 @@ fn save_transfer_creates_and_rewrites_both_sides() {
     assert_eq!(again["from"]["accountId"], json!(b));
     assert_eq!(again["from"]["amount"].as_f64(), Some(-20.0));
 }
+
+#[test]
+fn the_category_of_a_transfer_is_kept_when_omitted_and_removed_with_null() {
+    let mut db = Store::open_in_memory().unwrap();
+    let today = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+    let account = |db: &mut Store, name: &str, off: bool| format!("Account/p{}", service::create_account(db, name, off, None, today, None).unwrap().id);
+    let (bank, cash, fund) = (account(&mut db, "Banco", false), account(&mut db, "Cartera", false), account(&mut db, "Fondo", true));
+    let group = service::save_category_group(&mut db, None, "Metas").unwrap().id;
+    let category = format!("Category/p{}", service::create_category(&mut db, group, "Ahorro").unwrap().id);
+    let mut args = json!({"fromAccountId": bank, "toAccountId": fund, "amount": 50, "date": "2026-12-10", "categoryId": category});
+    args["id"] = call(&mut db, "save_transfer", &args, today).unwrap()["from"]["id"].clone();
+    let mut save = |args: &serde_json::Value| call(&mut db, "save_transfer", args, today).unwrap()["from"]["categoryId"].clone();
+
+    args.as_object_mut().unwrap().remove("categoryId");
+    assert_eq!(save(&args), json!(category));
+    args["categoryId"] = json!(null);
+    assert_eq!(save(&args), json!(null));
+    args["categoryId"] = json!(category);
+    save(&args);
+    args.as_object_mut().unwrap().remove("categoryId");
+    args["toAccountId"] = json!(cash);
+    assert_eq!(save(&args), json!(null));
+}

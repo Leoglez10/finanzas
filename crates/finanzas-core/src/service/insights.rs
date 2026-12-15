@@ -69,7 +69,7 @@ pub fn report(store: &Store, date: NaiveDate) -> Result<Report> {
     let off_budget: Vec<Id> = store.list_accounts()?.into_iter().filter(|a| a.off_budget).map(|a| a.id).collect();
     let values = store.investment_rows()?;
     // Money of your own that came in or went out: no transfers, openings or off-budget accounts.
-    let flows: Vec<&EntryRow> = entries.iter().filter(|r| r.transfer_account_id.is_none() && !is_opening(r)
+    let flows: Vec<&EntryRow> = entries.iter().filter(|r| r.transfer_account_id.is_none_or(|other| r.category_id.is_some() && off_budget.contains(&other)) && !is_opening(r)
         && r.account_id.is_some_and(|a| !off_budget.contains(&a))).collect();
     let (current, previous) = (first_of(date), first_of(date).checked_sub_months(Months::new(1)).unwrap_or(date));
 

@@ -74,3 +74,15 @@ fn a_categorized_transfer_out_of_the_budget_is_taken_from_that_category() {
     assert_eq!(available(&mut db), 0);
     assert!(db.spending_by_category(day(1), day(31), false).unwrap().is_empty());
 }
+
+#[test]
+fn a_categorized_transfer_shows_in_the_report_and_refuses_an_unknown_category() {
+    let mut db = Store::open_in_memory().unwrap();
+    let bank = account(&mut db, "Banco");
+    let fund = service::create_account(&mut db, "Fondo", true, None, day(1), None).unwrap().id;
+    let group = service::save_category_group(&mut db, None, "Metas").unwrap().id;
+    let saving = service::create_category(&mut db, group, "Ahorro").unwrap().id;
+    assert!(matches!(service::add_transfer(&mut db, bank, fund, 1_000, day(10), "", Some(999)), Err(service::ServiceError::NotFound)));
+    service::add_transfer(&mut db, bank, fund, 1_000, day(10), "", Some(saving)).unwrap();
+    assert_eq!(service::report(&db, day(10)).unwrap().months.last().unwrap().spending, 1_000);
+}

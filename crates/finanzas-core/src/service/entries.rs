@@ -68,6 +68,11 @@ pub fn delete_entry(store: &Store, id: Id) -> Result<EntryRow> {
     Ok(deleted)
 }
 
+fn known_category(store: &Store, category: Option<Id>) -> Result<()> {
+    if let Some(id) = category { store.get_category(id)?.ok_or(ServiceError::NotFound)?; }
+    Ok(())
+}
+
 const NO_CATEGORY: &str = "Solo una transferencia hacia o desde una cuenta fuera del presupuesto lleva categoría, en la cuenta que sí está dentro";
 
 /// The on-budget account of a transfer that crosses the budget's edge: only that side takes a category.
@@ -89,6 +94,7 @@ pub fn add_transfer(store: &mut Store, from: Id, to: Id, amount: Cents, date: Na
     store.transaction(|s| {
         validate_transfer(s, from, to, amount)?;
         let side = budget_side(s, from, to)?;
+        known_category(s, category)?;
         if category.is_some() && side.is_none() { return Err(ServiceError::Invalid(NO_CATEGORY)); }
         let leg = |account: Id, amount: Cents| Entry { id: 0, date, amount, notes: notes.trim().into(), cleared: true,
             account_id: Some(account), category_id: category.filter(|_| side == Some(account)), payee_id: None, schedule_id: None };
@@ -104,6 +110,7 @@ pub fn update_transfer(store: &mut Store, entry_id: Id, from: Id, to: Id, amount
     store.transaction(|s| {
         validate_transfer(s, from, to, amount)?;
         let side = budget_side(s, from, to)?;
+        known_category(s, category)?;
         if category.is_some() && side.is_none() { return Err(ServiceError::Invalid(NO_CATEGORY)); }
         let (out, into) = s.transfer_of(entry_id)?.ok_or(ServiceError::NotFound)?;
         for (id, account, value) in [(out, from, -amount), (into, to, amount)] {

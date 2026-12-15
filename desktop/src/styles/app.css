@@ -246,7 +246,8 @@ button.chip { cursor: pointer; }
 .cat i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 
 /* Lists */
-.list { display: grid; }
+.list { display: grid; list-style: none; }
+.list > li.muted { padding: var(--space-2) var(--space-1); }
 .row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-1); border-top: 1px solid var(--border); }
 .row:first-child { border-top: 0; }
 .row .grow { flex: 1; min-width: 0; }

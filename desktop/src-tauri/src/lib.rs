@@ -85,6 +85,8 @@ fn entries(state: State<'_, AppState>, filter: Filter) -> Result<EntriesResult, 
 }
 /// Creates a transfer, or rewrites the one `id` belongs to. Returns the outgoing side.
 #[tauri::command(async)]
+// ponytail: the arguments are the IPC fields the UI sends by name; a struct would change the frontend call.
+#[allow(clippy::too_many_arguments)]
 fn save_transfer(state: State<'_, AppState>, id: Option<i64>, from: i64, to: i64, amount: i64, date: chrono::NaiveDate, notes: String, category_id: Option<i64>) -> Result<EntryRow, String> {
     let row = state.with_store(|s| match id {
         Some(id) => service::update_transfer(s, id, from, to, amount, date, &notes, category_id),

@@ -50,7 +50,7 @@ Everything stays on your computer: no account, cloud or telemetry.
   A **Primeros pasos** checklist guides a new database.
 - **Movimientos** — all accounts or one, grouped by day, with search, type, category and period filters
   (this week, this month, last month, 3 months, this year or a day range picked on a calendar); inflow and outflow
-  follow the period. Double-click an amount or a category to change it in place.
+  follow the period. Double-click, or press Enter on the focused cell, to change an amount or a category in place.
 - **Presupuesto** — monthly envelope budget: type an amount, `+100` / `-50` to add or subtract, or math such as `550*2`;
   copy last month's amounts; each category shows its progress and whether it is on track, close or over.
 - **Próximos pagos** — overdue, this week and later payments with projected balances; register or skip each one,
@@ -62,6 +62,18 @@ Everything stays on your computer: no account, cloud or telemetry.
   to pay before the due date to avoid interest, the minimum, the interest if you only pay that, and which debt to
   pay first. Purchases in monthly installments (MSI or with interest) show what is billed each cut and what is left.
   Also available as a Resumen widget.
+- **Tarjetas** — every account as what it is (credit, debit, cash, savings, loan, investment), with optional last four
+  digits, the charges and subscriptions of each card, your own and your family's. The account type is picked when you
+  create it; an existing account can be converted. Only the last four digits are ever stored.
+- **Transferencias** — move money between your own accounts (pay a card, save, withdraw cash). It is neither income nor
+  spending, except that a transfer to or from an account kept off the budget takes a category and counts against it.
+- **Cuentas, préstamos e inversiones** — rename, retype, close or delete an account. A loan keeps its amount, rate and
+  monthly payment and shows what is owed, the end date and the interest left (and what paying extra changes); an
+  investment keeps what it is worth on each day and shows the gain over what you put in.
+- **Familia** — what you pay for family members with your own account or their card, what they have paid back, and
+  their subscriptions (record the next charge or stop one).
+- **Suscripciones, Calendario y Reportes** — every recurring payment by month and year, card cuts, due days and loan
+  payments in a calendar, and twelve months of income, spending and net worth with the month against the one before.
 - **Undo instead of "are you sure?"** — deleting, registering, importing or editing shows **Deshacer** (or press ⌘Z).
   Only deleting a whole profile asks first, because it removes its database.
 - **Command palette (⌘K)** — commands, payees, `uber 120 ayer` to record a movement, `apartar 200 playstation`, themes and profiles, and
@@ -110,6 +122,7 @@ Keyboard shortcuts (⌘ on macOS, Ctrl on Windows and Linux); they are also list
 | ⌘I | Import a CSV or Excel file |
 | ⌘S | Collapse or expand the sidebar (it also collapses to icons in narrow windows) |
 | ⌘Z | Undo the last change |
+| Enter | Confirm a dialog; on a focused amount or category cell in Movimientos, edit it |
 | ⇧⌘L | Switch light / dark |
 | Esc | Close a dialog or cancel an edit |
 

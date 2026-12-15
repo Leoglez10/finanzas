@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Finanzas: app de finanzas personales para macOS, Windows y Linux</title>
-<meta name="description" content="Presupuesto por sobres, pagos programados y cuánto te sobra del mes, guardados en un solo archivo en tu computadora. Gratis, de código abierto, sin cuenta ni nube.">
+<meta name="description" content="Presupuesto por sobres, tarjetas, préstamos, pagos programados y cuánto te sobra del mes, guardados en un solo archivo en tu computadora. Gratis, de código abierto, sin cuenta ni nube.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Finanzas: app de finanzas personales para macOS, Windows y Linux">
 <meta property="og:description" content="Presupuesto, pagos programados y cuánto te sobra del mes. Local, gratis y de código abierto.">
@@ -274,6 +274,14 @@
           </div>
         </article>
       </div>
+      <div class="grid fill">
+        <article class="card card--open span-4 m-nolift"><h3>Tarjetas y cartera</h3><p>Cada cuenta se ve como lo que es: crédito, débito, efectivo, ahorro, préstamo o inversión. Con los últimos cuatro dígitos, cargos y suscripciones de cada tarjeta, tuyas y de tu familia.</p></article>
+        <article class="card card--open span-4 m-nolift"><h3>Transferencias</h3><p>Mueve dinero entre tus cuentas, por ejemplo para pagar la tarjeta, sin contarlo como gasto. Si cruza al ahorro fuera del presupuesto, le pones categoría.</p></article>
+        <article class="card card--open span-4 m-nolift"><h3>Préstamos e inversiones</h3><p>Captura monto, tasa y mensualidad para ver cuánto debes, cuándo terminas y cuánto ahorras pagando de más. En una inversión anotas lo que vale hoy y ves la ganancia.</p></article>
+        <article class="card card--open span-4 m-nolift"><h3>Familia</h3><p>Anota lo que pagas por tu mamá, tu pareja o tus hijos, con tu cuenta o con su tarjeta, y marca cuando te lo devuelven. Sus suscripciones se registran o se detienen desde ahí.</p></article>
+        <article class="card card--open span-4 m-nolift"><h3>Suscripciones, calendario y reportes</h3><p>Lo que pagas al mes y al año, los cortes y vencimientos en un calendario, y doce meses de ingresos, gastos y patrimonio por categoría y comercio.</p></article>
+        <article class="card card--open span-4 m-nolift"><h3>También con teclado</h3><p>Enter confirma cualquier hoja y Esc la cierra. En Movimientos, Enter sobre un monto o una categoría los edita sin tocar el ratón.</p></article>
+      </div>
     </div>
   </section>
 
@@ -304,6 +312,8 @@
             <li>“¿Cuánto gasté en comida este mes?”</li>
             <li>“Registra 250 de farmacia hoy en la cuenta principal.”</li>
             <li>“¿Qué pagos tengo la próxima semana?”</li>
+            <li>“Pasa 3,000 de la cuenta principal a la tarjeta de crédito.”</li>
+            <li>“¿Cuánto me falta para terminar el préstamo?”</li>
           </ul>
           <a class="link" href="https://github.com/Leoglez10/finanzas#readme">Leer la guía en GitHub</a>
         </div>
@@ -378,6 +388,9 @@ brew install --cask finanzas</code></pre>
           <div class="faq__item"><h3>¿Puedo separar lo personal del negocio?</h3><p>Sí. Crea perfiles como Negocio en Ajustes › Perfil; cada uno guarda sus cuentas, presupuesto y pagos por separado, y puedes renombrarlos, ocultarlos o borrarlos.</p></div>
           <div class="faq__item"><h3>¿Puedo ver solo un mes o una semana?</h3><p>Sí. Movimientos y cada cuenta se filtran por semana, mes, mes pasado, tres meses, año o un rango que eliges en el calendario; el Resumen, por cualquier rango de meses.</p></div>
           <div class="faq__item"><h3>¿Puedo planear un viaje?</h3><p>Sí. Crea una meta de tipo Viaje con fecha y partidas. Te dice cuánto apartar al mes y, si etiquetas tus gastos con la meta, cuánto llevas gastado de cada partida.</p></div>
+          <div class="faq__item"><h3>¿Puedo ver mis tarjetas?</h3><p>Sí. La pestaña Tarjetas muestra las cuentas de crédito, débito, efectivo y ahorro, con los últimos cuatro dígitos y los cargos de cada una. Nunca guarda el número completo.</p></div>
+          <div class="faq__item"><h3>¿Cómo registro el pago de mi tarjeta?</h3><p>Con una transferencia entre tus cuentas: no cuenta como gasto, solo mueve el dinero y baja lo que debes.</p></div>
+          <div class="faq__item"><h3>¿Puedo usar todo sin ratón?</h3><p>Casi todo. Hay atajos para navegar y crear, Enter confirma las hojas, Esc las cierra y en Movimientos Enter edita la celda enfocada.</p></div>
           <div class="faq__item"><h3>¿Tiene modo oscuro?</h3><p>Sí. En Ajustes eliges claro, oscuro o según el sistema, y uno de seis temas de color.</p></div>
           <div class="faq__item"><h3>¿Puedo traer mis datos de otra app?</h3><p>Sí. Arrastra el CSV de tu banco a la ventana, o en Ajustes importa desde Actual Budget o desde la app anterior de Finanzas hecha con SwiftData.</p></div>
           <div class="faq__item"><h3>¿Finanzas funciona en una Mac con Intel?</h3><p>No. El instalador de macOS es para Apple Silicon, M1 o posterior, con macOS 11 o superior.</p></div>

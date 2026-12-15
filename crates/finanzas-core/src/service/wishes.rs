@@ -245,6 +245,17 @@ pub fn complete_wish(store: &mut Store, id: Id, account: Id, today: NaiveDate) -
     })
 }
 
+/// Takes a wish out of the archive. A completed goal stays archived: its expense is already recorded.
+pub fn unarchive_wish(store: &mut Store, id: Id) -> Result<Wish> {
+    store.transaction(|store| {
+        let mut wish = find(store, id)?;
+        if wish.achieved_date.is_some() { return Err(invalid("Una meta completada no se puede restaurar")); }
+        wish.archived = false;
+        store.put_wish(&wish)?;
+        Ok(wish)
+    })
+}
+
 pub fn archive_wish(store: &mut Store, id: Id) -> Result<Wish> {
     store.transaction(|store| {
         let mut wish = find(store, id)?;

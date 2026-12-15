@@ -39,7 +39,12 @@ Purchases in months go to save_installment after recording the full purchase wit
             let Some(path) = path else { stores.remove(&profile); return Err(tools::ToolError(format!("perfil: unknown profile {profile}"))) };
             if !stores.contains_key(&profile) { stores.insert(profile.clone(), Store::open(path).map_err(|e| tools::ToolError(e.to_string()))?); }
             let store = stores.get_mut(&profile).expect("store opened above");
-            tools::call(store, &request.name, &args, chrono::Local::now().date_naive())
+            let result = tools::call(store, &request.name, &args, chrono::Local::now().date_naive());
+            // A renamed or deleted profile must not stay open here under its old name.
+            if result.is_ok() && matches!(request.name.as_ref(), "rename_profile" | "delete_profile") {
+                if let Some(slug) = args.get("slug").and_then(Value::as_str) { stores.remove(slug); }
+            }
+            result
         }).and_then(|value| serde_json::to_string_pretty(&value).map_err(|e| tools::ToolError(e.to_string())));
         Ok(match result {
             Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),

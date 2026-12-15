@@ -47,6 +47,11 @@ impl Settings {
     }
 }
 
+/// `settings.json` beside the default database; the MCP server and the app read and write the same file.
+pub fn default_path() -> Option<std::path::PathBuf> {
+    crate::store::Store::default_path()?.parent().map(|dir| dir.join("settings.json"))
+}
+
 /// A missing file means "never configured": the defaults.
 pub fn load(path: &Path) -> Result<Settings, String> {
     match std::fs::read(path) {

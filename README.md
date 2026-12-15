@@ -257,6 +257,11 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `save_family_member` / `delete_family_member` | Add, rename or delete a family member |
 | `save_family_card` / `delete_family_card` | A family member's own cards |
 | `save_family_charge` / `delete_family_charge` / `set_family_reimbursed` | Family expenses and their paybacks |
+| `post_family_subscription` / `stop_family_subscription` | Record a family subscription's charge now, or stop it |
+| `restore_wish` / `restore_schedule` | Take a wish out of the archive; put a schedule back after a skip |
+| `get_debit_cards` / `set_debit_card` | Accounts marked as debit cards (last four digits or hidden) |
+| `get_settings` / `update_settings` | App preferences: reminders, theme, tray, hidden profiles |
+| `create_profile` / `switch_profile` / `rename_profile` / `delete_profile` | Manage profiles; rename and delete refuse the profile the app opens, delete needs `confirm` |
 | `get_subscriptions` | Recurring payments with monthly and yearly cost and price changes |
 | `get_report` | Twelve months of income, spending and net worth; month against month by category and payee |
 | `get_calendar` | Card cuts and due days, loan payments and scheduled movements of a month |

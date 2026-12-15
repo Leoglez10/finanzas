@@ -9,6 +9,7 @@ pub struct ToolError(pub String);
 #[derive(Debug)]
 pub struct ToolSpec { pub name: &'static str, pub description: &'static str, pub input_schema: Value, pub read_only: bool, pub destructive: bool }
 mod extra;
+mod prefs;
 fn schema(properties: Value, required: &[&str]) -> Value { json!({"type":"object","properties":properties,"required":required}) }
 fn spec(name: &'static str, description: &'static str, properties: Value, required: &[&str], read_only: bool, destructive: bool) -> ToolSpec {
     let mut properties = properties;
@@ -60,6 +61,7 @@ pub fn specs() -> Vec<ToolSpec> {
         spec("list_profiles", "List the profiles created in the app; pass one as `perfil` to any tool to use its data.", json!({}), &[], true, false),
     ];
     tools.extend(extra::specs());
+    tools.extend(prefs::specs());
     tools
 }
 /// The `perfil` argument, `personal` when omitted.

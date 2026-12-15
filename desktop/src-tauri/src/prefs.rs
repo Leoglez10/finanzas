@@ -1,5 +1,6 @@
 //! Ajustes: preferences (settings.json) and profiles (one database per profile beside the default one).
-use crate::{AppState, settings::Settings};
+use crate::AppState;
+use finanzas_core::settings::Settings;
 use finanzas_core::store::Store;
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -14,6 +15,7 @@ impl AppState {
     fn home(&self) -> Result<&std::path::Path, String> { self.home.as_deref().ok_or_else(|| "No hay base de datos predeterminada".into()) }
     fn update(&self, change: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
         let mut settings = self.settings.lock().map_err(|e| e.to_string())?;
+        self.reload(&mut settings);
         change(&mut settings);
         *settings = settings.clone().clamped();
         self.save_settings(&settings)?;
@@ -29,11 +31,19 @@ impl AppState {
         self.changed();
         Ok(())
     }
+    /// The MCP server edits the same file; its changes win over the copy in memory (an unreadable file keeps it).
+    fn reload(&self, settings: &mut Settings) {
+        if let Some(Ok(disk)) = self.settings_path.as_deref().map(crate::settings::load) { *settings = disk; }
+    }
     fn active(&self) -> Result<String, String> { self.profile.lock().map(|p| p.clone()).map_err(|e| e.to_string()) }
 }
 
 #[tauri::command(async)]
-pub fn get_settings(state: State<'_, AppState>) -> Result<Settings, String> { state.settings.lock().map(|s| s.clone()).map_err(|e| e.to_string()) }
+pub fn get_settings(state: State<'_, AppState>) -> Result<Settings, String> {
+    let mut settings = state.settings.lock().map_err(|e| e.to_string())?;
+    state.reload(&mut settings);
+    Ok(settings.clone())
+}
 
 /// Merges the given fields into the settings. `sent` (reminders already shown) is never taken from the UI.
 #[tauri::command(async)]

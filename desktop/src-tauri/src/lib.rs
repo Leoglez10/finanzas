@@ -5,7 +5,7 @@ mod pdf_table;
 mod prefs;
 mod reminder_window;
 mod restart;
-mod settings;
+use finanzas_core::settings;
 mod tray;
 
 use std::path::PathBuf;

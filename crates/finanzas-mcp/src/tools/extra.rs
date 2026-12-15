@@ -1,7 +1,6 @@
 //! Tools added after the first set: transfers, account editing, loans, investments, family and reports.
 
 use super::*;
-
 pub(super) fn specs() -> Vec<ToolSpec> {
     let date = json!({"type":"string","description":"YYYY-MM-DD"});
     let text = |d: &str| json!({"type":"string","description":d});
@@ -37,6 +36,13 @@ pub(super) fn specs() -> Vec<ToolSpec> {
         spec("get_report", "Twelve months of income, spending and net worth, plus the chosen month against the one before by category, and by payee. Transfers and opening balances are left out.",
             json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
         spec("get_calendar", "Card cut and due days, loan payments and scheduled movements of a month.", json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
+        spec("restore_wish", "Take a wish out of the archive (its reservation is not brought back). A completed goal cannot be restored.", json!({"id":text("Wish id")}), &["id"], false, false),
+        spec("restore_schedule", "Put a scheduled payment back where it was, for example after skip_schedule: nextDate is its previousNextDate. completed=true marks it finished. A deleted schedule is recreated with save_schedule.",
+            json!({"id":text("Schedule id"),"nextDate":date,"completed":{"type":"boolean","default":false}}), &["id","nextDate"], false, false),
+        spec("post_family_subscription", "Record a family member's subscription charge now (the next occurrence), like post_schedule. Returns the charge.", json!({"memberId":text("FamilyMember id"),"id":text("Schedule id of the subscription")}), &["memberId","id"], false, false),
+        spec("stop_family_subscription", "Stop a family member's subscription: no future charges, recorded ones stay. Use delete_family_subscription to remove it entirely.", json!({"memberId":text("FamilyMember id"),"id":text("Schedule id of the subscription")}), &["memberId","id"], false, true),
+        spec("get_debit_cards", "Accounts marked as debit cards: value is the last four digits, or hidden when the account is kept out of the Tarjetas screen.", json!({}), &[], true, false),
+        spec("set_debit_card", "Mark an account as a debit card with its last four digits, or hidden to keep it out of Tarjetas; value null removes the mark.", json!({"accountId":text("Account id"),"value":{"type":["string","null"],"description":"Four digits, hidden, or null"}}), &["accountId"], false, false),
         spec("export_csv", "All movements as CSV text.", json!({}), &[], true, false),
     ]
 }
@@ -195,8 +201,41 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
             let events = service::calendar(store, month_day(a, today)?).map_err(err)?;
             json!(events.iter().map(|e| json!({"date":e.date.to_string(),"kind":e.kind,"name":e.name,"amount":e.amount.map(dec)})).collect::<Vec<_>>())
         }
+        "restore_wish" => {
+            let n = required_id(a, "id", "Wish")?;
+            wish_json(service::unarchive_wish(store, n).map_err(missing("id"))?)
+        }
+        "restore_schedule" => {
+            let n = required_id(a, "id", "Schedule")?;
+            let mut s = store.get_schedule(n).map_err(err)?.ok_or_else(|| ToolError("id: not found".into()))?;
+            s.next_date = Some(a.date("nextDate")?);
+            s.completed = a.bool("completed")?.unwrap_or(false);
+            store.update_schedule(&s).map_err(err)?;
+            schedule_by_id(store, n)?
+        }
+        "post_family_subscription" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "Schedule")?;
+            charge_json(&service::post_family_subscription(store, member, n).map_err(missing("id"))?)
+        }
+        "stop_family_subscription" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "Schedule")?;
+            service::stop_family_subscription(store, member, n).map_err(missing("id"))?;
+            json!({"stopped": id("Schedule", n)})
+        }
+        "get_debit_cards" => {
+            let mut cards: Vec<_> = service::debit_cards(store).map_err(err)?.into_iter().collect();
+            cards.sort();
+            json!(cards.into_iter().map(|(n, value)| json!({"accountId": id("Account", n), "value": value})).collect::<Vec<_>>())
+        }
+        "set_debit_card" => {
+            let n = account(a, store)?;
+            service::set_debit_card(store, n, a.optional_string("value")?).map_err(err)?;
+            json!({"accountId": id("Account", n), "value": a.optional_string("value")?})
+        }
         "export_csv" => json!({"csv": service::export_csv(store).map_err(err)?}),
-        _ => return Err(ToolError(format!("Unknown tool: {name}"))),
+        _ => return prefs::call(store, name, a, today),
     })
 }
 

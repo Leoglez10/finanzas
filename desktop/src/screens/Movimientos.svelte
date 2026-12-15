@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import AssetPanel from "../components/AssetPanel.svelte";
+  import { accountType } from "../lib/accounts";
+  import { tick, untrack } from "svelte";
   import * as api from "../lib/api";
   import { app, go, refresh } from "../lib/app.svelte";
   import { openEntry } from "../lib/dialogs.svelte";
@@ -14,7 +16,7 @@
   import PeriodPicker from "../components/PeriodPicker.svelte";
   import Topbar from "../components/Topbar.svelte";
   import AccountBadge from "../components/AccountBadge.svelte";
-  import { openAccountStyle, openCard } from "../lib/dialogs.svelte";
+  import { openAccountStyle, openAccountEdit, openCard } from "../lib/dialogs.svelte";
 
   let { accountId = 0 }: { accountId?: number } = $props();
   // Filters live in the route: movimientos?desde=2026-11-01&hasta=2026-11-30&categoria=4 (mes=202611 still works).
@@ -50,8 +52,12 @@
       (!q || norm([r.payeeName, r.categoryName, r.notes, r.accountName].join(" ")).includes(q)));
   });
   let days = $derived(Map.groupBy(visible, r => r.date));
-  let inflow = $derived(visible.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0));
-  let outflow = $derived(-visible.filter(r => r.amount < 0).reduce((s, r) => s + r.amount, 0));
+  // Across all accounts a transfer is money that neither came in nor left.
+  let moved = $derived(accountId ? visible : visible.filter(r => !r.transferAccountId));
+  const label = (r: api.EntryRow) => r.transferAccount ? `${r.amount < 0 ? "A" : "De"} ${r.transferAccount}` : r.payeeName ?? "Sin comercio";
+  let accountKindOf = $derived(account ? accountType(account, app.cards.some(c => c.accountId === account!.id), app.debit[account.id]) : null);
+  let inflow = $derived(moved.filter(r => r.amount > 0).reduce((s, r) => s + r.amount, 0));
+  let outflow = $derived(-moved.filter(r => r.amount < 0).reduce((s, r) => s + r.amount, 0));
   let balance = $derived(account ? account.balance : app.accounts.filter(a => !a.closed).reduce((s, a) => s + a.balance, 0));
   const dayTotal = (list: api.EntryRow[]) => list.reduce((s, r) => s + r.amount, 0);
   const longDay = (iso: string) => parseDay(iso).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: parseDay(iso).getFullYear() === app.today.getFullYear() ? undefined : "numeric" });
@@ -75,7 +81,9 @@
   const kindOfRow = (r: api.EntryRow) => r.amount < 0 ? "gasto" as const : "ingreso" as const;
   const rowMenu = (r: api.EntryRow): MenuEntry[] => [
     ["Editar…", () => openEntry(kindOfRow(r), r)],
-    ["Duplicar con fecha de hoy…", () => openEntry(kindOfRow(r), null, { cents: Math.abs(r.amount), payee: r.payeeName ?? "", categoryId: r.categoryId, accountId: r.accountId })],
+    ["Duplicar con fecha de hoy…", () => r.transferAccountId
+      ? openEntry("transferencia", null, { cents: Math.abs(r.amount), accountId: r.amount < 0 ? r.accountId : r.transferAccountId, toId: r.amount < 0 ? r.transferAccountId : r.accountId!, categoryId: r.transferCategoryId })
+      : openEntry(kindOfRow(r), null, { cents: Math.abs(r.amount), payee: r.payeeName ?? "", categoryId: r.categoryId, accountId: r.accountId })],
     r.categoryId !== null && [`Ver solo ${r.categoryName ?? "esta categoría"}`, () => go(`movimientos?categoria=${r.categoryId}`)],
     r.accountId !== null && !accountId && [`Abrir ${r.accountName ?? "la cuenta"}`, () => go(`cuenta-${r.accountId}`)],
     null,
@@ -86,15 +94,29 @@
     try {
       await api.deleteEntry(row.id);
       // ponytail: undo re-adds the movement with a new id; a link to its scheduled payment is not restored.
-      remember(`Eliminado: ${row.payeeName ?? "movimiento"}`, () => api.addEntry(before).then(refresh));
+      // A transfer comes back whole, both sides.
+      const restore = row.transferAccountId
+        ? () => api.saveTransfer(null, { from: row.amount < 0 ? row.accountId! : row.transferAccountId!, to: row.amount < 0 ? row.transferAccountId! : row.accountId!, amount: Math.abs(row.amount), date: row.date, notes: row.notes, categoryId: row.transferCategoryId })
+        : () => api.addEntry(before);
+      remember(`Eliminado: ${row.transferAccountId ? "transferencia" : row.payeeName ?? "movimiento"}`, () => restore().then(refresh));
       await refresh();
     } catch (e) { toast(String(e)); }
   }
-  function commitAmount(row: api.EntryRow, text: string) {
-    editing = null;
+  function commitAmount(row: api.EntryRow, text: string, refocus = false) {
+    stopEdit(row.id, "amount", refocus);
     const cents = parseCents(text);
     if (!cents) return toast("Monto no válido: usa 1,250.50");
     if (cents !== row.amount) void change(row, { amount: cents });
+  }
+  const isEditing = (id: number, field: "amount" | "category") => editing?.id === id && editing?.field === field;
+  /// Leaves edit mode; from the keyboard the focus goes back to the cell so Tab keeps its place.
+  function stopEdit(id: number, field: "amount" | "category", refocus: boolean) {
+    editing = null;
+    if (refocus) void tick().then(() => document.getElementById(`cell-${id}-${field}`)?.focus());
+  }
+  /// Enter on the cell itself (not on the field inside it) starts the edit, like a double click.
+  function cellKey(e: KeyboardEvent, id: number, field: "amount" | "category") {
+    if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); startEdit(id, field); }
   }
   function startEdit(id: number, field: "amount" | "category") { editing = { id, field }; }
   function focusOnMount(node: HTMLInputElement | HTMLSelectElement) { untrack(() => { node.focus(); if (node instanceof HTMLInputElement) node.select(); }); }
@@ -103,13 +125,15 @@
 <Topbar title={account?.name ?? "Movimientos"} sub={account ? "Cuenta" : "Todas las cuentas"}>
   {#snippet lead()}{#if account}<button class="badge-btn" title="Cambiar apariencia" aria-label="Cambiar apariencia de {account.name}" onclick={() => openAccountStyle(account!.id)}><AccountBadge {account} size={40} /></button>{/if}{/snippet}
   {#snippet actions()}
-    {#if account}<button class="btn ghost" onclick={() => openAccountStyle(account!.id)}><Icon name="edit" />Apariencia</button>{/if}
+    {#if account}<button class="btn ghost" onclick={() => openAccountStyle(account!.id)}><Icon name="star" />Apariencia</button><button class="btn ghost" onclick={() => openAccountEdit(account!.id)}><Icon name="edit" />Editar cuenta</button>{/if}
     {#if card}<button class="btn ghost" onclick={() => openCard(card!)}><Icon name="card" />Datos de la tarjeta</button>{/if}
     <button class="btn" onclick={() => runCommand("import")}><Icon name="upload" />Importar</button>
+    <button class="btn" onclick={() => openEntry("transferencia", null, { accountId: accountId || null })}><Icon name="repeat" />Transferir</button>
     <button class="btn" onclick={() => openEntry("ingreso", null, { accountId: accountId || null })}><Icon name="plus" />Ingreso</button>
     <button class="btn primary" onclick={() => openEntry("gasto", null, { accountId: accountId || null })}><Icon name="minus" />Gasto</button>
   {/snippet}
 </Topbar>
+{#if account && (accountKindOf === "loan" || accountKindOf === "investment")}<AssetPanel accountId={account.id} kind={accountKindOf} />{/if}
 
 <section class="kpis">
   <Kpi label={account ? "Saldo de la cuenta" : "Saldo total"} cents={balance} onclick={() => kind = "todos"} hint="Ver todos los movimientos" />
@@ -140,25 +164,27 @@
         <tr><th colspan={accountId ? 5 : 6} class="day" scope="rowgroup">{longDay(date)}<span class="num" class:pos={dayTotal(list) > 0}>{money(dayTotal(list), true)}</span></th></tr>
         {#each list as r (r.id)}
           <tr class="tx" oncontextmenu={e => showMenu(e, rowMenu(r))}>
-            <td><div class="who"><span class="merchant" style="--c:{categoryColor(r.categoryId)}">{initials(r.payeeName)}</span><b><button class="edit-name" title="Editar movimiento" onclick={() => openEntry(r.amount < 0 ? "gasto" : "ingreso", r)}>{r.payeeName ?? "Sin comercio"}</button></b>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
-            <td data-edit ondblclick={() => startEdit(r.id, "category")} title="Doble clic para cambiar">
+            <td><div class="who"><span class="merchant" style="--c:{categoryColor(r.categoryId)}">{#if r.transferAccountId}<Icon name="repeat" />{:else}{initials(r.payeeName)}{/if}</span><b><button class="edit-name" title="Editar movimiento" onclick={() => openEntry(r.amount < 0 ? "gasto" : "ingreso", r)}>{label(r)}</button></b>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the cell is the edit control: Enter or double click) -->
+            <td data-edit id="cell-{r.id}-category" tabindex={isEditing(r.id, "category") ? undefined : 0} ondblclick={() => startEdit(r.id, "category")} onkeydown={e => cellKey(e, r.id, "category")} title="Doble clic o Enter para cambiar">
               {#if editing?.id === r.id && editing?.field === "category"}
                 <select class="input inline" aria-label="Categoría de {r.payeeName ?? 'movimiento'}" use:focusOnMount
-                  onchange={e => { editing = null; const v = (e.currentTarget as HTMLSelectElement).value; void change(r, { categoryId: v ? Number(v) : null }); }}
-                  onblur={() => editing = null} onkeydown={e => { if (e.key === "Escape") { e.preventDefault(); editing = null; } }}>
+                  onchange={e => { stopEdit(r.id, "category", true); const v = (e.currentTarget as HTMLSelectElement).value; void change(r, { categoryId: v ? Number(v) : null }); }}
+                  onblur={() => editing = null} onkeydown={e => { if (e.key === "Escape") { e.preventDefault(); stopEdit(r.id, "category", true); } }}>
                   <option value="" selected={r.categoryId === null}>Sin categoría</option>
                   {#each groups as g (g.id)}<optgroup label={g.name}>{#each g.categories as c (c.id)}<option value={c.id} selected={c.id === r.categoryId}>{c.name}</option>{/each}</optgroup>{/each}
                 </select>
               {:else}
-                <span class="chip" style="--c:{categoryColor(r.categoryId)}"><span class="dot"></span>{r.categoryName ?? "Sin categoría"}</span>
+                <span class="chip" style="--c:{categoryColor(r.categoryId)}"><span class="dot"></span>{r.categoryName ?? (r.transferAccountId ? "Transferencia" : "Sin categoría")}</span>
               {/if}
             </td>
             {#if !accountId}<td class="hide-narrow muted">{#if r.accountId !== null}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${r.accountId}`)}>{r.accountName}</button>{/if}</td>{/if}
             <td class="hide-narrow muted">{r.notes}</td>
-            <td class="r amt" class:pos={r.amount > 0} data-edit ondblclick={() => startEdit(r.id, "amount")} title="Doble clic para editar">
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the cell is the edit control: Enter or double click) -->
+            <td class="r amt" class:pos={r.amount > 0} data-edit id="cell-{r.id}-amount" tabindex={isEditing(r.id, "amount") ? undefined : 0} ondblclick={() => startEdit(r.id, "amount")} onkeydown={e => cellKey(e, r.id, "amount")} title="Doble clic o Enter para editar">
               {#if editing?.id === r.id && editing?.field === "amount"}
                 <input class="input inline num" value={(r.amount / 100).toFixed(2)} inputmode="decimal" aria-label="Monto de {r.payeeName ?? 'movimiento'}" use:focusOnMount
-                  onkeydown={e => { if (e.key === "Enter") commitAmount(r, e.currentTarget.value); if (e.key === "Escape") { e.preventDefault(); editing = null; } }}
+                  onkeydown={e => { if (e.key === "Enter") commitAmount(r, e.currentTarget.value, true); if (e.key === "Escape") { e.preventDefault(); stopEdit(r.id, "amount", true); } }}
                   onblur={e => { if (editing) commitAmount(r, e.currentTarget.value); }} />
               {:else}{money(r.amount, true)}{/if}
             </td>

@@ -1,16 +1,16 @@
 <script lang="ts">
   import { ACCOUNT_COLORS, ACCOUNT_ICONS } from "../lib/accounts";
   import Icon from "./Icon.svelte";
-  let { icon = $bindable(), color = $bindable() }: { icon: string | null; color: string | null } = $props();
+  let { icon = $bindable(), color = $bindable(), icons = true }: { icon: string | null; color: string | null; icons?: boolean } = $props();
 </script>
 
-<div class="field">Icono
+{#if icons}<div class="field">Icono
   <div class="icons" role="radiogroup" aria-label="Icono de la cuenta">
     {#each ACCOUNT_ICONS as [id, label] (id)}
       <button type="button" role="radio" aria-checked={icon === id} aria-label={label} title={label} class:on={icon === id} onclick={() => icon = icon === id ? null : id}><Icon name={id} /></button>
     {/each}
   </div>
-</div>
+</div>{/if}
 <div class="field">Color
   <div class="colors" role="radiogroup" aria-label="Color de la cuenta">
     {#each ACCOUNT_COLORS as [id, label, css] (id)}

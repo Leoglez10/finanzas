@@ -62,3 +62,100 @@ pub fn save_category_group(store: &mut Store, id: Option<Id>, group_name: &str) 
         }
     }
 }
+
+/// What an account is. Stored as its icon (plus card terms), so there is no extra column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AccountType { Debit, Credit, Cash, Savings, Investment, Loan, Other }
+
+impl AccountType {
+    pub const NAMES: [&'static str; 7] = ["debit", "credit", "cash", "savings", "investment", "loan", "other"];
+    pub fn parse(text: &str) -> Option<Self> {
+        [Self::Debit, Self::Credit, Self::Cash, Self::Savings, Self::Investment, Self::Loan, Self::Other].into_iter().find(|k| k.as_str() == text)
+    }
+    pub fn as_str(self) -> &'static str { Self::NAMES[self as usize] }
+    fn icon(self) -> Option<&'static str> {
+        match self { Self::Debit | Self::Credit => Some("card"), Self::Cash => Some("wallet"), Self::Savings => Some("piggy"),
+            Self::Investment => Some("chart"), Self::Loan => Some("house"), Self::Other => Some("star") }
+    }
+}
+
+/// The type of every account, as the app infers it (`accountKind` in the desktop app).
+pub fn account_types(store: &Store) -> Result<std::collections::HashMap<Id, AccountType>> {
+    let (terms, styles, marks) = (store.card_terms()?, super::account_styles(store)?, store.debit_cards()?);
+    Ok(store.list_accounts()?.into_iter().map(|a| {
+        let icon = styles.get(&a.id).and_then(|s| s.icon.as_deref());
+        let name = a.name.to_lowercase();
+        let kind = if terms.contains_key(&a.id) { AccountType::Credit }
+            else if marks.get(&a.id).is_some_and(|m| m != "hidden") { AccountType::Debit }
+            else { match icon {
+                Some("cash" | "wallet") => AccountType::Cash,
+                Some("piggy") => AccountType::Savings,
+                Some("chart") => AccountType::Investment,
+                Some("house" | "car") => AccountType::Loan,
+                _ if name.contains("cartera") || name.contains("efectivo") => AccountType::Cash,
+                _ if a.off_budget || !matches!(icon, None | Some("bank" | "card")) => AccountType::Other,
+                _ => AccountType::Debit,
+            } };
+        (a.id, kind)
+    }).collect())
+}
+
+/// Fields left as `None` keep their value.
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountEdit { pub name: Option<String>, pub kind: Option<AccountType>, pub off_budget: Option<bool>, pub closed: Option<bool>, pub last_four: Option<String> }
+
+pub fn edit_account(store: &mut Store, id: Id, edit: AccountEdit) -> Result<Account> {
+    let new_name = edit.name.as_deref().map(name).transpose()?;
+    store.transaction(|s| {
+        let mut account = s.get_account(id)?.ok_or(ServiceError::NotFound)?;
+        if let Some(value) = new_name { account.name = value; }
+        if let Some(value) = edit.off_budget { account.off_budget = value; }
+        if let Some(value) = edit.closed { account.closed = value; }
+        s.update_account(&account)?;
+        if let Some(kind) = edit.kind {
+            let terms = s.card_terms()?.remove(&id);
+            let digits = terms.as_ref().and_then(|t| t.last_four.clone())
+                .or_else(|| s.debit_cards().ok()?.remove(&id).filter(|m| m != "hidden"));
+            if kind == AccountType::Credit {
+                let mut terms = terms.unwrap_or_default();
+                terms.last_four = digits.clone();
+                s.put_card_terms(id, Some(&terms))?;
+                s.put_debit_card(id, None)?;
+            } else {
+                s.put_card_terms(id, None)?;
+                s.put_debit_card(id, digits.as_deref().filter(|_| kind == AccountType::Debit))?;
+            }
+            let color = super::account_styles(s)?.remove(&id).and_then(|style| style.color);
+            s.put_account_look(id, kind.icon(), color.as_deref())?;
+        }
+        if let Some(digits) = edit.last_four.as_deref() {
+            super::validate_last_four(Some(digits))?;
+            match account_types(s)?.get(&id) {
+                Some(AccountType::Credit) => {
+                    let mut terms = s.card_terms()?.remove(&id).unwrap_or_default();
+                    terms.last_four = Some(digits.into());
+                    s.put_card_terms(id, Some(&terms))?;
+                }
+                Some(AccountType::Debit) => s.put_debit_card(id, Some(digits))?,
+                _ => return Err(ServiceError::Invalid("Solo las tarjetas llevan últimos 4 dígitos")),
+            }
+        }
+        Ok(account)
+    })
+}
+
+/// Only an account nothing was ever recorded on; anything else is closed instead, to keep history.
+pub fn delete_account(store: &mut Store, id: Id) -> Result<()> {
+    store.transaction(|s| {
+        s.get_account(id)?.ok_or(ServiceError::NotFound)?;
+        let used = s.entries(&crate::store::EntryFilter { account_id: Some(id), limit: Some(1), ..Default::default() })?.1 > 0
+            || s.list_schedules()?.iter().any(|x| x.account_id == Some(id))
+            || s.installments()?.iter().any(|x| x.account_id == id);
+        if used { return Err(ServiceError::Invalid("La cuenta tiene movimientos, pagos programados o compras a meses; ciérrala en vez de borrarla.")); }
+        s.put_debit_card(id, None)?;
+        s.delete_account(id)?;
+        Ok(())
+    })
+}

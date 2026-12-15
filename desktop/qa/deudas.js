@@ -30,12 +30,12 @@
     await ok(() => nav('Deudas'), () => 'turning it on adds Deudas to the sidebar');
 
     nav('Nueva cuenta').click();
-    await ok(() => $('dialog[open] input[placeholder="Cuenta principal"]'), () => 'new account dialog opens');
+    await wait(400); document.querySelector('dialog[open] .type:nth-child(2)').click(); await wait(200);
+    await ok(() => $('dialog[open] label.field > input.input'), () => 'new account dialog opens');
     let d = $('dialog[open]');
-    set(d.querySelector('input[placeholder="Cuenta principal"]'), 'QA Visa');
+    set(d.querySelector('label.field > input.input'), 'QA Visa');
     set(d.querySelector('input[placeholder="0.00"]'), '-3,000');
-    [...d.querySelectorAll('label.setting')].find(l => l.textContent.includes('Tarjeta de crédito')).querySelector('input').click();
-    await ok(() => field(d, 'Límite de crédito'), () => 'the credit-card switch shows the optional card fields');
+    await ok(() => field(d, 'Límite de crédito'), () => 'the credit card type shows the optional card fields');
     await ok(() => d.textContent.includes('Todo es opcional'), () => 'the notice explains what the data unlocks');
     set(field(d, 'Día de corte'), '40');
     d.querySelector('button[value="save"]').click(); await wait(200);

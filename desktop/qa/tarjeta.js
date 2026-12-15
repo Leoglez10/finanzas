@@ -24,7 +24,7 @@
     const main = $$('.sidebar .nav').find(b => b.textContent.includes('Cuenta principal'));
     if (main) { qa.lastMenu = null; main.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); }
     await ok(() => qa.lastMenu && !qa.lastMenu.some(x => x && x[0] === 'Datos de la tarjeta…'), () => 'a plain account has no card data item');
-    const side = $$('.sidebar .nav').find(b => b.textContent.includes('Tarjeta'));
+    const side = $$('.sidebar .nav').find(b => b.querySelector('.account-label')?.textContent.includes('Tarjeta'));
     qa.lastMenu = null; side.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     await ok(() => qa.lastMenu?.some(x => x && x[0] === 'Datos de la tarjeta…'), () => 'the card has "Datos de la tarjeta…" on right-click');
     qa.lastMenu.find(x => x && x[0] === 'Datos de la tarjeta…')[1]();

@@ -31,13 +31,15 @@ pub struct FamilyCharge {
     pub amount: Cents,
     pub name: String,
     pub payment_label: String,
+    /// When the family member paid this back.
+    pub reimbursed_date: Option<NaiveDate>,
 }
 
 // A personal expense projects current values from its movement rather than duplicating the amount.
 const CHARGES: &str =
     "SELECT f.id, f.member_id, f.entry_id, COALESCE(e.date, f.external_date),
             COALESCE(-e.amount, f.external_amount), COALESCE(p.name, f.external_name, NULLIF(e.notes, ''), 'Gasto'),
-            COALESCE(a.name, c.alias, 'Sin cuenta')
+            COALESCE(a.name, c.alias, 'Sin cuenta'), f.reimbursed_date
      FROM family_charge f LEFT JOIN entry e ON e.id = f.entry_id
      LEFT JOIN account a ON a.id = e.account_id LEFT JOIN payee p ON p.id = e.payee_id
      LEFT JOIN family_card c ON c.id = f.card_id";
@@ -46,6 +48,7 @@ fn charge_row(r: &rusqlite::Row<'_>) -> Result<FamilyCharge> {
     Ok(FamilyCharge {
         id: r.get(0)?, member_id: r.get(1)?, entry_id: r.get(2)?,
         date: records::date(r, 3)?.ok_or(rusqlite::Error::InvalidQuery)?, amount: r.get(4)?, name: r.get(5)?, payment_label: r.get(6)?,
+        reimbursed_date: records::date(r, 7)?,
     })
 }
 
@@ -143,6 +146,46 @@ impl Store {
         )
     }
 
+    pub(crate) fn rename_family_member(&self, id: Id, name: &str) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE family_member SET name = ?2 WHERE id = ?1", params![id, name])? > 0)
+    }
+
+    pub(crate) fn delete_family_member(&self, id: Id) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM family_member WHERE id = ?1", [id])? > 0)
+    }
+
+    pub(crate) fn update_external_charge(&self, id: Id, date: NaiveDate, name: &str, amount: Cents) -> Result<()> {
+        self.conn.execute("UPDATE family_charge SET external_date = ?2, external_name = ?3, external_amount = ?4 WHERE id = ?1", params![id, date.to_string(), name, amount])?;
+        Ok(())
+    }
+
+    pub(crate) fn delete_family_charge_row(&self, id: Id) -> Result<()> {
+        self.conn.execute("DELETE FROM family_charge WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// The movement of a family expense that was already paid back.
+    pub(crate) fn is_settled_expense(&self, entry_id: Id) -> Result<bool> {
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM family_charge WHERE entry_id = ?1 AND reimbursed_date IS NOT NULL)", [entry_id], |r| r.get(0))
+    }
+
+    /// The movement that paid a family expense back.
+    pub(crate) fn is_payback(&self, entry_id: Id) -> Result<bool> {
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM family_charge WHERE reimbursed_entry = ?1)", [entry_id], |r| r.get(0))
+    }
+
+    /// The movement that brought the money back, when one was recorded.
+    pub(crate) fn reimbursement_entry(&self, charge_id: Id) -> Result<Option<Id>> {
+        self.conn.query_row("SELECT reimbursed_entry FROM family_charge WHERE id = ?1", [charge_id], |r| r.get(0))
+    }
+
+    pub(crate) fn put_reimbursement(&self, charge_id: Id, date: Option<NaiveDate>, entry_id: Option<Id>) -> Result<()> {
+        // Two statements: clearing the entry fires a trigger that would also clear a date set together with it.
+        self.conn.execute("UPDATE family_charge SET reimbursed_entry = ?2 WHERE id = ?1", params![charge_id, entry_id])?;
+        self.conn.execute("UPDATE family_charge SET reimbursed_date = ?2 WHERE id = ?1", params![charge_id, date.map(|d| d.to_string())])?;
+        Ok(())
+    }
+
     pub fn family_cards(&self, member_id: Id) -> Result<Vec<FamilyCard>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, member_id, alias, last_four FROM family_card WHERE member_id = ?1 ORDER BY id",
@@ -164,6 +207,11 @@ impl Store {
             params![member_id, alias, last_four],
             |r| Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)? }),
         )
+    }
+
+    /// The foreign keys refuse to drop a card that still has charges or subscriptions.
+    pub(crate) fn delete_family_card(&self, member_id: Id, id: Id) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM family_card WHERE member_id = ?1 AND id = ?2", params![member_id, id])? > 0)
     }
 
     pub(crate) fn update_family_card(

@@ -2,6 +2,7 @@
 
 mod crud;
 mod wishes;
+mod assets;
 mod debts;
 mod family;
 pub use family::{FamilyCard, FamilyCharge, FamilyMember};
@@ -188,8 +189,26 @@ impl Store {
         Ok(self.conn.last_insert_rowid())
     }
 
+    /// (schedule, positive amount) of every recorded occurrence, newest first.
+    pub(crate) fn posted_amounts(&self) -> Result<Vec<(Id, Cents)>> {
+        let mut stmt = self.conn.prepare("SELECT schedule_id, -amount FROM entry WHERE schedule_id IS NOT NULL ORDER BY date DESC, id DESC")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
+    }
+
+    pub(crate) fn link_transfer(&self, out_id: Id, in_id: Id) -> Result<()> {
+        self.conn.execute("INSERT INTO transfer(out_id, in_id) VALUES (?1, ?2)", params![out_id, in_id])?;
+        Ok(())
+    }
+
+    /// (out, in) of the transfer that `entry_id` belongs to.
+    pub(crate) fn transfer_of(&self, entry_id: Id) -> Result<Option<(Id, Id)>> {
+        use rusqlite::OptionalExtension;
+        self.conn.query_row("SELECT out_id, in_id FROM transfer WHERE out_id = ?1 OR in_id = ?1", [entry_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()
+    }
+
     pub fn uncategorized_income(&self, month: MonthKey) -> Result<Cents> {
-        self.conn.query_row("SELECT COALESCE(SUM(e.amount), 0) FROM entry e JOIN account a ON a.id = e.account_id WHERE a.off_budget = 0 AND e.category_id IS NULL AND e.amount > 0 AND CAST(strftime('%Y%m', e.date) AS INTEGER) = ?1", [month], |row| row.get(0))
+        self.conn.query_row("SELECT COALESCE(SUM(e.amount), 0) FROM entry e JOIN account a ON a.id = e.account_id WHERE a.off_budget = 0 AND e.category_id IS NULL AND e.amount > 0 AND e.id NOT IN (SELECT in_id FROM transfer) AND CAST(strftime('%Y%m', e.date) AS INTEGER) = ?1", [month], |row| row.get(0))
     }
 
     pub fn account_balances(&self) -> Result<HashMap<Id, Cents>> {
@@ -199,7 +218,7 @@ impl Store {
     }
 
     pub fn activity_by_month_category(&self) -> Result<HashMap<(MonthKey, Id), Cents>> {
-        let mut stmt = self.conn.prepare("SELECT CAST(strftime('%Y%m', e.date) AS INTEGER), e.category_id, SUM(e.amount) FROM entry e JOIN account a ON a.id = e.account_id WHERE e.category_id IS NOT NULL AND a.off_budget = 0 GROUP BY 1, 2")?;
+        let mut stmt = self.conn.prepare("SELECT CAST(strftime('%Y%m', e.date) AS INTEGER), e.category_id, SUM(e.amount) FROM entry e JOIN account a ON a.id = e.account_id WHERE e.category_id IS NOT NULL AND a.off_budget = 0 AND NOT EXISTS (SELECT 1 FROM transfer t JOIN entry o ON o.id=CASE t.out_id WHEN e.id THEN t.in_id ELSE t.out_id END JOIN account oa ON oa.id=o.account_id WHERE (t.out_id=e.id OR t.in_id=e.id) AND oa.off_budget=0) GROUP BY 1, 2")?;
         let rows = stmt.query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?;
         rows.collect()
     }

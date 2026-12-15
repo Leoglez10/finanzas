@@ -23,7 +23,8 @@
     location.hash = 'resumen';
     await ok(() => [...document.querySelectorAll('.card-h h2')].some(h => h.textContent === 'Primeros pasos') && document.querySelectorAll('.card .row .btn.sm').length >= 3, () => 'an empty profile shows "Primeros pasos" with 3 actions');
     [...document.querySelectorAll('.card .row .btn.sm')].find(b => b.textContent.includes('Nueva cuenta')).click();
-    await ok(() => $('dialog[open] input[placeholder="Cuenta principal"]'), () => '"Nueva cuenta" from Primeros pasos opens the dialog');
+    await wait(400); document.querySelector('dialog[open] .type').click(); await wait(200);
+    await ok(() => $('dialog[open] label.field > input.input'), () => '"Nueva cuenta" from Primeros pasos opens the dialog');
     $('dialog[open]').close();
     await inv('switch_profile', { slug: 'personal' });
   } catch (e) { say(false, 'exception: ' + e); }

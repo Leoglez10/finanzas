@@ -1,10 +1,11 @@
 // Which dialog is open and with what. Dialog components watch this and call showModal().
 import type { EntryRow, ScheduleView, Wish, WishItem } from "./api";
 
-export interface EntryDraft { cents?: number | null; payee?: string; categoryId?: number | null; accountId?: number | null; date?: Date }
-export const entryDialog = $state({ open: false, kind: "gasto" as "gasto" | "ingreso", row: null as EntryRow | null, draft: null as EntryDraft | null });
+export type EntryKind = "gasto" | "ingreso" | "transferencia";
+export interface EntryDraft { cents?: number | null; payee?: string; categoryId?: number | null; accountId?: number | null; toId?: number; date?: Date }
+export const entryDialog = $state({ open: false, kind: "gasto" as EntryKind, row: null as EntryRow | null, draft: null as EntryDraft | null });
 
-export function openEntry(kind: "gasto" | "ingreso", row: EntryRow | null = null, draft: EntryDraft | null = null) {
+export function openEntry(kind: EntryKind, row: EntryRow | null = null, draft: EntryDraft | null = null) {
   Object.assign(entryDialog, { open: true, kind, row, draft });
 }
 
@@ -15,12 +16,17 @@ export function openWish(wish: Wish | null = null, items: WishItem[] = []) { Obj
 import type { CsvFile } from "./api";
 export const importDialog = $state({ open: false, file: null as CsvFile | null });
 export function openImport(file: CsvFile) { Object.assign(importDialog, { open: true, file }); }
-export const accountDialog = $state({ open: false });
-export function openAccount() { accountDialog.open = true; }
+/** `id` 0 creates an account; otherwise it edits that one. `type` skips the type step. */
+export const accountDialog = $state({ open: false, id: 0, type: null as import("./accounts").AccountType | null });
+export function openAccount() { Object.assign(accountDialog, { open: true, id: 0, type: null }); }
+export function openAccountEdit(id: number) { Object.assign(accountDialog, { open: true, id, type: null }); }
+/** New account with the credit-card switch already on. */
+export function openCardAccount() { Object.assign(accountDialog, { open: true, id: 0, type: "credit" }); }
+export function openTypedAccount(type: import("./accounts").AccountType) { Object.assign(accountDialog, { open: true, id: 0, type }); }
 import type { DebtView, Installment } from "./api";
-export const cardDialog = $state({ open: false, debt: null as DebtView | null });
-/** Without a debt it turns an existing account into a card. */
-export function openCard(debt: DebtView | null = null) { Object.assign(cardDialog, { open: true, debt }); }
+export const cardDialog = $state({ open: false, debt: null as DebtView | null, accountId: 0, lastFour: "" });
+/** Without a debt it turns an existing account into a card; `accountId` preselects it. */
+export function openCard(debt: DebtView | null = null, accountId = 0, lastFour = "") { Object.assign(cardDialog, { open: true, debt, accountId, lastFour }); }
 export const installmentDialog = $state({ open: false, accountId: 0, plan: null as Installment | null });
 export function openInstallment(accountId: number, plan: Installment | null = null) { Object.assign(installmentDialog, { open: true, accountId, plan }); }
 export const accountStyleDialog = $state({ open: false, accountId: 0 });

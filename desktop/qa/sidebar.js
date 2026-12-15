@@ -7,6 +7,8 @@
   const width = () => Math.round($('.sidebar').getBoundingClientRect().width);
   try {
     await wait(1500);
+    // A covered or locked screen freezes CSS transitions, so widths would never change.
+    if (document.hidden) document.head.append(Object.assign(document.createElement('style'), { textContent: '*{transition:none!important}' }));
     if ($('.sidebar.collapsed')) { window.__finanzas.runCommand('sidebar'); await wait(600); } // a previous run may have left it collapsed
     const open = width();
     $('.side-toggle').click();

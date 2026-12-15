@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Kind, Plan } from "./goals";
 
 export interface AccountOverview { lastFour?: string | null; id: number; name: string; offBudget: boolean; closed: boolean; sortOrder: number; balance: number; icon: string | null; color: string | null; image: string | null }
-export interface EntryRow { id: number; date: string; amount: number; notes: string; cleared: boolean; accountId: number | null; categoryId: number | null; payeeId: number | null; accountName: string | null; payeeName: string | null; categoryName: string | null; wishId: number | null; wishItemId: number | null }
+export interface EntryRow { id: number; date: string; amount: number; notes: string; cleared: boolean; accountId: number | null; categoryId: number | null; payeeId: number | null; accountName: string | null; payeeName: string | null; categoryName: string | null; wishId: number | null; wishItemId: number | null; transferCategoryId: number | null; transferAccountId: number | null; transferAccount: string | null }
 export interface EntryInput { date: string; amount: number; accountId: number; payee: string; categoryId: number | null; notes: string }
 export interface Category { id: number; name: string; hidden: boolean }
 export interface CategoryGroup { id: number; name: string; isIncome: boolean; categories: Category[] }
@@ -33,7 +33,7 @@ export interface Schedule { id: number; name: string; amount: number; autoPost: 
 export interface ScheduleView { schedule: Schedule; nextDate: string | null; label: string; payee: string | null; account: string | null }
 export interface FamilyMember { id: number; name: string }
 export interface FamilyCard { lastFour?: string | null; id: number; memberId: number; alias: string }
-export interface FamilyCharge { id: number; memberId: number; entryId: number | null; date: string; amount: number; name: string; paymentLabel: string }
+export interface FamilyCharge { id: number; memberId: number; entryId: number | null; date: string; amount: number; name: string; paymentLabel: string; reimbursedDate: string | null }
 export interface FamilySubscription { id: number; name: string; amount: number; paymentLabel: string; frequency: Frequency | null; nextDate: string | null; autoPost: boolean; start: string | null; accountId: number | null; cardId: number | null; active: boolean }
 export interface FamilyDetails { cards: FamilyCard[]; charges: FamilyCharge[]; subscriptions: FamilySubscription[] }
 export interface FamilyDraft { name: string; amount: number; payment: import("./family").FamilyPayment }
@@ -41,8 +41,14 @@ export interface FamilySubscriptionDraft extends FamilyDraft { start: string; fr
 export const familyMembers = () => invoke<FamilyMember[]>("family_members");
 export const familyDetails = (memberId: number) => invoke<FamilyDetails>("family_details", { memberId });
 export const addFamilyMember = (name: string) => invoke<FamilyMember>("add_family_member", { name });
+export const renameFamilyMember = (id: number, name: string) => invoke<void>("rename_family_member", { id, name });
+export const deleteFamilyMember = (id: number) => invoke<void>("delete_family_member", { id });
+export const updateFamilyCharge = (memberId: number, id: number, edit: { date: string; name: string; amount: number }) => invoke<void>("update_family_charge", { memberId, id, edit });
+export const deleteFamilyCharge = (memberId: number, id: number) => invoke<void>("delete_family_charge", { memberId, id });
+export const setFamilyReimbursed = (memberId: number, id: number, paid: { date: string; accountId: number | null } | null) => invoke<void>("set_family_reimbursed", { memberId, id, paid });
 export const addFamilyCard = (memberId: number, alias: string, lastFour: string | null = null) => invoke<FamilyCard>("add_family_card", { memberId, alias, lastFour });
 export const updateFamilyCard = (memberId: number, id: number, alias: string, lastFour: string | null) => invoke<FamilyCard>("update_family_card", { memberId, id, alias, lastFour });
+export const deleteFamilyCard = (memberId: number, id: number) => invoke<void>("delete_family_card", { memberId, id });
 export const addFamilyCharge = (memberId: number, draft: FamilyDraft & { date: string }) => invoke<FamilyCharge>("add_family_charge", { memberId, draft });
 export const addFamilySubscription = (memberId: number, draft: FamilySubscriptionDraft) => invoke<number>("add_family_subscription", { memberId, draft });
 export const updateFamilySubscription = (memberId: number, id: number, draft: FamilySubscriptionDraft) => invoke<void>("update_family_subscription", { memberId, id, draft });
@@ -98,15 +104,40 @@ export const pickCsv = () => invoke<CsvFile | null>("pick_csv");
 /** All rows or none; returns the new ids so the import can be undone. */
 export const importEntries = (entries: EntryInput[]) => invoke<number[]>("import_entries", { entries });
 /** Returns the new account id; a non-zero `opening` becomes a "Saldo inicial" movement dated `date`. */
+export const saveTransfer = (id: number | null, t: { from: number; to: number; amount: number; date: string; notes: string; categoryId: number | null }) => invoke<EntryRow>("save_transfer", { id, ...t });
 export const createAccount = (name: string, offBudget: boolean, opening: number | null, date: string, card: CardTerms | null = null) => invoke<number>("create_account", { name, offBudget, opening, date, card });
 /** `null` puts the icon or color back to the default; the image is kept. */
 export const setAccountStyle = (accountId: number, icon: string | null, color: string | null) => invoke<void>("set_account_style", { accountId, icon, color });
 /** Opens a file picker; false when the user cancels. */
 export const pickAccountImage = (accountId: number) => invoke<boolean>("pick_account_image", { accountId });
 export const clearAccountImage = (accountId: number) => invoke<void>("clear_account_image", { accountId });
+export interface AccountEdit { name?: string; kind?: import("./accounts").AccountType; offBudget?: boolean; closed?: boolean }
+export const editAccount = (id: number, edit: AccountEdit) => invoke<void>("edit_account", { id, edit });
+export const deleteAccount = (id: number) => invoke<void>("delete_account", { id });
+export interface LoanTerms { principal: number; annualRate: number; monthlyPayment: number; termMonths: number | null; startDate: string }
+export interface Loan { accountId: number; name: string; terms: LoanTerms; owed: number; paid: number; payoff: { months: number; interest: number; endDate: string } | null }
+export interface Investment { accountId: number; name: string; contributed: number; value: number; gain: number; history: { date: string; value: number }[] }
+export interface Assets { loans: Loan[]; investments: Investment[] }
+export const assets = (extra = 0) => invoke<Assets>("assets", { extra });
+export const setLoan = (id: number, terms: LoanTerms | null) => invoke<void>("set_loan", { id, terms });
+export const setInvestmentValue = (id: number, date: string, value: number | null) => invoke<void>("set_investment_value", { id, date, value });
+export interface Subscription { scheduleId: number; name: string; amount: number; monthly: number; yearly: number; nextDate: string | null; account: string | null; previous: number | null; member: string | null; mine: boolean }
+export interface Report {
+  months: { month: string; income: number; spending: number; netWorth: number }[];
+  categories: { name: string; current: number; previous: number }[];
+  payees: { name: string; amount: number; count: number }[];
+}
+export interface CalendarEvent { date: string; kind: "cut" | "payment" | "charge" | "income" | "posted"; name: string; amount: number | null }
+export const subscriptions = () => invoke<Subscription[]>("subscriptions");
+export const report = (date: string) => invoke<Report>("report", { date });
+export const monthCalendar = (date: string) => invoke<CalendarEvent[]>("month_calendar", { date });
+export const exportCsv = () => invoke<boolean>("export_csv");
 export const debts = () => invoke<DebtsView>("debts");
 /** `terms: null` stops treating the account as a credit card. */
 export const setCardTerms = (accountId: number, terms: CardTerms | null) => invoke<void>("set_card_terms", { accountId, terms });
+/** Per account id: last four digits of its debit card, or "hidden". */
+export const debitCards = () => invoke<Record<number, string>>("debit_cards");
+export const setDebitCard = (accountId: number, value: string | null) => invoke<void>("set_debit_card", { accountId, value });
 export const saveInstallment = (id: number | null, draft: InstallmentDraft) => invoke<Installment>("save_installment", { id, draft });
 /** Returns the removed plan, for undo. */
 export const deleteInstallment = (id: number) => invoke<Installment>("delete_installment", { id });

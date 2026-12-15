@@ -1,0 +1,253 @@
+//! Tools added after the first set: transfers, account editing, loans, investments, family and reports.
+
+use super::*;
+pub(super) fn specs() -> Vec<ToolSpec> {
+    let date = json!({"type":"string","description":"YYYY-MM-DD"});
+    let text = |d: &str| json!({"type":"string","description":d});
+    vec![
+        spec("save_transfer", "Move money between two own accounts (paying a credit card from a bank account, saving, cash withdrawal). It is neither income nor spending, except that a transfer to or from an off-budget account may take a categoryId, which counts it against that category. Pass id (either side) to rewrite an existing transfer. delete_transaction on one side removes both.",
+            json!({"id":text("LedgerEntry id of an existing transfer"),"fromAccountId":text("Account the money leaves"),"toAccountId":text("Account the money reaches"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"notes":text("Optional note"),"categoryId":{"type":["string","null"],"description":"Only when one account is off budget; when rewriting, omitted keeps the current one and null removes it"}}),
+            &["fromAccountId","toAccountId","amount","date"], false, false),
+        spec("update_account", "Rename an account, change its type, close or reopen it, or take it off budget. Only the given fields change. type credit starts with empty card terms (see set_card_terms).",
+            json!({"accountId":text("Account id"),"name":text("New name"),"type":{"type":"string","enum":service::AccountType::NAMES},"offBudget":{"type":"boolean"},"closed":{"type":"boolean"},"lastFour":text("Last four digits of its debit or credit card")}),
+            &["accountId"], false, false),
+        spec("delete_account", "Delete an account that has no movements or scheduled payments; otherwise close it with update_account.",
+            json!({"accountId":text("Account id")}), &["accountId"], false, true),
+        spec("save_loan", "Set the data of a loan account: original amount, yearly rate in percent, monthly payment, term and start. The account must be of type loan (update_account). An account with no movements starts owing the principal. Payments are transfers into the account (save_transfer). Replaces the previous data; remove=true deletes it.",
+            json!({"accountId":text("Account id"),"principal":{"type":"number","exclusiveMinimum":0},"annualRate":{"type":"number","minimum":0,"maximum":1000},"monthlyPayment":{"type":"number","exclusiveMinimum":0},"termMonths":{"type":"integer","minimum":1,"maximum":600},"startDate":date,"remove":{"type":"boolean"}}),
+            &["accountId"], false, true),
+        spec("save_investment_value", "Record what an investment account is worth on a day (default today). Money put in or taken out is a transfer, not a value. remove=true deletes that day.",
+            json!({"accountId":text("Account id"),"value":{"type":"number","minimum":0},"date":date,"remove":{"type":"boolean"}}),
+            &["accountId"], false, true),
+        spec("get_assets", "Loans (owed, paid, months left, end date, interest left) and investments (contributed, current value, gain, history). extraPayment shows what paying that much more each month changes.",
+            json!({"extraPayment":{"type":"number","minimum":0}}), &[], true, false),
+        spec("save_family_member", "Add a family member, or rename one when id is supplied.", json!({"id":text("FamilyMember id"),"name":text("Name")}), &["name"], false, false),
+        spec("delete_family_member", "Delete a family member who has no charges, cards or subscriptions.", json!({"id":text("FamilyMember id")}), &["id"], false, true),
+        spec("save_family_card", "Add a family member's own card, or edit one when id is supplied (omitting lastFour clears it).",
+            json!({"memberId":text("FamilyMember id"),"id":text("FamilyCard id"),"alias":text("Name of the card; never the full number"),"lastFour":text("Last four digits")}), &["memberId","alias"], false, false),
+        spec("delete_family_card", "Delete a family card with no charges or subscriptions.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCard id")}), &["memberId","id"], false, true),
+        spec("save_family_charge", "Record a family member's expense, paid with your own account (accountId, creates the movement) or their card (cardId). With id, edits date, name and amount; how it was paid cannot change.",
+            json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"name":text("Concept"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"accountId":text("Your account"),"cardId":text("Their card")}),
+            &["memberId","name","amount"], false, false),
+        spec("delete_family_charge", "Delete a family expense together with the movements it recorded.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id")}), &["memberId","id"], false, true),
+        spec("set_family_reimbursed", "Mark that a family member paid an expense back (with accountId, also records the money coming in). paid=false undoes it.",
+            json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"paid":{"type":"boolean","default":true},"date":date,"accountId":text("Account the money reached")}), &["memberId","id"], false, true),
+        spec("get_subscriptions", "Every recurring payment with its monthly and yearly cost, next date and the previous price when it changed. Totals count only what your own money pays.", json!({}), &[], true, false),
+        spec("get_report", "Twelve months of income, spending and net worth, plus the chosen month against the one before by category, and by payee. Transfers and opening balances are left out.",
+            json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
+        spec("get_calendar", "Card cut and due days, loan payments and scheduled movements of a month.", json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
+        spec("restore_wish", "Take a wish out of the archive (its reservation is not brought back). A completed goal cannot be restored.", json!({"id":text("Wish id")}), &["id"], false, false),
+        spec("restore_schedule", "Put a scheduled payment back where it was, for example after skip_schedule: nextDate is its previousNextDate. completed=true marks it finished. A deleted schedule is recreated with save_schedule.",
+            json!({"id":text("Schedule id"),"nextDate":date,"completed":{"type":"boolean","default":false}}), &["id","nextDate"], false, false),
+        spec("post_family_subscription", "Record a family member's subscription charge now (the next occurrence), like post_schedule. Returns the charge.", json!({"memberId":text("FamilyMember id"),"id":text("Schedule id of the subscription")}), &["memberId","id"], false, false),
+        spec("stop_family_subscription", "Stop a family member's subscription: no future charges, recorded ones stay. Use delete_family_subscription to remove it entirely.", json!({"memberId":text("FamilyMember id"),"id":text("Schedule id of the subscription")}), &["memberId","id"], false, true),
+        spec("get_debit_cards", "Accounts marked as debit cards: value is the last four digits, or hidden when the account is kept out of the Tarjetas screen.", json!({}), &[], true, false),
+        spec("set_debit_card", "Mark an account as a debit card with its last four digits, or hidden to keep it out of Tarjetas; value null removes the mark.", json!({"accountId":text("Account id"),"value":{"type":["string","null"],"description":"Four digits, hidden, or null"}}), &["accountId"], false, false),
+        spec("export_csv", "All movements as CSV text.", json!({}), &[], true, false),
+    ]
+}
+
+pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) -> Result<Value, ToolError> {
+    Ok(match name {
+        "save_transfer" => {
+            let existing = a.id("id", "LedgerEntry")?;
+            let from = required_id(a, "fromAccountId", "Account")?;
+            let to = required_id(a, "toAccountId", "Account")?;
+            let amount = a.cents("amount")?;
+            let date = a.date("date")?;
+            let notes = a.optional_string("notes")?.unwrap_or("");
+            let category = a.id("categoryId", "Category")?;
+            let (out, into) = match existing {
+                Some(entry) => {
+                    // Omitted keeps the category while the transfer still crosses the budget; null removes it.
+                    let off = |id| Ok::<_, ToolError>(store.get_account(id).map_err(|e| ToolError(e.to_string()))?.is_some_and(|a| a.off_budget));
+                    let category = match category {
+                        None if !a.0.get("categoryId").is_some_and(Value::is_null) && off(from)? != off(to)? =>
+                            store.entry_row(entry).map_err(|e| ToolError(e.to_string()))?.and_then(|r| r.transfer_category_id),
+                        c => c,
+                    };
+                    service::update_transfer(store, entry, from, to, amount, date, notes, category).map_err(missing("id"))?
+                }
+                None => service::add_transfer(store, from, to, amount, date, notes, category).map_err(missing("fromAccountId"))?,
+            };
+            json!({"from": entry_json(out), "to": entry_json(into)})
+        }
+        "update_account" => {
+            let n = account(a, store)?;
+            let kind = a.optional_string("type")?.map(|t| service::AccountType::parse(t).ok_or_else(|| ToolError(format!("type: expected one of {}", service::AccountType::NAMES.join(", "))))).transpose()?;
+            let edit = service::AccountEdit { name: a.optional_string("name")?.map(str::to_owned), kind, off_budget: a.bool("offBudget")?, closed: a.bool("closed")?,
+                last_four: a.optional_string("lastFour")?.map(str::to_owned) };
+            service::edit_account(store, n, edit).map_err(err)?;
+            account_json(store, n)?
+        }
+        "delete_account" => {
+            let n = account(a, store)?;
+            let before = account_json(store, n)?;
+            service::delete_account(store, n).map_err(err)?;
+            json!({"deleted": before})
+        }
+        "save_loan" => {
+            let n = account(a, store)?;
+            let terms = if a.bool("remove")?.unwrap_or(false) { None } else {
+                Some(service::LoanTerms {
+                    principal: a.cents("principal")?,
+                    annual_rate: percent(a, "annualRate", 1000)?.unwrap_or(0),
+                    monthly_payment: a.cents("monthlyPayment")?,
+                    term_months: if a.0.get("termMonths").is_some() { Some(a.int("termMonths", 0, 1, 600)? as u32) } else { None },
+                    start_date: a.optional_date("startDate")?.unwrap_or(today),
+                })
+            };
+            service::set_loan(store, n, terms).map_err(err)?;
+            account_json(store, n)?
+        }
+        "save_investment_value" => {
+            let n = account(a, store)?;
+            let date = a.optional_date("date")?.unwrap_or(today);
+            let value = if a.bool("remove")?.unwrap_or(false) { None } else { Some(a.cents("value")?) };
+            service::set_investment_value(store, n, date, value).map_err(err)?;
+            json!({"accountId": id("Account", n), "date": date.to_string(), "value": value.map(dec)})
+        }
+        "get_assets" => {
+            let extra = if a.0.get("extraPayment").is_some() { a.cents("extraPayment")? } else { 0 };
+            let all = service::assets(store, today, extra).map_err(err)?;
+            json!({
+                "loans": all.loans.iter().map(|l| json!({"accountId":id("Account",l.account_id),"name":l.name,"principal":dec(l.terms.principal),"owed":dec(l.owed),"paid":dec(l.paid),
+                    "annualRate":dec(l.terms.annual_rate),"monthlyPayment":dec(l.terms.monthly_payment),"termMonths":l.terms.term_months,"startDate":l.terms.start_date.to_string(),
+                    "monthsLeft":l.payoff.as_ref().map(|p| p.months),"endDate":l.payoff.as_ref().map(|p| p.end_date.to_string()),"interestLeft":l.payoff.as_ref().map(|p| dec(p.interest))})).collect::<Vec<_>>(),
+                "investments": all.investments.iter().map(|v| json!({"accountId":id("Account",v.account_id),"name":v.name,"contributed":dec(v.contributed),"value":dec(v.value),"gain":dec(v.gain),
+                    "history":v.history.iter().map(|p| json!({"date":p.date.to_string(),"value":dec(p.value)})).collect::<Vec<_>>()})).collect::<Vec<_>>()
+            })
+        }
+        "save_family_member" => {
+            let name = a.required_string("name")?;
+            let n = match a.id("id", "FamilyMember")? {
+                Some(n) => { service::rename_family_member(store, n, name).map_err(missing("id"))?; n }
+                None if name.trim().is_empty() => return Err(ToolError("name: must not be empty".into())),
+                None => store.add_family_member(name).map_err(err)?.id,
+            };
+            json!({"id": id("FamilyMember", n), "name": name.trim()})
+        }
+        "delete_family_member" => {
+            let n = required_id(a, "id", "FamilyMember")?;
+            service::delete_family_member(store, n).map_err(missing("id"))?;
+            json!({"deleted": id("FamilyMember", n)})
+        }
+        "save_family_card" => {
+            let member = member_id(a, store)?;
+            let alias = a.required_string("alias")?;
+            let digits = a.optional_string("lastFour")?;
+            let card = match a.id("id", "FamilyCard")? {
+                Some(n) => service::update_family_card(store, member, n, alias, digits).map_err(missing("id"))?,
+                None => service::add_family_card(store, member, alias, digits).map_err(err)?,
+            };
+            json!({"id": id("FamilyCard", card.id), "alias": card.alias})
+        }
+        "delete_family_card" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "FamilyCard")?;
+            service::delete_family_card(store, member, n).map_err(missing("id"))?;
+            json!({"deleted": id("FamilyCard", n)})
+        }
+        "save_family_charge" => {
+            let member = member_id(a, store)?;
+            let name = a.required_string("name")?.to_owned();
+            let amount = a.cents("amount")?;
+            let date = a.optional_date("date")?;
+            let charge = match a.id("id", "FamilyCharge")? {
+                Some(n) => {
+                    // Without a date the charge keeps its own.
+                    let date = date.or_else(|| store.family_charges(member).ok()?.into_iter().find(|c| c.id == n).map(|c| c.date)).unwrap_or(today);
+                    service::update_family_charge(store, member, n, service::ChargeEdit { date, name, amount }).map_err(missing("id"))?
+                }
+                None => {
+                    let payment = match (a.id("accountId", "Account")?, a.id("cardId", "FamilyCard")?) {
+                        (Some(account_id), None) => service::FamilyPayment::Personal { account_id },
+                        (None, Some(card_id)) => service::FamilyPayment::External { card_id },
+                        _ => return Err(ToolError("give exactly one of accountId or cardId".into())),
+                    };
+                    service::add_family_charge(store, member, service::FamilyChargeDraft { date: date.unwrap_or(today), name, amount, payment }).map_err(missing("accountId"))?
+                }
+            };
+            charge_json(&charge)
+        }
+        "delete_family_charge" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "FamilyCharge")?;
+            service::delete_family_charge(store, member, n).map_err(missing("id"))?;
+            json!({"deleted": id("FamilyCharge", n)})
+        }
+        "set_family_reimbursed" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "FamilyCharge")?;
+            let paid = if a.bool("paid")?.unwrap_or(true) {
+                Some(service::Reimbursement { date: a.optional_date("date")?.unwrap_or(today), account_id: a.id("accountId", "Account")? })
+            } else { None };
+            charge_json(&service::set_family_reimbursed(store, member, n, paid).map_err(missing("id"))?)
+        }
+        "get_subscriptions" => {
+            let list = service::subscriptions(store).map_err(err)?;
+            let total = |f: fn(&service::SubscriptionView) -> i64| dec(list.iter().filter(|s| s.mine).map(f).sum());
+            json!({"monthly": total(|s| s.monthly), "yearly": total(|s| s.yearly), "subscriptions": list.iter().map(|s| json!({"id":id("Schedule",s.schedule_id),"name":s.name,
+                "amount":dec(s.amount),"monthly":dec(s.monthly),"yearly":dec(s.yearly),"nextDate":s.next_date.map(|d| d.to_string()),"account":s.account,
+                "previousAmount":s.previous.map(dec),"familyMember":s.member,"paidByYou":s.mine})).collect::<Vec<_>>()})
+        }
+        "get_report" => {
+            let report = service::report(store, month_day(a, today)?).map_err(err)?;
+            json!({"months": report.months.iter().map(|m| json!({"month":m.month,"income":dec(m.income),"spending":dec(m.spending),"netWorth":dec(m.net_worth)})).collect::<Vec<_>>(),
+                "categories": report.categories.iter().map(|c| json!({"name":c.name,"current":dec(c.current),"previous":dec(c.previous)})).collect::<Vec<_>>(),
+                "payees": report.payees.iter().map(|p| json!({"name":p.name,"amount":dec(p.amount),"count":p.count})).collect::<Vec<_>>()})
+        }
+        "get_calendar" => {
+            let events = service::calendar(store, month_day(a, today)?).map_err(err)?;
+            json!(events.iter().map(|e| json!({"date":e.date.to_string(),"kind":e.kind,"name":e.name,"amount":e.amount.map(dec)})).collect::<Vec<_>>())
+        }
+        "restore_wish" => {
+            let n = required_id(a, "id", "Wish")?;
+            wish_json(service::unarchive_wish(store, n).map_err(missing("id"))?)
+        }
+        "restore_schedule" => {
+            let n = required_id(a, "id", "Schedule")?;
+            let mut s = store.get_schedule(n).map_err(err)?.ok_or_else(|| ToolError("id: not found".into()))?;
+            s.next_date = Some(a.date("nextDate")?);
+            s.completed = a.bool("completed")?.unwrap_or(false);
+            store.update_schedule(&s).map_err(err)?;
+            schedule_by_id(store, n)?
+        }
+        "post_family_subscription" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "Schedule")?;
+            charge_json(&service::post_family_subscription(store, member, n).map_err(missing("id"))?)
+        }
+        "stop_family_subscription" => {
+            let member = member_id(a, store)?;
+            let n = required_id(a, "id", "Schedule")?;
+            service::stop_family_subscription(store, member, n).map_err(missing("id"))?;
+            json!({"stopped": id("Schedule", n)})
+        }
+        "get_debit_cards" => {
+            let mut cards: Vec<_> = service::debit_cards(store).map_err(err)?.into_iter().collect();
+            cards.sort();
+            json!(cards.into_iter().map(|(n, value)| json!({"accountId": id("Account", n), "value": value})).collect::<Vec<_>>())
+        }
+        "set_debit_card" => {
+            let n = account(a, store)?;
+            service::set_debit_card(store, n, a.optional_string("value")?).map_err(err)?;
+            json!({"accountId": id("Account", n), "value": a.optional_string("value")?})
+        }
+        "export_csv" => json!({"csv": service::export_csv(store).map_err(err)?}),
+        _ => return prefs::call(store, name, a, today),
+    })
+}
+
+pub(super) fn charge_json(c: &finanzas_core::store::FamilyCharge) -> Value {
+    json!({"id":id("FamilyCharge",c.id),"date":c.date.to_string(),"name":c.name,"amount":dec(c.amount),"paidWith":c.payment_label,
+        "ownMoney":c.entry_id.is_some(),"reimbursedDate":c.reimbursed_date.map(|d| d.to_string())})
+}
+
+/// The first day of `month`, or today.
+fn month_day(a: &Args, today: NaiveDate) -> Result<NaiveDate, ToolError> {
+    match a.optional_string("month")? {
+        None => Ok(today),
+        Some(text) => NaiveDate::parse_from_str(&format!("{text}-01"), "%Y-%m-%d").map_err(|_| ToolError("month: expected YYYY-MM".into())),
+    }
+}

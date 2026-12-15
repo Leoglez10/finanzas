@@ -11,9 +11,10 @@
   try {
     await wait(1200);
     nav('Nueva cuenta').click();
+    await wait(400); document.querySelector('dialog[open] .type:last-child').click(); await wait(200);
     await ok(() => $('dialog[open] [aria-label="Icono de la cuenta"]'), () => 'the new account dialog has the icon picker');
     let d = $('dialog[open]');
-    set(d.querySelector('input[placeholder="Cuenta principal"]'), 'QA Banco');
+    set(d.querySelector('label.field > input.input'), 'QA Banco');
     d.querySelector('[aria-label="Icono de la cuenta"] [aria-label="Banco"]').click();
     d.querySelector('[aria-label="Color de la cuenta"] [aria-label="Azul"]').click();
     d.querySelector('button[value="save"]').click();

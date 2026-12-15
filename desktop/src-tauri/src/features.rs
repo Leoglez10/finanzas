@@ -50,6 +50,59 @@ pub fn set_card_terms(state: State<'_, AppState>, account_id: i64, terms: Option
     state.changed(); Ok(())
 }
 #[tauri::command(async)]
+pub fn debit_cards(state: State<'_, AppState>) -> Result<std::collections::HashMap<i64, String>, String> { state.with_store(|s| service::debit_cards(s).map_err(|e| e.to_string())) }
+#[tauri::command(async)]
+pub fn set_debit_card(state: State<'_, AppState>, account_id: i64, value: Option<String>) -> Result<(), String> {
+    state.with_store(|s| service::set_debit_card(s, account_id, value.as_deref()).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
+pub fn edit_account(state: State<'_, AppState>, id: i64, edit: service::AccountEdit) -> Result<(), String> {
+    state.with_store(|s| service::edit_account(s, id, edit).map(|_| ()).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
+pub fn delete_account(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.with_store(|s| service::delete_account(s, id).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
+pub fn assets(state: State<'_, AppState>, extra: i64) -> Result<service::Assets, String> {
+    state.with_store(|s| service::assets(s, chrono::Local::now().date_naive(), extra).map_err(|e| e.to_string()))
+}
+#[tauri::command(async)]
+pub fn set_loan(state: State<'_, AppState>, id: i64, terms: Option<service::LoanTerms>) -> Result<(), String> {
+    state.with_store(|s| service::set_loan(s, id, terms).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
+pub fn set_investment_value(state: State<'_, AppState>, id: i64, date: chrono::NaiveDate, value: Option<i64>) -> Result<(), String> {
+    state.with_store(|s| service::set_investment_value(s, id, date, value).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
+pub fn subscriptions(state: State<'_, AppState>) -> Result<Vec<service::SubscriptionView>, String> {
+    state.with_store(|s| service::subscriptions(s).map_err(|e| e.to_string()))
+}
+#[tauri::command(async)]
+pub fn report(state: State<'_, AppState>, date: chrono::NaiveDate) -> Result<service::Report, String> {
+    state.with_store(|s| service::report(s, date).map_err(|e| e.to_string()))
+}
+#[tauri::command(async)]
+pub fn month_calendar(state: State<'_, AppState>, date: chrono::NaiveDate) -> Result<Vec<service::CalendarEvent>, String> {
+    state.with_store(|s| service::calendar(s, date).map_err(|e| e.to_string()))
+}
+/// Saves every movement where the user chooses; false when they cancel.
+#[tauri::command(async)]
+pub fn export_csv(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    let csv = state.with_store(|s| service::export_csv(s).map_err(|e| e.to_string()))?;
+    let Some(file) = app.dialog().file().set_title("Exportar movimientos").set_file_name("finanzas.csv").add_filter("CSV", &["csv"]).blocking_save_file() else { return Ok(false) };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    // The BOM makes spreadsheet apps read the accents right.
+    std::fs::write(path, format!("\u{feff}{csv}")).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+#[tauri::command(async)]
 pub fn save_installment(state: State<'_, AppState>, id: Option<i64>, draft: service::InstallmentDraft) -> Result<service::Installment, String> {
     let plan = state.with_store(|s| service::save_installment(s, id, draft).map_err(|e| e.to_string()))?;
     state.changed(); Ok(plan)

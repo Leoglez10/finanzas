@@ -1,4 +1,4 @@
-use super::{add_entry, NewEntry, Result, ServiceError};
+use super::{add_entry, delete_entry, update_entry, EntryChanges, NewEntry, Result, ServiceError};
 use crate::{Cents, Frequency, Id, Recurrence, Schedule, WeekendMode, domain::schedule, store::{FamilyCharge, Store}};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,16 @@ pub fn update_family_card(
     if alias.is_empty() { return Err(ServiceError::Invalid("Escribe un alias para la tarjeta")); }
     super::validate_last_four(last_four)?;
     store.update_family_card(member_id, id, alias, last_four)?.ok_or(ServiceError::NotFound)
+}
+
+pub fn delete_family_card(store: &mut Store, member_id: Id, id: Id) -> Result<()> {
+    match store.delete_family_card(member_id, id) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(ServiceError::NotFound),
+        Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) =>
+            Err(ServiceError::Invalid("Esta tarjeta tiene cargos o suscripciones; no se puede eliminar.")),
+        Err(error) => Err(error.into()),
+    }
 }
 
 pub fn add_family_card(
@@ -210,4 +220,86 @@ pub fn family_subscriptions(store: &Store, member_id: Id) -> Result<Vec<FamilySu
             card_id: store.family_schedule(id)?.and_then(|(_, card_id)| card_id), active: !s.completed,
         })
     }).collect()
+}
+
+pub fn rename_family_member(store: &Store, id: Id, name: &str) -> Result<()> {
+    let name = name.trim();
+    if name.is_empty() { return Err(ServiceError::Invalid("Escribe el nombre del familiar")); }
+    if !store.rename_family_member(id, name)? { return Err(ServiceError::NotFound); }
+    Ok(())
+}
+
+pub fn delete_family_member(store: &Store, id: Id) -> Result<()> {
+    match store.delete_family_member(id) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(ServiceError::NotFound),
+        Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) =>
+            Err(ServiceError::Invalid("Este familiar tiene gastos, tarjetas o suscripciones; elimínalos primero.")),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn charge_of(store: &Store, member_id: Id, id: Id) -> Result<FamilyCharge> {
+    store.family_charge(id)?.filter(|c| c.member_id == member_id).ok_or(ServiceError::NotFound)
+}
+
+/// How a charge was paid does not change; delete it and add it again for that.
+#[derive(Debug, Deserialize)]
+pub struct ChargeEdit { pub date: NaiveDate, pub name: String, pub amount: Cents }
+
+pub fn update_family_charge(store: &mut Store, member_id: Id, id: Id, edit: ChargeEdit) -> Result<FamilyCharge> {
+    let name = edit.name.trim().to_owned();
+    if name.is_empty() { return Err(ServiceError::Invalid("Escribe el concepto del gasto")); }
+    if edit.amount <= 0 { return Err(ServiceError::Invalid("El importe debe ser mayor que cero")); }
+    store.transaction(|s| {
+        match charge_of(s, member_id, id)?.entry_id {
+            Some(entry) => { update_entry(s, entry, EntryChanges { date: Some(edit.date), amount: Some(-edit.amount), payee: Some(name.clone()), ..Default::default() })?; }
+            None => s.update_external_charge(id, edit.date, &name, edit.amount)?,
+        }
+        charge_of(s, member_id, id)
+    })
+}
+
+/// Removes the charge, the movement it recorded and the one that paid it back.
+pub fn delete_family_charge(store: &mut Store, member_id: Id, id: Id) -> Result<()> {
+    store.transaction(|s| {
+        let charge = charge_of(s, member_id, id)?;
+        if let Some(paid_back) = s.reimbursement_entry(id)? { delete_entry(s, paid_back)?; }
+        match charge.entry_id {
+            // Past the guard against deleting a settled expense: here the whole charge goes.
+            Some(entry) => { s.delete_entry(entry)?; }
+            None => s.delete_family_charge_row(id)?,
+        }
+        Ok(())
+    })
+}
+
+/// The day they paid it back; with an account, the money is also recorded as coming into it.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reimbursement { pub date: NaiveDate, pub account_id: Option<Id> }
+
+pub fn set_family_reimbursed(store: &mut Store, member_id: Id, id: Id, paid: Option<Reimbursement>) -> Result<FamilyCharge> {
+    store.transaction(|s| {
+        let charge = charge_of(s, member_id, id)?;
+        if charge.entry_id.is_none() { return Err(ServiceError::Invalid("Se pagó con su tarjeta: no te lo debe")); }
+        // Marking it twice would drop the income already recorded.
+        if paid.is_some() && charge.reimbursed_date.is_some() { return Err(ServiceError::Invalid("Ya está marcado como pagado")); }
+        if let Some(old) = s.reimbursement_entry(id)? { delete_entry(s, old)?; }
+        let entry = match paid.as_ref().and_then(|p| p.account_id.map(|a| (a, p.date))) {
+            None => None,
+            Some((account_id, date)) => {
+                let member = s.family_members()?.into_iter().find(|m| m.id == member_id).ok_or(ServiceError::NotFound)?;
+                Some(add_entry(s, NewEntry { date, amount: charge.amount, account_id, payee: Some(member.name),
+                    category_id: None, notes: format!("Reembolso: {}", charge.name), cleared: true })?.id)
+            }
+        };
+        s.put_reimbursement(id, paid.map(|p| p.date), entry)?;
+        charge_of(s, member_id, id)
+    })
+}
+
+/// What was paid with your own money for them and has not come back.
+pub fn family_owed(charges: &[FamilyCharge]) -> Cents {
+    charges.iter().filter(|c| c.entry_id.is_some() && c.reimbursed_date.is_none()).map(|c| c.amount).sum()
 }

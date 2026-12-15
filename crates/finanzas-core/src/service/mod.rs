@@ -14,10 +14,14 @@ pub use catalog::*;
 mod account_style;
 pub use account_style::*;
 mod schedules;
+mod assets;
+pub use assets::*;
+mod insights;
+pub use insights::*;
 mod overview;
 pub use overview::*;
 pub use schedules::*;
-pub use entries::{add_entry, update_entry, delete_entry, EntryChanges, NewEntry};
+pub use entries::{add_entry, add_transfer, update_entry, update_transfer, delete_entry, EntryChanges, NewEntry};
 
 fn validate_last_four(value: Option<&str>) -> Result<()> {
     if value.is_some_and(|digits| digits.len() != 4 || !digits.bytes().all(|byte| byte.is_ascii_digit())) {

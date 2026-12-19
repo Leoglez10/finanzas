@@ -20,10 +20,14 @@
     const input = document.activeElement; input.value = '99.00'; key(input, 'Enter');
     await ok(() => amount().textContent.includes('99.00') && document.activeElement === amount(), `Enter saves the new amount (was ${before}) and keeps the focus`);
     const category = () => row().querySelector('td[id$="-category"]');
+    // The category cell opens a native menu (captured in dev): "Sin categoría" plus every category; picking one saves it.
+    const qa = window.__finanzas; qa.capture = true; qa.lastMenu = null;
     category().focus(); key(category(), 'Enter');
-    await ok(() => document.activeElement?.matches('td[id$="-category"] select'), 'Enter on the category cell opens the picker with focus');
-    key(document.activeElement, 'Escape');
-    await ok(() => document.activeElement === category(), 'Escape returns the focus to the category cell');
+    await ok(() => qa.lastMenu?.length > 5, 'Enter on the category cell opens the category menu');
+    qa.lastMenu.find(x => x && /Comida/.test(x[0]))[1]();
+    await ok(() => row().querySelector('td[id$="-category"]').textContent.includes('Comida'), 'picking a category from the menu saves it');
+    qa.lastMenu = null; category().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await ok(() => qa.lastMenu?.length > 5, 'double click on the category cell opens the same menu');
   } catch (e) { say(false, 'error: ' + e); }
   window.__TAURI_INTERNALS__.invoke('qa_log', { line: 'DONE' });
 })();

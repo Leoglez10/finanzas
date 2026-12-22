@@ -1,5 +1,5 @@
 use super::{Result, ServiceError};
-use crate::{Entry, Frequency, Id, Recurrence, Schedule, WeekendMode, domain::schedule, store::{EntryRow, FamilyCharge, Store}};
+use crate::{Entry, Frequency, Id, Recurrence, Schedule, WeekendMode, domain::schedule, store::{EntryRow, FamilyCharge, ShareOf, Store}};
 use chrono::{Months, NaiveDate, NaiveDateTime};
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
@@ -57,6 +57,8 @@ fn post(store: &Store, id: Id) -> Result<Posted> {
         let amount = s.amount.checked_neg().ok_or(ServiceError::Invalid("Importe fuera de rango"))?;
         let id = store.insert_external_charge(member, card, date, &s.name, amount)?
             .ok_or(ServiceError::Invalid("La tarjeta no pertenece a este familiar"))?;
+        let split = super::Split { category_id: s.category_id, shares: store.family_shares(ShareOf::Subscription(s.id))? };
+        super::family::split_charge(store, member, id, amount, &split)?;
         Posted::External(id)
     } else {
         if link.is_some() && (s.account_id.is_none() || s.amount >= 0) {

@@ -12,7 +12,7 @@ fn family_expenses_keep_one_personal_movement_and_no_external_ledger_effect() {
         id: 0, name: "Mi tarjeta".into(), off_budget: false, closed: false, sort_order: 0.0,
     }).unwrap();
     let date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
-    let draft = |name: &str, amount, payment| FamilyChargeDraft { date, name: name.into(), amount, payment };
+    let draft = |name: &str, amount, payment| FamilyChargeDraft { split: None, date, name: name.into(), amount, payment };
     let mine = service::add_family_charge(&mut db, member.id,
         draft("Netflix", 19_900, FamilyPayment::Personal { account_id })).unwrap();
     let hers = service::add_family_charge(&mut db, member.id,
@@ -47,7 +47,7 @@ fn family_card_edit_keeps_identity_and_history_and_is_member_scoped() {
     let other = db.add_family_member("Papá").unwrap();
     let card = db.add_family_card(member.id, "Tarjeta antigua").unwrap();
     let date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
-    let charge = service::add_family_charge(&mut db, member.id, FamilyChargeDraft {
+    let charge = service::add_family_charge(&mut db, member.id, FamilyChargeDraft { split: None,
         date, name: "Compra anterior".into(), amount: 1_000,
         payment: FamilyPayment::External { card_id: card.id },
     }).unwrap();
@@ -75,7 +75,7 @@ fn recurring_family_charges_share_advancement_without_external_ledger_entries() 
     }).unwrap();
     let date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
     let next = NaiveDate::from_ymd_opt(2027, 1, 15).unwrap();
-    let draft = |name: &str, payment, auto_post| FamilySubscriptionDraft {
+    let draft = |name: &str, payment, auto_post| FamilySubscriptionDraft { split: None,
         name: name.into(), amount: 19_900, payment, start: date, frequency: Frequency::Monthly, auto_post,
     };
     let personal = service::add_family_subscription(&mut db, member.id,
@@ -124,7 +124,7 @@ fn deleted_family_account_does_not_block_other_automatic_payments() {
     let removed = db.insert_account(&account).unwrap();
     let active = db.insert_account(&Account { name: "Otra tarjeta".into(), ..account }).unwrap();
     let date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
-    service::add_family_subscription(&mut db, member.id, FamilySubscriptionDraft {
+    service::add_family_subscription(&mut db, member.id, FamilySubscriptionDraft { split: None,
         name: "Plan familiar".into(), amount: 1_000, payment: FamilyPayment::Personal { account_id: removed },
         start: date, frequency: Frequency::Monthly, auto_post: true,
     }).unwrap();
@@ -153,7 +153,7 @@ fn family_subscription_edit_and_delete_preserve_charges_and_stopped_state() {
         id: 0, name: "Cuenta personal".into(), off_budget: false, closed: false, sort_order: 0.0,
     }).unwrap();
     let date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
-    let draft = |name: &str, payment, auto_post| FamilySubscriptionDraft {
+    let draft = |name: &str, payment, auto_post| FamilySubscriptionDraft { split: None,
         name: name.into(), amount: 19_900, payment, start: date, frequency: Frequency::Monthly, auto_post,
     };
     let active = service::add_family_subscription(&mut db, member.id,
@@ -163,7 +163,7 @@ fn family_subscription_edit_and_delete_preserve_charges_and_stopped_state() {
     let posted = service::post_family_subscription(&mut db, member.id, active).unwrap();
 
     service::update_family_subscription(&mut db, member.id, active,
-        FamilySubscriptionDraft { name: "  Amazon  ".into(), amount: 24_900,
+        FamilySubscriptionDraft { split: None, name: "  Amazon  ".into(), amount: 24_900,
             payment: FamilyPayment::External { card_id: card.id }, start: date,
             frequency: Frequency::Yearly, auto_post: false }).unwrap();
     service::stop_family_subscription(&mut db, member.id, stopped).unwrap();
@@ -201,7 +201,7 @@ fn family_card_delete_is_member_scoped_and_keeps_history() {
     let used = db.add_family_card(member.id, "Con historial").unwrap();
     let unused = db.add_family_card(member.id, "Sin historial").unwrap();
     let date = NaiveDate::from_ymd_opt(2026, 12, 15).unwrap();
-    service::add_family_charge(&mut db, member.id, FamilyChargeDraft {
+    service::add_family_charge(&mut db, member.id, FamilyChargeDraft { split: None,
         date, name: "Compra".into(), amount: 1_000,
         payment: FamilyPayment::External { card_id: used.id },
     }).unwrap();

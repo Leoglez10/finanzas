@@ -71,7 +71,8 @@ Everything stays on your computer: no account, cloud or telemetry.
   monthly payment and shows what is owed, the end date and the interest left (and what paying extra changes); an
   investment keeps what it is worth on each day and shows the gain over what you put in.
 - **Familia** — what you pay for family members with your own account or their card, what they have paid back, and
-  their subscriptions (record the next charge or stop one).
+  their subscriptions (record the next charge or stop one). When they pay with their card or cash, split the expense
+  between you and other members: your part shows as covered by them in Suscripciones and Reportes, never as your spending.
 - **Suscripciones, Calendario y Reportes** — every recurring payment by month and year, card cuts, due days and loan
   payments in a calendar, and twelve months of income, spending and net worth with the month against the one before.
 - **Undo instead of "are you sure?"** — deleting, registering, importing or editing shows **Deshacer** (or press ⌘Z).
@@ -259,7 +260,7 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `create_category` / `update_category` / `save_category_group` | Create, rename or hide categories and groups |
 | `save_schedule` / `post_schedule` / `delete_schedule` | Create or edit scheduled payments, record the next one, delete |
 | `list_family` | List family members with their cards, subscriptions, charges and what each one owes you |
-| `save_family_subscription` / `delete_family_subscription` | Create, edit or delete a family member's subscription |
+| `save_family_subscription` / `delete_family_subscription` | Create, edit, split or delete a family member's subscription |
 | `set_wish_item_paid` / `complete_wish` / `tag_transaction` | Mark goal items paid, complete a goal, tag movements with a goal |
 | `get_overview` | The Resumen numbers for a month or a range |
 | `add_transactions` | Add many transactions at once, all or none |
@@ -268,8 +269,8 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `update_account` / `delete_account` | Rename, retype, close or reopen an account; delete an unused one |
 | `save_loan` / `save_investment_value` / `get_assets` | Loan data, investment market value, and both summarized |
 | `save_family_member` / `delete_family_member` | Add, rename or delete a family member |
-| `save_family_card` / `delete_family_card` | A family member's own cards |
-| `save_family_charge` / `delete_family_charge` / `set_family_reimbursed` | Family expenses and their paybacks |
+| `save_family_card` / `delete_family_card` | A family member's own cards or cash |
+| `save_family_charge` / `delete_family_charge` / `set_family_reimbursed` | Family expenses, how they are split and their paybacks |
 | `post_family_subscription` / `stop_family_subscription` | Record a family subscription's charge now, or stop it |
 | `restore_wish` / `restore_schedule` | Take a wish out of the archive; put a schedule back after a skip |
 | `get_debit_cards` / `set_debit_card` | Accounts marked as debit cards (last four digits or hidden) |

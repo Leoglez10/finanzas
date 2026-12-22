@@ -19,6 +19,26 @@ pub struct FamilyCard {
     pub member_id: Id,
     pub alias: String,
     pub last_four: Option<String>,
+    /// Their cash rather than a card; it never has digits.
+    pub cash: bool,
+}
+
+/// The part of an expense that belongs to someone other than whoever paid it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FamilyShare {
+    /// `None` is you.
+    pub member_id: Option<Id>,
+    pub amount: Cents,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ShareOf { Charge(Id), Subscription(Id) }
+
+impl ShareOf {
+    fn key(self) -> (&'static str, Id) {
+        match self { Self::Charge(id) => ("charge_id", id), Self::Subscription(id) => ("schedule_id", id) }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -33,13 +53,17 @@ pub struct FamilyCharge {
     pub payment_label: String,
     /// When the family member paid this back.
     pub reimbursed_date: Option<NaiveDate>,
+    /// Category of your part, when a family member paid.
+    pub category_id: Option<Id>,
+    /// What is not listed here belongs to the payer.
+    pub shares: Vec<FamilyShare>,
 }
 
 // A personal expense projects current values from its movement rather than duplicating the amount.
 const CHARGES: &str =
     "SELECT f.id, f.member_id, f.entry_id, COALESCE(e.date, f.external_date),
             COALESCE(-e.amount, f.external_amount), COALESCE(p.name, f.external_name, NULLIF(e.notes, ''), 'Gasto'),
-            COALESCE(a.name, c.alias, 'Sin cuenta'), f.reimbursed_date
+            COALESCE(a.name, c.alias, 'Sin cuenta'), f.reimbursed_date, f.category_id
      FROM family_charge f LEFT JOIN entry e ON e.id = f.entry_id
      LEFT JOIN account a ON a.id = e.account_id LEFT JOIN payee p ON p.id = e.payee_id
      LEFT JOIN family_card c ON c.id = f.card_id";
@@ -48,7 +72,7 @@ fn charge_row(r: &rusqlite::Row<'_>) -> Result<FamilyCharge> {
     Ok(FamilyCharge {
         id: r.get(0)?, member_id: r.get(1)?, entry_id: r.get(2)?,
         date: records::date(r, 3)?.ok_or(rusqlite::Error::InvalidQuery)?, amount: r.get(4)?, name: r.get(5)?, payment_label: r.get(6)?,
-        reimbursed_date: records::date(r, 7)?,
+        reimbursed_date: records::date(r, 7)?, category_id: r.get(8)?, shares: Vec::new(),
     })
 }
 
@@ -57,12 +81,60 @@ impl Store {
         let mut stmt = self.conn.prepare(&format!(
             "{CHARGES} WHERE f.member_id = ?1 AND (e.id IS NULL OR e.amount < 0) ORDER BY 4 DESC, f.id DESC"
         ))?;
-        let rows = stmt.query_map([member_id], charge_row)?;
+        let mut charges = stmt.query_map([member_id], charge_row)?.collect::<Result<Vec<_>>>()?;
+        for charge in &mut charges { charge.shares = self.family_shares(ShareOf::Charge(charge.id))?; }
+        Ok(charges)
+    }
+
+    pub(crate) fn family_shares(&self, of: ShareOf) -> Result<Vec<FamilyShare>> {
+        let (column, id) = of.key();
+        let mut stmt = self.conn.prepare_cached(&format!("SELECT member_id, amount FROM family_share WHERE {column} = ?1 ORDER BY id"))?;
+        let rows = stmt.query_map([id], |r| Ok(FamilyShare { member_id: r.get(0)?, amount: r.get(1)? }))?;
+        rows.collect()
+    }
+
+    pub(crate) fn put_family_shares(&self, of: ShareOf, shares: &[FamilyShare]) -> Result<()> {
+        let (column, id) = of.key();
+        self.conn.execute(&format!("DELETE FROM family_share WHERE {column} = ?1"), [id])?;
+        for share in shares {
+            self.conn.execute(&format!("INSERT INTO family_share({column}, member_id, amount) VALUES (?1, ?2, ?3)"), params![id, share.member_id, share.amount])?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn put_charge_category(&self, id: Id, category_id: Option<Id>) -> Result<()> {
+        self.conn.execute("UPDATE family_charge SET category_id = ?2 WHERE id = ?1", params![id, category_id])?;
+        Ok(())
+    }
+
+    /// `None` when it does not exist.
+    pub(crate) fn is_expense_category(&self, id: Id) -> Result<Option<bool>> {
+        self.conn.query_row(
+            "SELECT NOT COALESCE(g.is_income, 0) FROM category c LEFT JOIN category_group g ON g.id = c.group_id WHERE c.id = ?1",
+            [id], |r| r.get(0),
+        ).optional()
+    }
+
+    /// Your part of every expense a family member paid: date, category name and amount.
+    pub(crate) fn covered_for_you(&self) -> Result<Vec<(NaiveDate, Option<String>, Cents)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT f.external_date, c.name, s.amount FROM family_share s JOIN family_charge f ON f.id = s.charge_id
+             LEFT JOIN category c ON c.id = f.category_id WHERE s.member_id IS NULL",
+        )?;
+        let rows = stmt.query_map([], |r| Ok((records::date(r, 0)?.ok_or(rusqlite::Error::InvalidQuery)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
+    /// Your part of each subscription a family member pays.
+    pub(crate) fn covered_subscriptions(&self) -> Result<HashMap<Id, Cents>> {
+        let mut stmt = self.conn.prepare("SELECT schedule_id, amount FROM family_share WHERE schedule_id IS NOT NULL AND member_id IS NULL")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect()
     }
 
     pub(crate) fn family_charge(&self, id: Id) -> Result<Option<FamilyCharge>> {
-        self.conn.query_row(&format!("{CHARGES} WHERE f.id = ?1"), [id], charge_row).optional()
+        self.conn.query_row(&format!("{CHARGES} WHERE f.id = ?1"), [id], charge_row).optional()?
+            .map(|charge| Ok(FamilyCharge { shares: self.family_shares(ShareOf::Charge(id))?, ..charge })).transpose()
     }
 
     pub(crate) fn attach_family_charge(&self, member_id: Id, entry_id: Id) -> Result<Id> {
@@ -188,10 +260,10 @@ impl Store {
 
     pub fn family_cards(&self, member_id: Id) -> Result<Vec<FamilyCard>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, member_id, alias, last_four FROM family_card WHERE member_id = ?1 ORDER BY id",
+            "SELECT id, member_id, alias, last_four, is_cash FROM family_card WHERE member_id = ?1 ORDER BY id",
         )?;
         let rows = stmt.query_map([member_id], |r| {
-            Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)? })
+            Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)?, cash: r.get(4)? })
         })?;
         rows.collect()
     }
@@ -203,9 +275,17 @@ impl Store {
     pub fn add_family_card_with_last_four(&self, member_id: Id, alias: &str, last_four: Option<&str>) -> Result<FamilyCard> {
         let alias = alias.trim();
         self.conn.query_row(
-            "INSERT INTO family_card(member_id, alias, last_four) VALUES (?1, ?2, ?3) RETURNING id, member_id, alias, last_four",
+            "INSERT INTO family_card(member_id, alias, last_four) VALUES (?1, ?2, ?3) RETURNING id, member_id, alias, last_four, is_cash",
             params![member_id, alias, last_four],
-            |r| Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)? }),
+            |r| Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)?, cash: r.get(4)? }),
+        )
+    }
+
+    pub(crate) fn add_family_cash(&self, member_id: Id, alias: &str) -> Result<FamilyCard> {
+        self.conn.query_row(
+            "INSERT INTO family_card(member_id, alias, is_cash) VALUES (?1, ?2, 1) RETURNING id, member_id, alias, last_four, is_cash",
+            params![member_id, alias],
+            |r| Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)?, cash: r.get(4)? }),
         )
     }
 
@@ -219,9 +299,9 @@ impl Store {
     ) -> Result<Option<FamilyCard>> {
         self.conn.query_row(
             "UPDATE family_card SET alias = ?3, last_four = ?4 WHERE member_id = ?1 AND id = ?2
-             RETURNING id, member_id, alias, last_four",
+             RETURNING id, member_id, alias, last_four, is_cash",
             params![member_id, id, alias.trim(), last_four],
-            |r| Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)? }),
+            |r| Ok(FamilyCard { id: r.get(0)?, member_id: r.get(1)?, alias: r.get(2)?, last_four: r.get(3)?, cash: r.get(4)? }),
         ).optional()
     }
 }

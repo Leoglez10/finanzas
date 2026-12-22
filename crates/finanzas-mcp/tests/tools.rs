@@ -559,7 +559,7 @@ fn family_subscriptions_are_listed_saved_and_deleted() {
     assert_eq!((&edited["id"], &edited["paymentLabel"], &edited["cardId"]), (&saved["id"], &json!("Banco"), &json!(null)));
     let listed = s.call("list_family", json!({}));
     assert_eq!(listed[0]["subscriptions"][0]["name"], "Max");
-    assert_eq!(listed[0]["cards"][0], json!({"id":format!("FamilyCard/p{card}"),"alias":"Visa Ana"}), "no last four digits");
+    assert_eq!(listed[0]["cards"][0], json!({"id":format!("FamilyCard/p{card}"),"alias":"Visa Ana","cash":false}), "no last four digits");
     for args in [json!({"memberId":member_id,"name":"X","amount":1,"start":"2026-11-01"}), json!({"memberId":member_id,"name":"X","amount":1,"start":"2026-11-01","accountId":format!("Account/p{}", s.bank),"cardId":format!("FamilyCard/p{card}")})] {
         assert_eq!(call(&mut s.store, "save_family_subscription", &args, day(10,15)).unwrap_err().to_string(), "give exactly one of accountId or cardId");
     }

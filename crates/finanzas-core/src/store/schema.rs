@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Result};
 
-pub(super) const CURRENT_VERSION: i64 = 14;
+pub(super) const CURRENT_VERSION: i64 = 15;
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -242,6 +242,28 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
             BEGIN UPDATE family_charge SET reimbursed_date = NULL WHERE id = NEW.id; END;"
         )?;
         tx.pragma_update(None, "user_version", 14)?;
+        tx.commit()?;
+    }
+    if version < 15 {
+        // Whose an expense paid by a family member is. Without shares it is all the payer's, as before.
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "ALTER TABLE family_card ADD COLUMN is_cash INTEGER NOT NULL DEFAULT 0 CHECK(is_cash IN (0,1));
+            ALTER TABLE family_charge ADD COLUMN category_id INTEGER REFERENCES category(id) ON DELETE SET NULL;
+            -- A share belongs to a charge or to a subscription; without a member it is yours.
+            CREATE TABLE family_share (
+                id INTEGER PRIMARY KEY,
+                charge_id INTEGER REFERENCES family_charge(id) ON DELETE CASCADE,
+                schedule_id INTEGER REFERENCES family_schedule(schedule_id) ON DELETE CASCADE,
+                member_id INTEGER REFERENCES family_member(id) ON DELETE RESTRICT,
+                amount INTEGER NOT NULL CHECK(amount > 0),
+                CHECK((charge_id IS NULL) <> (schedule_id IS NULL))
+            );
+            CREATE UNIQUE INDEX family_share_charge_idx ON family_share(charge_id, COALESCE(member_id, 0)) WHERE charge_id IS NOT NULL;
+            CREATE UNIQUE INDEX family_share_schedule_idx ON family_share(schedule_id, COALESCE(member_id, 0)) WHERE schedule_id IS NOT NULL;
+            CREATE INDEX family_share_member_idx ON family_share(member_id);"
+        )?;
+        tx.pragma_update(None, "user_version", 15)?;
         tx.commit()?;
     }
     Ok(())

@@ -32,8 +32,8 @@ Use when the user asks to release or publish a version of Finanzas.
 2. Run what `rust.yml` runs: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, and `pnpm check && pnpm test && pnpm build` in `desktop/`.
 3. Bump `version` in the root `Cargo.toml` (the only place), run `cargo check --workspace` to refresh `Cargo.lock`, and commit both: `chore(release): bump version to X.Y.Z`.
 4. Push the branch. `gh pr create --base main`, title ending in `, release X.Y.Z`.
-5. `gh pr checks --watch`. Fix failures before going on.
-6. `gh pr merge --merge`.
+5. Poll `gh pr checks --json name,bucket` until no bucket is `pending` (`--watch` can end early). `cask` and `publish` show `skipping` on PRs: expected. Fix failures before going on.
+6. `gh pr merge --merge --match-head-commit <sha>`.
 7. Watch the `Release` run on `main` (about 8 minutes) with `gh run watch <id> --exit-status` in the background.
 8. Verify: `gh release view vX.Y.Z --json isDraft,assets` lists `latest.json`, the `.dmg`, `-setup.exe`, `.deb` and `.AppImage`; `origin/main` has `chore(cask): finanzas X.Y.Z`.
 

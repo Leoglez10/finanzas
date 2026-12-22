@@ -60,7 +60,7 @@ export const updateFamilySubscription = (memberId: number, id: number, draft: Fa
 export const deleteFamilySubscription = (memberId: number, id: number) => invoke<void>("delete_family_subscription", { memberId, id });
 export const postFamilySubscription = (memberId: number, id: number) => invoke<FamilyCharge>("post_family_subscription", { memberId, id });
 export const stopFamilySubscription = (memberId: number, id: number) => invoke<void>("stop_family_subscription", { memberId, id });
-export interface ScheduleDraft { name: string; amount: number; accountId: number; categoryId: number | null; payee: string; frequency: Frequency; interval: number; start: string; skipWeekend: boolean; autoPost: boolean }
+export interface ScheduleDraft { name: string; amount: number; accountId: number | null; categoryId: number | null; payee: string; frequency: Frequency; interval: number; start: string; skipWeekend: boolean; autoPost: boolean; once: boolean }
 export interface Settings { enabled: boolean; days: number; hour: number; hidden_profiles: string[]; dark: boolean | null; palette: string; tray: boolean; autostart: boolean; auto_update: boolean; profile: string; profile_colors: Record<string, string>; debts_page: boolean }
 export interface ProfileView { slug: string; label: string; hidden: boolean; color: string | null }
 export interface Profiles { active: string; list: ProfileView[] }
@@ -98,7 +98,12 @@ export const assignBudget = (month: number, categoryId: number, text: string) =>
 export const upcoming = () => invoke<UpcomingItem[]>("upcoming");
 export const schedules = () => invoke<ScheduleView[]>("schedules");
 export const saveSchedule = (id: number | null, draft: ScheduleDraft) => invoke<number>("save_schedule", { id, draft });
-export const postSchedule = (id: number) => invoke<{ entry: EntryRow; before: Schedule }>("post_schedule", { id });
+/** How a payment was really made; omitted fields come from the schedule. `cardId` is a family member's card or cash. */
+export interface Paid { occurrence?: string; amount?: number; date?: string; accountId?: number | null; cardId?: number | null }
+export interface Posted { entry: EntryRow | null; charge: FamilyCharge | null; memberId: number | null; before: Schedule }
+export const postSchedule = (id: number, paid: Paid = {}) => invoke<Posted>("post_schedule", { id, paid });
+/** Manual payments to ask about: from the reminder day until they are paid. */
+export const pendingPayments = (force = false) => invoke<UpcomingItem[]>("pending_payments", { force });
 export const skipSchedule = (id: number) => invoke<Schedule>("skip_schedule", { id });
 export const deleteSchedule = (id: number) => invoke<Schedule>("delete_schedule", { id });
 export const restoreSchedule = (schedule: Schedule) => invoke<number>("restore_schedule", { schedule });

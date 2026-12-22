@@ -54,7 +54,9 @@ Everything stays on your computer: no account, cloud or telemetry.
 - **Presupuesto** — monthly envelope budget: type an amount, `+100` / `-50` to add or subtract, or math such as `550*2`;
   copy last month's amounts; each category shows its progress and whether it is on track, close or over.
 - **Próximos pagos** — overdue, this week and later payments with projected balances; register or skip each one,
-  and schedule recurring payments that can register themselves.
+  and schedule one-off or recurring payments that can register themselves. For the rest, the app asks "did you pay it?"
+  when you open it and once a day as a system notification, until you say yes; without an account yet, it asks where
+  the money came from (an account of yours or a family member).
 - **Deseos y metas** — purchases, trips, experiences and savings funds with a target date, the monthly amount to
   set aside, line items, history, achievements and movement tags (see [Goals](#goals-and-wishes)).
 - **Deudas** (turn it on in **Ajustes → Deudas**) — credit cards and loans in one place. Card details (limit,
@@ -258,7 +260,7 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `create_account` | Create an account with an optional opening balance, icon, color and image |
 | `set_account_style` | Change an account's icon, color or image (e.g. a bank logo saved locally) |
 | `create_category` / `update_category` / `save_category_group` | Create, rename or hide categories and groups |
-| `save_schedule` / `post_schedule` / `delete_schedule` | Create or edit scheduled payments, record the next one, delete |
+| `save_schedule` / `post_schedule` / `delete_schedule` | Create or edit scheduled payments (recurring or once, with or without an account yet), record the next one as it was really paid, delete |
 | `list_family` | List family members with their cards, subscriptions, charges and what each one owes you |
 | `save_family_subscription` / `delete_family_subscription` | Create, edit, split or delete a family member's subscription |
 | `set_wish_item_paid` / `complete_wish` / `tag_transaction` | Mark goal items paid, complete a goal, tag movements with a goal |

@@ -14,6 +14,8 @@
   import AccountDialog from "./components/AccountDialog.svelte";
   import Icon from "./components/Icon.svelte";
   import { remember, toast, undo } from "./lib/undo.svelte";
+  import { askPayments, rememberPosted } from "./lib/payments.svelte";
+  import PaymentDialog from "./components/PaymentDialog.svelte";
   import Palette from "./components/Palette.svelte";
   import QuickCapture from "./screens/QuickCapture.svelte";
   import Sidebar from "./components/Sidebar.svelte";
@@ -38,11 +40,16 @@
   const quickWindow = location.hash === "#quick";
   let dropping = $state(false);
   // Dev builds only: lets desktop/qa scripts open dialogs with the app's own state.
-  if (import.meta.env.DEV) Object.assign(window, { __finanzas: { openImport, runCommand } });
+  if (import.meta.env.DEV) Object.assign(window, { __finanzas: { openImport, runCommand, askPayments } });
   onMount(() => {
     if (quickWindow) return;
-    start().catch(e => app.error = String(e));
+    start().then(() => askPayments()).catch(e => app.error = String(e));
+    const back = () => void askPayments();
+    addEventListener("focus", back);
     const offs = [
+      // From a payment notification: its button already recorded it, or it needs an answer here.
+      listen<api.Posted>("payment-posted", e => { rememberPosted(e.payload); void refresh(); }),
+      listen("ask-payments", () => void askPayments(true)),
       // Skips a menu event the keydown below already ran, in case both fire.
       listen<string>("menu", e => { if (e.payload !== lastKey.id || Date.now() - lastKey.at > 500) runCommand(e.payload); }),
       listen<{ id: number; label: string }>("quick-saved", e => { remember(e.payload.label, () => api.deleteEntry(e.payload.id).then(refresh)); void refresh(); }),
@@ -60,7 +67,7 @@
         }
       }),
     ];
-    return () => offs.forEach(off => void off.then(f => f()));
+    return () => { removeEventListener("focus", back); offs.forEach(off => void off.then(f => f())); };
   });
   let screen = $derived(app.route.split(/[/?]/)[0]);
 
@@ -127,6 +134,7 @@
   </div>
   <EntryDialog />
   <ScheduleDialog />
+  <PaymentDialog />
   <WishDialog />
   <Palette />
   <ImportDialog />

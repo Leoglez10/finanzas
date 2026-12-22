@@ -4,6 +4,7 @@
   import { openSchedule } from "../lib/dialogs.svelte";
   import { showMenu } from "../lib/contextmenu";
   import { categoryColor, daysBetween, dayMonth, dayNumber, money, monthKey, parseDay } from "../lib/format";
+  import { openPayment, pay } from "../lib/payments.svelte";
   import { remember, toast } from "../lib/undo.svelte";
   import Icon from "../components/Icon.svelte";
   import Kpi from "../components/Kpi.svelte";
@@ -45,10 +46,12 @@
     if (view) openSchedule(view);
   }
 
-  const register = (u: api.UpcomingItem) => act(`Registrado: ${u.name} ${money(u.amount, true)}`, async () => {
-    const { entry, before } = await api.postSchedule(u.scheduleId);
-    return async () => { await api.deleteEntry(entry.id); await api.restoreSchedule(before); };
-  });
+  async function register(u: api.UpcomingItem) {
+    if (u.accountId === null) return openPayment(u); // not decided yet where it is paid from
+    if (busy) return;
+    busy = true;
+    try { await pay(u, { occurrence: u.date }); } catch (e) { toast(String(e)); } finally { busy = false; }
+  }
   const skip = (u: api.UpcomingItem) => act(`Saltaste ${u.name} del ${dayNumber(parseDay(u.date))} ${dayMonth(parseDay(u.date))}`, async () => {
     const before = await api.skipSchedule(u.scheduleId);
     return () => api.restoreSchedule(before);
@@ -107,7 +110,7 @@
 {@render section("Más adelante", later, "Nada más en los próximos 30 días.")}
 
 <article class="card">
-  <div class="card-h"><h2>Pagos programados</h2>{#if app.settings?.enabled}<span class="chip brand"><Icon name="bell" />Te aviso {app.settings.days} días antes</span>{/if}</div>
+  <div class="card-h"><h2>Pagos programados</h2>{#if app.settings?.enabled}<span class="chip brand"><Icon name="bell" />Te pregunto desde {app.settings.days} días antes</span>{/if}</div>
   <div class="list">
     {#each schedules as v (v.schedule.id)}
       <div class="row" role="group" aria-label={v.schedule.name} oncontextmenu={e => showMenu(e, [["Editar…", () => openSchedule(v)], null, ["Eliminar", () => remove(v)]])}>
@@ -117,6 +120,6 @@
         <button class="btn icon sm ghost" aria-label="Editar {v.schedule.name}" onclick={() => openSchedule(v)}><Icon name="edit" /></button>
         <button class="btn icon sm ghost" aria-label="Eliminar {v.schedule.name}" disabled={busy} onclick={() => remove(v)}><Icon name="trash" /></button>
       </div>
-    {:else}<p class="muted">Aún no programas pagos. La renta, servicios o tu sueldo son buenos candidatos.</p>{/each}
+    {:else}<p class="muted">Aún no programas pagos. Algo que debes pagar una sola vez, la renta, servicios o tu sueldo son buenos candidatos.</p>{/each}
   </div>
 </article>

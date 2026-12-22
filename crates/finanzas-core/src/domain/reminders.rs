@@ -21,6 +21,13 @@ pub fn plan(items: &[UpcomingItem], account_names: &HashMap<Id, String>, days_be
     result
 }
 
+/// Title and text that ask whether a manual payment was made.
+pub fn question(name: &str, amount: crate::models::Cents, date: chrono::NaiveDate, account: Option<&str>, today: chrono::NaiveDate) -> (String, String) {
+    let title = format!("¿Ya {} {name}?", if amount > 0 { "recibiste" } else { "pagaste" });
+    let when = match (date - today).num_days() { 0 => "vence hoy".to_owned(), n if n < 0 => format!("venció el {}", date.format("%d/%m/%Y")), _ => format!("vence el {}", date.format("%d/%m/%Y")) };
+    (title, format!("{} · {when}{}", money::format(amount.abs()), account.map(|a| format!(" · {a}")).unwrap_or_default()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -32,6 +39,14 @@ mod tests {
         let p=plan(&items,&HashMap::from([(1,"Banco".into())]),2,9,date(2026,10,15).and_hms_opt(12,0,0).unwrap());
         assert_eq!(p.len(),2); assert_eq!(p[0].fire_at,date(2026,10,26).and_hms_opt(9,0,0).unwrap()); assert_eq!(p[1].fire_at,date(2026,11,9).and_hms_opt(9,0,0).unwrap());
         assert_eq!(p[0].title,"Pago próximo: iCloud"); assert_eq!(p[0].body,"-$10.00 el 28/10/2026 (Banco) · se registrará automáticamente"); assert_eq!(p[1].body,"-$10.00 el 11/11/2026 (Banco)"); assert_eq!(p[0].id,"pago-Schedule/2-20261028");
+    }
+
+    #[test]
+    fn question_says_what_when_and_from_where() {
+        let today = date(2026, 12, 26);
+        assert_eq!(question("Camión", -30_000, today, Some("BBVA"), today), ("¿Ya pagaste Camión?".into(), "$300.00 · vence hoy · BBVA".into()));
+        assert_eq!(question("Camión", -30_000, date(2026, 12, 24), None, today).1, "$300.00 · venció el 24/12/2026");
+        assert_eq!(question("Sueldo", 100, date(2026, 12, 28), None, today), ("¿Ya recibiste Sueldo?".into(), "$1.00 · vence el 28/12/2026".into()));
     }
 
     #[test]

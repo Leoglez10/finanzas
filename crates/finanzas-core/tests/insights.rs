@@ -7,8 +7,8 @@ fn seed() -> (Store, i64, i64) {
     let mut db = Store::open_in_memory().unwrap();
     let bank = service::create_account(&mut db, "Banco", false, Some(100_000), day(10, 1), None).unwrap().id;
     let save = service::create_account(&mut db, "Ahorro", false, None, day(10, 1), None).unwrap().id;
-    let netflix = service::save_schedule(&mut db, None, &ScheduleDraft { name: "Netflix".into(), amount: -200, account_id: bank, category_id: None, payee: "Netflix".into(),
-        frequency: Frequency::Monthly, interval: 1, start: day(11, 20), skip_weekend: false, auto_post: false }).unwrap();
+    let netflix = service::save_schedule(&mut db, None, &ScheduleDraft { name: "Netflix".into(), amount: -200, account_id: Some(bank), category_id: None, payee: "Netflix".into(),
+        frequency: Frequency::Monthly, interval: 1, start: day(11, 20), skip_weekend: false, auto_post: false, once: None }).unwrap();
     service::post_schedule(&mut db, netflix, day(11, 20)).unwrap();
     service::add_transfer(&mut db, bank, save, 5_000, day(12, 2), "", None).unwrap();
     for (date, amount, payee) in [(day(12, 3), -1_000, "=Súper"), (day(12, 4), 3_000, "Nómina"), (day(11, 5), -400, "Súper")] {
@@ -20,8 +20,8 @@ fn seed() -> (Store, i64, i64) {
 #[test]
 fn subscriptions_show_their_cost_and_price_rises() {
     let (mut db, bank, netflix) = seed();
-    service::save_schedule(&mut db, Some(netflix), &ScheduleDraft { name: "Netflix".into(), amount: -250, account_id: bank, category_id: None, payee: "Netflix".into(),
-        frequency: Frequency::Monthly, interval: 1, start: day(12, 20), skip_weekend: false, auto_post: false }).unwrap();
+    service::save_schedule(&mut db, Some(netflix), &ScheduleDraft { name: "Netflix".into(), amount: -250, account_id: Some(bank), category_id: None, payee: "Netflix".into(),
+        frequency: Frequency::Monthly, interval: 1, start: day(12, 20), skip_weekend: false, auto_post: false, once: None }).unwrap();
     let list = service::subscriptions(&db).unwrap();
     assert_eq!((list[0].monthly, list[0].yearly, list[0].previous, list[0].mine), (250, 3_000, Some(200), true));
 }

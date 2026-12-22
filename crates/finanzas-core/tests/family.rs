@@ -129,8 +129,8 @@ fn deleted_family_account_does_not_block_other_automatic_payments() {
         start: date, frequency: Frequency::Monthly, auto_post: true,
     }).unwrap();
     service::save_schedule(&mut db, None, &service::ScheduleDraft {
-        name: "Pago normal".into(), amount: -2_000, account_id: active, category_id: None, payee: "".into(),
-        frequency: Frequency::Monthly, interval: 1, start: date, skip_weekend: false, auto_post: true,
+        name: "Pago normal".into(), amount: -2_000, account_id: Some(active), category_id: None, payee: "".into(),
+        frequency: Frequency::Monthly, interval: 1, start: date, skip_weekend: false, auto_post: true, once: None,
     }).unwrap();
     db.delete_account(removed).unwrap();
 

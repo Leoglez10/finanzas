@@ -162,11 +162,11 @@
     {:else if tab[0] === "avisos"}
       <article class="card">
         <div class="card-h"><h2>Avisos de pagos</h2></div>
-        {@render toggle("enabled", "Avisarme antes de cada pago", "Notificación del sistema, aunque la ventana esté cerrada.")}
+        {@render toggle("enabled", "Preguntarme por mis pagos", "Una notificación al día y al abrir la app, hasta que digas que ya pagaste.")}
         {@render stepper("days", "Días de anticipación", `${s.days} ${s.days === 1 ? "día" : "días"}`, 0, 14)}
         {@render stepper("hour", "Hora del aviso", `${String(s.hour).padStart(2, "0")}:00`, 0, 23)}
         <div class="setting"><div class="grow"><b>Probar</b><p>Así se verá el aviso.</p></div><button class="btn sm" onclick={() => api.testNotification().catch(e => toast(String(e)))}>Enviar aviso de prueba</button></div>
-        <p class="muted" style="font-size: var(--text-md);padding-top:6px">Los pagos marcados como “Registrar automáticamente” se anotan solos en su fecha, al abrir la app y cada hora.</p>
+        <p class="muted" style="font-size: var(--text-md);padding-top:6px">Los pagos marcados como “Registrar automáticamente” se anotan solos en su fecha, al abrir la app y cada hora; de esos solo te aviso una vez antes.</p>
       </article>
     {:else if tab[0] === "datos"}
       <article class="card">

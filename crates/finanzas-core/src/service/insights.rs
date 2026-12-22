@@ -32,7 +32,7 @@ pub fn subscriptions(store: &Store) -> Result<Vec<SubscriptionView>> {
     }
     let mut list = Vec::new();
     for s in store.list_schedules()? {
-        let (Some(rule), false) = (&s.recurrence, s.completed || s.amount >= 0) else { continue };
+        let (Some(rule), false) = (&s.recurrence, s.completed || s.amount >= 0 || s.recurrence.as_ref().is_some_and(|r| r.is_once())) else { continue };
         let amount = -s.amount;
         let per_year = match rule.frequency { Frequency::Daily => 365, Frequency::Weekly => 52, Frequency::Monthly => 12, Frequency::Yearly => 1 };
         let per_year = |amount: Cents| amount * per_year / Cents::from(rule.interval.max(1));

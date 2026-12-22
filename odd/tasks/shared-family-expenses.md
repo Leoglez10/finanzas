@@ -16,7 +16,7 @@ Tests: `cargo test --workspace`, `npm test` and `npm run check` in `desktop/`.
 - [x] T1 Core and migration (S1-S6), inline
 - [x] T2 MCP (S7), inline
 - [x] T3 Desktop screens (S1-S4), inline
-- [ ] T4 Independent verification: Risk item 1 (migration)
+- [x] T4 Independent verification: Risk item 1 (migration)
 
 ## Log
 - L1 2026-12-21 "pero es un gasto mio, de hecho son 1100 porque es mio y mi hermano, como podriamos mejorar la app para separar eso?" then, to the proposed first version: "si, implementa la primera version".
@@ -24,3 +24,4 @@ Tests: `cargo test --workspace`, `npm test` and `npm run check` in `desktop/`.
 - Note: version 0.11.1 refuses a v15 database, so the real one must only be opened by a release that includes this.
 - Verification found two blockers: `save_schedule` accepted a family subscription and could stop every automatic payment; Reportes did not name who covered the expense. Both fixed, with regression tests. The migration (S6) was clean.
 - L2 2026-12-21 "si no hay fallas lanza nueva version"
+- Recheck of 03c92f2: both blockers fixed. Released as 0.12.0.

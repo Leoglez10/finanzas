@@ -406,7 +406,7 @@ fn version_2_wishes_become_purchases_without_a_date() {
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
     // Rebuild the version-2 wish table and mark the file as version 2.
-    conn.execute_batch("DROP TABLE transfer; DROP TRIGGER transfer_mirror; DROP TABLE loan; DROP TABLE investment_value; DROP TABLE credit_card; DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish;
+    conn.execute_batch("DROP TABLE transfer; DROP TRIGGER transfer_mirror; DROP TABLE loan; DROP TABLE investment_value; DROP TABLE credit_card; DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_share; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish;
         CREATE TABLE wish (id INTEGER PRIMARY KEY, name TEXT NOT NULL, price INTEGER NOT NULL CHECK(price > 0), url TEXT NOT NULL, notes TEXT NOT NULL,
             category_id INTEGER REFERENCES category(id) ON DELETE SET NULL, reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved >= 0 AND reserved <= price),
             archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)));
@@ -440,7 +440,7 @@ fn money_already_set_aside_starts_the_history() {
     let path = unique_db_path("wish-v4");
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
-    conn.execute_batch("DROP TABLE transfer; DROP TRIGGER transfer_mirror; DROP TABLE loan; DROP TABLE investment_value; DROP TABLE credit_card; DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish_entry; DROP TABLE wish_contribution; ALTER TABLE wish DROP COLUMN achieved_date; INSERT INTO wish(name, price, url, notes, reserved) VALUES ('Tele', 1000, '', '', 400), ('Bici', 900, '', '', 0); PRAGMA user_version = 4;").unwrap();
+    conn.execute_batch("DROP TABLE transfer; DROP TRIGGER transfer_mirror; DROP TABLE loan; DROP TABLE investment_value; DROP TABLE credit_card; DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_share; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish_entry; DROP TABLE wish_contribution; ALTER TABLE wish DROP COLUMN achieved_date; INSERT INTO wish(name, price, url, notes, reserved) VALUES ('Tele', 1000, '', '', 400), ('Bici', 900, '', '', 0); PRAGMA user_version = 4;").unwrap();
     drop(conn);
     let store = Store::open(&path).unwrap();
     let log = store.wish_contributions().unwrap();
@@ -470,4 +470,36 @@ fn version_12_preserves_existing_cards_and_checks_optional_suffixes() {
         assert_eq!(conn.query_row(&format!("SELECT last_four FROM {table}"), [], |r| r.get::<_, String>(0)).unwrap(), "0042");
         conn.execute(&update, [None::<String>]).unwrap();
     }
+}
+
+#[test]
+fn version_14_family_data_keeps_its_meaning() {
+    let path = unique_db_path("family-v14");
+    let mut conn = rusqlite::Connection::open(&path).unwrap();
+    super::schema::migrate(&mut conn).unwrap();
+    // Rebuild the version-14 family tables, then store data the way that version did.
+    conn.execute_batch("DROP TABLE family_share; ALTER TABLE family_card DROP COLUMN is_cash; ALTER TABLE family_charge DROP COLUMN category_id;
+        INSERT INTO account VALUES (1, 'Banco', 0, 0, 0);
+        INSERT INTO entry(id, date, amount, notes, cleared, account_id) VALUES (1, '2026-12-01', -500, '', 1, 1);
+        INSERT INTO family_member VALUES (1, 'Mamá');
+        INSERT INTO family_card(id, member_id, alias, last_four) VALUES (1, 1, 'Visa', '0042');
+        INSERT INTO family_charge(id, member_id, entry_id) VALUES (1, 1, 1);
+        INSERT INTO family_charge(id, member_id, card_id, external_date, external_name, external_amount) VALUES (2, 1, 1, '2026-12-02', 'HBO', 39900);
+        INSERT INTO schedule(id, name, amount, auto_post, completed, next_date) VALUES (1, 'HBO', -39900, 0, 0, '2027-01-02');
+        INSERT INTO family_schedule VALUES (1, 1, 1);
+        PRAGMA user_version = 14;").unwrap();
+    drop(conn);
+    let store = Store::open(&path).unwrap();
+    let cards = store.family_cards(1).unwrap();
+    assert_eq!((cards[0].alias.as_str(), cards[0].last_four.as_deref(), cards[0].cash), ("Visa", Some("0042"), false));
+    let charges = store.family_charges(1).unwrap();
+    assert_eq!(charges.iter().map(|c| (c.id, c.amount, c.entry_id)).collect::<Vec<_>>(), [(2, 39_900, None), (1, 500, Some(1))]);
+    assert!(charges.iter().all(|c| c.shares.is_empty() && c.category_id.is_none()));
+    assert_eq!(crate::service::family_owed(&charges), 500);
+    let subs = crate::service::subscriptions(&store).unwrap();
+    assert!(subs.iter().all(|s| s.covered == 0));
+    assert_eq!(store.family_schedule(1).unwrap(), Some((1, Some(1))));
+    assert_eq!(store.account_balances().unwrap()[&1], -500);
+    let version: i64 = store.conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    assert_eq!(version, super::schema::CURRENT_VERSION);
 }

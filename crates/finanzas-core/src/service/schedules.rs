@@ -1,5 +1,5 @@
 use super::{Result, ServiceError};
-use crate::{Entry, Frequency, Id, Recurrence, Schedule, WeekendMode, domain::schedule, store::{EntryRow, FamilyCharge, Store}};
+use crate::{Entry, Frequency, Id, Recurrence, Schedule, WeekendMode, domain::schedule, store::{EntryRow, FamilyCharge, ShareOf, Store}};
 use chrono::{Months, NaiveDate, NaiveDateTime};
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
@@ -57,6 +57,9 @@ fn post(store: &Store, id: Id) -> Result<Posted> {
         let amount = s.amount.checked_neg().ok_or(ServiceError::Invalid("Importe fuera de rango"))?;
         let id = store.insert_external_charge(member, card, date, &s.name, amount)?
             .ok_or(ServiceError::Invalid("La tarjeta no pertenece a este familiar"))?;
+        // Copied as saved: one subscription must never stop the rest of the automatic payments.
+        store.put_charge_category(id, s.category_id)?;
+        store.put_family_shares(ShareOf::Charge(id), &store.family_shares(ShareOf::Subscription(s.id))?)?;
         Posted::External(id)
     } else {
         if link.is_some() && (s.account_id.is_none() || s.amount >= 0) {
@@ -159,6 +162,8 @@ fn carried_next_date(old: &Recurrence, old_next: NaiveDate, rule: &Recurrence) -
 /// Creates (`id` None) or edits a schedule from a draft; returns its id.
 pub fn save_schedule(store: &mut Store, id: Option<Id>, draft: &ScheduleDraft) -> Result<Id> {
     store.transaction(|store| {
+        // A family subscription has its own editor, which keeps its payer and split consistent.
+        if id.map(|id| store.family_schedule(id)).transpose()?.flatten().is_some() { return Err(ServiceError::NotFound); }
         let payee_id = store.find_or_create_payee(&draft.payee)?;
         let existing = match id { Some(id) => Some(store.get_schedule(id)?.ok_or(ServiceError::NotFound)?), None => None };
         let schedule = apply_draft(existing, payee_id, draft);

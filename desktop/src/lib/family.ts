@@ -1,3 +1,6 @@
+import { parseCents } from "./quick-parse.ts";
+import type { FamilyShare, FamilySplit } from "./api";
+
 export type FamilyPayment = { kind: "personal"; accountId: number } | { kind: "external"; cardId: number };
 
 export function familyPayment(value: string): FamilyPayment | null {
@@ -30,4 +33,32 @@ export function validateFamilyAlias(value: string, cards: readonly { id?: number
 /** What was paid with your own money for them and has not come back; mirrors `family_owed` in finanzas-core. */
 export function familyOwed(charges: { entryId: number | null; reimbursedDate: string | null; amount: number }[]): number {
   return charges.reduce((total, c) => c.entryId !== null && !c.reimbursedDate ? total + c.amount : total, 0);
+}
+
+/** What the split form holds: your part, the others' parts by member and your category. */
+export interface SplitForm { mine: string; others: Record<number, string>; categoryId: string }
+export const emptySplit = (): SplitForm => ({ mine: "", others: {}, categoryId: "" });
+
+export function splitForm(value: FamilySplit): SplitForm {
+  const text = (cents: number) => (cents / 100).toFixed(2);
+  return {
+    mine: text(value.shares.find(s => s.memberId === null)?.amount ?? 0).replace(/^0\.00$/, ""),
+    others: Object.fromEntries(value.shares.flatMap(s => s.memberId === null ? [] : [[s.memberId, text(s.amount)]])),
+    categoryId: value.categoryId === null ? "" : String(value.categoryId),
+  };
+}
+
+/** Empty parts are left out. Throws a message for the user when the parts are wrong or exceed `total`. */
+export function parseSplit(form: SplitForm, payerId: number, total: number): FamilySplit {
+  const parts: [number | null, string][] = [[null, form.mine], ...Object.entries(form.others).map(([id, v]): [number, string] => [Number(id), v])];
+  const shares: FamilyShare[] = [];
+  for (const [memberId, raw] of parts) {
+    if (!raw.trim() || memberId === payerId) continue;
+    const amount = parseCents(raw);
+    if (amount === null || amount < 0) throw new Error("Escribe importes válidos en el reparto.");
+    if (amount > 0) shares.push({ memberId, amount });
+  }
+  if (shares.reduce((sum, s) => sum + s.amount, 0) > total) throw new Error("El reparto suma más que el importe.");
+  const mine = shares.some(s => s.memberId === null);
+  return { categoryId: mine && form.categoryId ? Number(form.categoryId) : null, shares };
 }

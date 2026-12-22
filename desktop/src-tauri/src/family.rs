@@ -7,6 +7,7 @@ pub struct FamilyDetails {
     cards: Vec<FamilyCard>,
     charges: Vec<FamilyCharge>,
     subscriptions: Vec<service::FamilySubscription>,
+    covered: Vec<service::FamilyCovered>,
 }
 
 #[tauri::command(async)]
@@ -20,6 +21,7 @@ pub fn family_details(state: State<'_, AppState>, member_id: i64) -> Result<Fami
         cards: s.family_cards(member_id).map_err(|e| e.to_string())?,
         charges: s.family_charges(member_id).map_err(|e| e.to_string())?,
         subscriptions: service::family_subscriptions(s, member_id).map_err(|e| e.to_string())?,
+        covered: service::family_covered(s, member_id).map_err(|e| e.to_string())?,
     }))
 }
 
@@ -98,6 +100,11 @@ fn changed<T>(state: &State<'_, AppState>, work: impl FnOnce(&mut finanzas_core:
     let value = state.with_store(|s| work(s).map_err(|e| e.to_string()))?;
     state.changed();
     Ok(value)
+}
+
+#[tauri::command(async)]
+pub fn add_family_cash(state: State<'_, AppState>, member_id: i64, alias: String) -> Result<FamilyCard, String> {
+    changed(&state, |s| service::add_family_cash(s, member_id, &alias))
 }
 
 #[tauri::command(async)]

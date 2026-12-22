@@ -27,3 +27,57 @@ fn family_can_be_managed_end_to_end() {
     call(&mut db, "delete_family_member", &json!({"id": mom}), today).unwrap();
     assert_eq!(call(&mut db, "list_family", &json!({}), today).unwrap(), json!([]));
 }
+
+#[test]
+fn a_shared_expense_can_be_written_and_read() {
+    let mut db = Store::open_in_memory().unwrap();
+    let today = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+    let mut run = |name: &str, args: serde_json::Value| call(&mut db, name, &args, today);
+    let mom = run("save_family_member", json!({"name": "Mamá"})).unwrap()["id"].clone();
+    let brother = run("save_family_member", json!({"name": "Hermano"})).unwrap()["id"].clone();
+    let group = run("save_category_group", json!({"name": "Salud"})).unwrap()["id"].clone();
+    let gym = run("create_category", json!({"groupId": group, "name": "Gym"})).unwrap()["id"].clone();
+    assert!(run("save_family_card", json!({"memberId": mom, "alias": "Cartera", "cash": true, "lastFour": "0042"})).is_err());
+    let cash = run("save_family_card", json!({"memberId": mom, "alias": "Cartera Mamá", "cash": true})).unwrap();
+    assert_eq!(cash["cash"], true);
+
+    let shares = json!([{"memberId": null, "amount": 550}, {"memberId": brother, "amount": 550}]);
+    let draft = json!({"memberId": mom, "name": "Gym", "amount": 1100, "cardId": cash["id"], "start": "2026-12-15", "shares": shares, "categoryId": gym});
+    let sub = run("save_family_subscription", draft.clone()).unwrap();
+    assert_eq!((sub["shares"].to_string(), &sub["categoryId"]), (json!([{"amount":550.0,"memberId":null},{"amount":550.0,"memberId":brother}]).to_string(), &gym));
+    let mut edit = draft; edit["id"] = sub["id"].clone();
+    edit.as_object_mut().unwrap().remove("shares"); edit.as_object_mut().unwrap().remove("categoryId");
+    assert_eq!(run("save_family_subscription", edit).unwrap()["shares"], sub["shares"], "omitting the split keeps it");
+
+    let charge = run("post_family_subscription", json!({"memberId": mom, "id": sub["id"]})).unwrap();
+    assert_eq!((&charge["shares"], &charge["categoryId"], &charge["ownMoney"]), (&sub["shares"], &gym, &json!(false)));
+    let subs = run("get_subscriptions", json!({})).unwrap();
+    assert_eq!((&subs["monthly"], &subs["coveredMonthly"], &subs["subscriptions"][0]["covered"]), (&json!(0.0), &json!(550.0), &json!(550.0)));
+    let report = run("get_report", json!({})).unwrap();
+    assert_eq!((&report["months"][11]["spending"], &report["months"][11]["covered"], &report["categories"][0]["covered"]), (&json!(0.0), &json!(550.0), &json!(550.0)));
+    let family = run("list_family", json!({})).unwrap();
+    assert_eq!((&family[0]["owes"], family[1]["covered"].as_array().unwrap().len()), (&json!(0.0), 2));
+
+    let edit = |shares| json!({"memberId": mom, "id": charge["id"], "name": "Gym", "amount": 1100, "shares": shares});
+    assert!(run("save_family_charge", edit(json!([{"amount": 5}]))).is_err());
+    let cleared = run("save_family_charge", edit(json!([]))).unwrap();
+    assert_eq!((&cleared["shares"], &cleared["categoryId"]), (&json!([]), &gym), "only the key given changes");
+}
+
+#[test]
+fn save_schedule_cannot_touch_a_family_subscription_nor_stop_automatic_payments() {
+    let mut db = Store::open_in_memory().unwrap();
+    let today = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+    let bank = format!("Account/p{}", service::create_account(&mut db, "Banco", false, Some(100_000), today, None).unwrap().id);
+    let mut run = |name: &str, args: serde_json::Value| call(&mut db, name, &args, today);
+    let mom = run("save_family_member", json!({"name": "Mamá"})).unwrap()["id"].clone();
+    let card = run("save_family_card", json!({"memberId": mom, "alias": "Visa"})).unwrap()["id"].clone();
+    let sub = run("save_family_subscription", json!({"memberId": mom, "cardId": card, "name": "Gym", "amount": 1100, "start": "2026-12-21", "shares": [{"memberId": null, "amount": 700}]})).unwrap();
+    let before = run("list_family", json!({})).unwrap();
+
+    let error = run("save_schedule", json!({"id": sub["id"], "name": "Gym", "amount": -500, "accountId": bank, "start": "2026-12-21", "autoPost": true})).unwrap_err();
+    assert_eq!(error.0, "id: not found");
+    assert_eq!(run("list_family", json!({})).unwrap(), before);
+    run("save_schedule", json!({"name": "Renta", "amount": -10, "accountId": bank, "start": "2026-12-01", "autoPost": true})).unwrap();
+    assert_eq!(run("list_accounts", json!({})).unwrap()[0]["balance"], 990.0);
+}

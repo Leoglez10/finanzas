@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { familyPayment, familyPaymentKey, familyMonthTotal, validateFamilyAlias } from "../src/lib/family.ts";
+import { emptySplit, familyPayment, familyPaymentKey, familyMonthTotal, parseSplit, splitForm, validateFamilyAlias } from "../src/lib/family.ts";
 
 test("same numeric id remains distinct across personal and external payment menus", () => {
   assert.deepEqual(familyPayment("personal:2"), { kind: "personal", accountId: 2 });
@@ -30,4 +30,17 @@ test("card aliases are trimmed and unique within the selected family member", ()
   assert.equal(validateFamilyAlias(" Banco ", [{ id: 7, alias: "Banco" }], 7), "Banco");
   assert.throws(() => validateFamilyAlias(" Banco ", [{ id: 8, alias: "Banco" }], 7), /ya tiene una tarjeta/);
   assert.throws(() => validateFamilyAlias("  ", []), /Escribe un alias/);
+});
+
+test("a split keeps its parts through the form and leaves out empty ones", () => {
+  const saved = { categoryId: 4, shares: [{ memberId: null, amount: 55_000 }, { memberId: 2, amount: 55_000 }] };
+  assert.deepEqual(parseSplit(splitForm(saved), 1, 110_000), saved);
+  assert.deepEqual(parseSplit({ mine: "", others: { 2: " ", 1: "50" }, categoryId: "4" }, 1, 110_000), { categoryId: null, shares: [] });
+  assert.deepEqual(parseSplit(emptySplit(), 1, 100), { categoryId: null, shares: [] });
+});
+
+test("a split cannot exceed the amount or hold something that is not money", () => {
+  assert.throws(() => parseSplit({ mine: "600", others: { 2: "600" }, categoryId: "" }, 1, 110_000), /más que el importe/);
+  assert.throws(() => parseSplit({ mine: "abc", others: {}, categoryId: "" }, 1, 110_000), /importes válidos/);
+  assert.throws(() => parseSplit({ mine: "-5", others: {}, categoryId: "" }, 1, 110_000), /importes válidos/);
 });

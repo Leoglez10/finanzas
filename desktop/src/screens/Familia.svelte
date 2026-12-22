@@ -3,10 +3,11 @@
   import Topbar from "../components/Topbar.svelte";
   import Kpi from "../components/Kpi.svelte";
   import Icon from "../components/Icon.svelte";
+  import FamilySplit from "../components/FamilySplit.svelte";
   import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
-  import { familyPayment, familyMonthTotal, familyOwed, validateFamilyAlias, duplicateCard } from "../lib/family";
+  import { emptySplit, familyPayment, parseSplit, splitForm, familyMonthTotal, familyOwed, validateFamilyAlias, duplicateCard } from "../lib/family";
   import { cardLabel, parseLastFour } from "../lib/card-number";
   import { money } from "../lib/format";
   import { parseCents } from "../lib/quick-parse";
@@ -19,6 +20,8 @@
   let alias = $state("");
   let lastFour = $state("");
   let editingCardId = $state<number | null>(null);
+  let cash = $state(false);
+  let split = $state(emptySplit());
   let concept = $state("");
   let method = $state("");
   let amount = $state("");
@@ -33,6 +36,7 @@
     if (editor !== next && (next === "expense" || next === "subscription")) {
       frequency = "monthly";
       autoPost = false;
+      split = emptySplit();
     }
     editorTrigger = trigger;
     editor = next;
@@ -48,6 +52,8 @@
     editingCardId = null;
     editingMember = false;
     editingCharge = null;
+    cash = false;
+    split = emptySplit();
     frequency = "monthly";
     autoPost = false;
     date = today;
@@ -91,6 +97,7 @@
     void openEditor("charge", trigger);
     editingCharge = charge;
     concept = charge.name; date = charge.date; amount = (charge.amount / 100).toFixed(2);
+    split = splitForm(charge);
     reimburseAccount = "";
   }
   function saveCharge(event: SubmitEvent) {
@@ -101,7 +108,8 @@
       const cents = parseCents(amount);
       if (!concept.trim()) throw new Error("Escribe el concepto.");
       if (!cents || cents <= 0) throw new Error("Escribe un importe mayor que cero.");
-      await api.updateFamilyCharge(id, charge.id, { date, name: concept.trim(), amount: cents });
+      await api.updateFamilyCharge(id, charge.id, { date, name: concept.trim(), amount: cents,
+        ...(charge.entryId === null ? { split: parseSplit(split, id, cents) } : {}) });
       notice = "Gasto actualizado";
       await closeEditor();
       await refresh();
@@ -133,6 +141,7 @@
   const accounts = $derived(app.accounts.filter(account => !account.closed));
   const monthTotal = $derived(familyMonthTotal(details?.charges ?? [], today.slice(0, 7)));
   const frequencies: Record<api.Frequency, string> = { daily: "Diaria", weekly: "Semanal", monthly: "Mensual", yearly: "Anual" };
+  const parts = (shares: api.FamilyShare[]) => shares.map(s => `${s.memberId === null ? "Tú" : members.find(m => m.id === s.memberId)?.name ?? "Familiar"} ${money(s.amount)}`).join(" · ");
   const dateLabel = (value: string) => value.split("-").reverse().join("/");
 
   function openSubscription(subscription: api.FamilySubscription, trigger: HTMLButtonElement) {
@@ -256,17 +265,17 @@
     if (id === undefined) return;
     void run(async () => {
       const label = validateFamilyAlias(alias, details?.cards ?? [], editingCardId ?? undefined);
-      const digits = parseLastFour(lastFour);
+      const digits = cash ? null : parseLastFour(lastFour);
       const card = editingCardId === null
-        ? await api.addFamilyCard(id, label, digits)
+        ? cash ? await api.addFamilyCash(id, label) : await api.addFamilyCard(id, label, digits)
         : await api.updateFamilyCard(id, editingCardId, label, digits);
       if (details) details.cards = editingCardId === null
         ? [...details.cards, card]
         : details.cards.map(existing => existing.id === card.id ? card : existing);
       if (editingCardId === null) method = `external:${card.id}`;
       notice = editingCardId === null
-        ? `Tarjeta «${card.alias}» guardada y seleccionada como método de pago.`
-        : `Tarjeta «${card.alias}» actualizada.`;
+        ? `«${card.alias}» se guardó y quedó seleccionado como método de pago.`
+        : `«${card.alias}» se actualizó.`;
       await closeEditor();
     });
   }
@@ -276,6 +285,7 @@
     alias = card.alias;
     lastFour = card.lastFour ?? "";
     editingCardId = card.id;
+    cash = card.cash;
   }
 
   function addItem(event: SubmitEvent) {
@@ -291,7 +301,7 @@
       const cents = parseCents(amount);
       if (!cents || cents <= 0) throw new Error("Escribe un importe mayor que cero.");
       if (!payment) throw new Error("Selecciona un método de pago.");
-      const draft = { name: draftName, amount: cents, payment };
+      const draft = { name: draftName, amount: cents, payment, ...(payment.kind === "external" ? { split: parseSplit(split, id, cents) } : {}) };
       if (draftKind === "expense") await api.addFamilyCharge(id, { ...draft, date: draftDate });
       else await api.addFamilySubscription(id, { ...draft, start: draftDate, frequency, autoPost });
       concept = amount = "";
@@ -358,17 +368,17 @@
       <button class="btn ghost" type="button" disabled={busy} onclick={e => editMember(e.currentTarget)}><Icon name="edit" /> Editar</button>
       {#if details}
         <button class="btn" type="button" disabled={busy} aria-expanded={editor === "card"}
-          onclick={e => { editingCardId = null; alias = lastFour = ""; openEditor("card", e.currentTarget); }}><Icon name="card" /> Tarjeta externa</button>
+          onclick={e => { editingCardId = null; cash = false; alias = lastFour = ""; openEditor("card", e.currentTarget); }}><Icon name="card" /> Tarjeta o efectivo</button>
       {/if}
     </div>
     {#if details}
       <div class="cards-summary">
-        <span class="muted">Tarjetas externas ({details.cards.length})</span>
+        <span class="muted">Tarjetas y efectivo ({details.cards.length})</span>
         {#each details.cards as card (card.id)}
           <button class="card-alias card-edit" type="button" disabled={busy} aria-label={`Editar ${cardLabel(card.alias, card.lastFour)}`}
-            onclick={event => editCard(card, event.currentTarget)}><Icon name="card" />{cardLabel(card.alias, card.lastFour)}</button>
+            onclick={event => editCard(card, event.currentTarget)}><Icon name={card.cash ? "wallet" : "card"} />{cardLabel(card.alias, card.lastFour)}</button>
         {:else}
-          <span class="muted">Sin tarjetas guardadas</span>
+          <span class="muted">Sin tarjetas ni efectivo guardados</span>
         {/each}
       </div>
     {/if}
@@ -383,7 +393,7 @@
 {#if editor !== null}
   <section class="card editor" aria-labelledby="family-editor-title">
     <div class="card-h">
-      <h2 id="family-editor-title">{editor === "expense" ? "Registrar gasto" : editor === "subscription" ? "Nueva suscripción" : editor === "charge" ? "Editar gasto" : editor === "member" ? (editingMember ? "Editar familiar" : "Agregar familiar") : editingCardId === null ? "Agregar tarjeta externa" : "Editar tarjeta externa"}</h2>
+      <h2 id="family-editor-title">{editor === "expense" ? "Registrar gasto" : editor === "subscription" ? "Nueva suscripción" : editor === "charge" ? "Editar gasto" : editor === "member" ? (editingMember ? "Editar familiar" : "Agregar familiar") : editingCardId === null ? "Agregar tarjeta o efectivo" : cash ? "Editar efectivo" : "Editar tarjeta externa"}</h2>
     </div>
     {#if error}<p id="family-error" class="err" role="alert">{error}</p>{/if}
     {#if editor === "member" || editor === "card"}
@@ -393,21 +403,30 @@
             <input class="input" bind:this={editorInput} id="family-name" name="name" bind:value={name} maxlength="80" placeholder="Ej. Mamá" required />
           </label>
         {:else}
-          <label class="field narrow" for="family-card">Alias de la tarjeta
-            <input class="input" bind:this={editorInput} id="family-card" name="alias" aria-invalid={error && !error.includes("últimos 4 dígitos") ? "true" : undefined} aria-describedby={error ? "family-card-hint family-error" : "family-card-hint"} oninput={() => error = ""} bind:value={alias} maxlength="80" placeholder="Ej. Tarjeta de mamá" required />
-            <small id="family-card-hint">Usa un nombre que reconozcas. No escribas el número completo.</small>
+          {#if editingCardId === null}
+            <label class="field narrow" for="family-card-kind">Tipo
+              <select class="input" id="family-card-kind" value={cash ? "cash" : "card"} onchange={e => cash = e.currentTarget.value === "cash"}>
+                <option value="card">Tarjeta</option><option value="cash">Efectivo</option>
+              </select>
+            </label>
+          {/if}
+          <label class="field narrow" for="family-card">{cash ? "Nombre" : "Alias de la tarjeta"}
+            <input class="input" bind:this={editorInput} id="family-card" name="alias" aria-invalid={error && !error.includes("últimos 4 dígitos") ? "true" : undefined} aria-describedby={error ? "family-card-hint family-error" : "family-card-hint"} oninput={() => error = ""} bind:value={alias} maxlength="80" placeholder={cash ? "Ej. Cartera de mamá" : "Ej. Tarjeta de mamá"} required />
+            <small id="family-card-hint">{cash ? "Usa un nombre que reconozcas." : "Usa un nombre que reconozcas. No escribas el número completo."}</small>
           </label>
+          {#if !cash}
           <label class="field narrow" for="family-card-last-four">Últimos 4 dígitos (opcional)
             <input class="input num" id="family-card-last-four" name="lastFour" inputmode="numeric" autocomplete="off"
               aria-invalid={error.includes("últimos 4 dígitos") ? "true" : undefined} aria-describedby={error.includes("últimos 4 dígitos") ? "family-card-last-four-hint family-error" : "family-card-last-four-hint"}
               oninput={() => error = ""} bind:value={lastFour} placeholder="Ej. 0042" />
             <small id="family-card-last-four-hint">Solo los cuatro dígitos finales; puedes dejarlo vacío.</small>
           </label>
+          {/if}
         {/if}
         <div class="family-actions form-actions">
           {#if editor === "member" && editingMember}<button class="btn ghost" type="button" disabled={busy} onclick={removeMember}><Icon name="trash" /> Eliminar familiar</button>{/if}
           <button class="btn ghost" type="button" disabled={busy} onclick={closeEditor}>Cancelar</button>
-          <button class="btn primary" type="submit" disabled={busy}>{editor === "member" ? "Guardar familiar" : editingCardId === null ? "Guardar tarjeta externa" : "Guardar cambios"}</button>
+          <button class="btn primary" type="submit" disabled={busy}>{editor === "member" ? "Guardar familiar" : editingCardId === null ? "Guardar" : "Guardar cambios"}</button>
         </div>
       </form>
     {:else if editor === "charge" && editingCharge}
@@ -425,6 +444,7 @@
             </label>
           {/if}
         </div>
+        {#if editingCharge.entryId === null && memberId !== undefined}<FamilySplit bind:form={split} payerId={memberId} {amount} disabled={busy} />{/if}
         <div class="family-actions form-actions">
           <button class="btn ghost" type="button" disabled={busy} onclick={removeCharge}><Icon name="trash" /> Eliminar</button>
           {#if editingCharge.entryId !== null}
@@ -450,13 +470,14 @@
                 </optgroup>
               {/if}
               {#if details.cards.length}
-                <optgroup label="Tarjetas del familiar">
+                <optgroup label="Tarjetas y efectivo del familiar">
                   {#each details.cards as card (card.id)}<option value={`external:${card.id}`}>{cardLabel(card.alias, card.lastFour)}</option>{/each}
                 </optgroup>
               {/if}
             </select>
           </label>
         </div>
+        {#if method.startsWith("external:") && memberId !== undefined}<FamilySplit bind:form={split} payerId={memberId} {amount} disabled={busy} />{/if}
         {#if editor === "subscription"}
           <div class="family-actions recurrence">
             <label class="field" for="family-frequency">Frecuencia
@@ -470,7 +491,7 @@
             </div>
           </div>
         {/if}
-        {#if !accounts.length && !details.cards.length}<p class="muted">Agrega una tarjeta externa o crea una cuenta para elegir el método de pago.</p>{/if}
+        {#if !accounts.length && !details.cards.length}<p class="muted">Agrega una tarjeta o efectivo del familiar, o crea una cuenta para elegir el método de pago.</p>{/if}
         <div class="family-actions form-actions">
           <button class="btn ghost" type="button" disabled={busy} onclick={closeEditor}>Cancelar</button>
           <button class="btn primary" type="submit" disabled={busy || (!accounts.length && !details.cards.length)}>{editor === "expense" ? "Registrar gasto" : "Guardar suscripción"}</button>
@@ -505,6 +526,7 @@
               <p class="meta">{subscription.paymentLabel}{subscription.frequency ? ` · ${frequencies[subscription.frequency]}` : ""}
                 · {subscription.nextDate ? `Próximo cobro: ${dateLabel(subscription.nextDate)}` : "Sin próximo cobro"}
                 {subscription.autoPost && subscription.nextDate ? " · Registro automático" : ""}</p>
+              {#if subscription.shares.length}<p class="meta">{parts(subscription.shares)}</p>{/if}
             </div>
             <b class="num">{money(subscription.amount)}</b>
             {#if subscription.nextDate}
@@ -527,7 +549,8 @@
           <li class="row family-row">
             <span class="merchant"><Icon name="card" /></span>
             <div class="grow"><p class="title"><button class="subscription-open" type="button" disabled={busy} aria-label={`Editar ${charge.name}`} onclick={e => editCharge(charge, e.currentTarget)}>{charge.name}</button></p>
-              <p class="meta">{dateLabel(charge.date)} · {charge.paymentLabel}{charge.entryId === null ? " · Externo" : ""}{charge.reimbursedDate ? ` · Te pagó el ${dateLabel(charge.reimbursedDate)}` : ""}</p></div>
+              <p class="meta">{dateLabel(charge.date)} · {charge.paymentLabel}{charge.entryId === null ? " · Externo" : ""}{charge.reimbursedDate ? ` · Te pagó el ${dateLabel(charge.reimbursedDate)}` : ""}</p>
+              {#if charge.shares.length}<p class="meta">{parts(charge.shares)}</p>{/if}</div>
             <b class="num">{money(charge.amount)}</b>
             {#if charge.entryId !== null && !charge.reimbursedDate}<button class="btn sm ghost" type="button" disabled={busy} onclick={e => editCharge(charge, e.currentTarget)} aria-label={`Marcar ${charge.name} como pagado`}>Me lo pagó</button>{/if}
           </li>
@@ -535,6 +558,22 @@
       </ul>
     {:else}<p class="muted">Todavía no hay gastos registrados.</p>{/if}
   </section>
+
+  {#if details.covered.length}
+    <section class="card" aria-labelledby="family-covered-title">
+      <div class="card-h"><h2 id="family-covered-title">Lo que le cubren</h2></div>
+      <ul class="list family-list">
+        {#each details.covered as c, i (i)}
+          <li class="row family-row">
+            <span class="merchant"><Icon name={c.subscription ? "repeat" : "card"} /></span>
+            <div class="grow"><p class="title">{c.name}</p>
+              <p class="meta">Cubierto por {c.payer}{c.date ? ` · ${c.subscription ? "Próximo cobro: " : ""}${dateLabel(c.date)}` : ""} · Total {money(c.total)}</p></div>
+            <b class="num">{money(c.amount)}</b>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 {/if}
 
 {#if selectedSubscription && memberId !== undefined}

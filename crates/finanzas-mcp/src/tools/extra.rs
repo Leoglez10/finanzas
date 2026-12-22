@@ -23,17 +23,17 @@ pub(super) fn specs() -> Vec<ToolSpec> {
             json!({"extraPayment":{"type":"number","minimum":0}}), &[], true, false),
         spec("save_family_member", "Add a family member, or rename one when id is supplied.", json!({"id":text("FamilyMember id"),"name":text("Name")}), &["name"], false, false),
         spec("delete_family_member", "Delete a family member who has no charges, cards or subscriptions.", json!({"id":text("FamilyMember id")}), &["id"], false, true),
-        spec("save_family_card", "Add a family member's own card, or edit one when id is supplied (omitting lastFour clears it).",
-            json!({"memberId":text("FamilyMember id"),"id":text("FamilyCard id"),"alias":text("Name of the card; never the full number"),"lastFour":text("Last four digits")}), &["memberId","alias"], false, false),
+        spec("save_family_card", "Add a family member's own card, or their cash with cash=true, or edit one when id is supplied (omitting lastFour clears it).",
+            json!({"cash":{"type":"boolean","description":"New entry is their cash, not a card (default false); it has no digits and cannot change later"},"memberId":text("FamilyMember id"),"id":text("FamilyCard id"),"alias":text("Name of the card; never the full number"),"lastFour":text("Last four digits")}), &["memberId","alias"], false, false),
         spec("delete_family_card", "Delete a family card with no charges or subscriptions.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCard id")}), &["memberId","id"], false, true),
-        spec("save_family_charge", "Record a family member's expense, paid with your own account (accountId, creates the movement) or their card (cardId). With id, edits date, name and amount; how it was paid cannot change.",
-            json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"name":text("Concept"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"accountId":text("Your account"),"cardId":text("Their card")}),
+        spec("save_family_charge", "Record a family member's expense, paid with your own account (accountId, creates the movement) or their card (cardId). With id, edits date, name and amount; how it was paid cannot change. When their card or cash pays, shares and categoryId say whose it is; omitted in an edit, the current ones stay.",
+            json!({"shares":shares_schema(),"categoryId":{"type":["string","null"],"description":"Category of your part"},"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"name":text("Concept"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"accountId":text("Your account"),"cardId":text("Their card")}),
             &["memberId","name","amount"], false, false),
         spec("delete_family_charge", "Delete a family expense together with the movements it recorded.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id")}), &["memberId","id"], false, true),
         spec("set_family_reimbursed", "Mark that a family member paid an expense back (with accountId, also records the money coming in). paid=false undoes it.",
             json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"paid":{"type":"boolean","default":true},"date":date,"accountId":text("Account the money reached")}), &["memberId","id"], false, true),
-        spec("get_subscriptions", "Every recurring payment with its monthly and yearly cost, next date and the previous price when it changed. Totals count only what your own money pays.", json!({}), &[], true, false),
-        spec("get_report", "Twelve months of income, spending and net worth, plus the chosen month against the one before by category, and by payee. Transfers and opening balances are left out.",
+        spec("get_subscriptions", "Every recurring payment with its monthly and yearly cost, next date and the previous price when it changed. Totals count only what your own money pays; covered is your part of what a family member pays, and coveredMonthly their sum per month.", json!({}), &[], true, false),
+        spec("get_report", "Twelve months of income, spending and net worth, plus the chosen month against the one before by category, and by payee. Transfers and opening balances are left out. covered is your part of what family members paid: it is not in spending or current, so your cost of living is both added.",
             json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
         spec("get_calendar", "Card cut and due days, loan payments and scheduled movements of a month.", json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
         spec("restore_wish", "Take a wish out of the archive (its reservation is not brought back). A completed goal cannot be restored.", json!({"id":text("Wish id")}), &["id"], false, false),
@@ -136,11 +136,15 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
             let member = member_id(a, store)?;
             let alias = a.required_string("alias")?;
             let digits = a.optional_string("lastFour")?;
+            let cash = a.bool("cash")?;
             let card = match a.id("id", "FamilyCard")? {
+                Some(_) if cash.is_some() => return Err(ToolError("cash: only when adding".into())),
+                None if cash == Some(true) && digits.is_some() => return Err(ToolError("lastFour: cash has no digits".into())),
+                None if cash == Some(true) => service::add_family_cash(store, member, alias).map_err(err)?,
                 Some(n) => service::update_family_card(store, member, n, alias, digits).map_err(missing("id"))?,
                 None => service::add_family_card(store, member, alias, digits).map_err(err)?,
             };
-            json!({"id": id("FamilyCard", card.id), "alias": card.alias})
+            json!({"id": id("FamilyCard", card.id), "alias": card.alias, "cash": card.cash})
         }
         "delete_family_card" => {
             let member = member_id(a, store)?;
@@ -153,11 +157,14 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
             let name = a.required_string("name")?.to_owned();
             let amount = a.cents("amount")?;
             let date = a.optional_date("date")?;
-            let charge = match a.id("id", "FamilyCharge")? {
+            let editing = a.id("id", "FamilyCharge")?;
+            let split = split(a, || Ok(store.family_charges(member).map_err(err)?.into_iter().find(|c| Some(c.id) == editing)
+                .map(|c| service::Split { category_id: c.category_id, shares: c.shares })))?;
+            let charge = match editing {
                 Some(n) => {
                     // Without a date the charge keeps its own.
                     let date = date.or_else(|| store.family_charges(member).ok()?.into_iter().find(|c| c.id == n).map(|c| c.date)).unwrap_or(today);
-                    service::update_family_charge(store, member, n, service::ChargeEdit { date, name, amount }).map_err(missing("id"))?
+                    service::update_family_charge(store, member, n, service::ChargeEdit { date, name, amount, split }).map_err(missing("id"))?
                 }
                 None => {
                     let payment = match (a.id("accountId", "Account")?, a.id("cardId", "FamilyCard")?) {
@@ -165,7 +172,7 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
                         (None, Some(card_id)) => service::FamilyPayment::External { card_id },
                         _ => return Err(ToolError("give exactly one of accountId or cardId".into())),
                     };
-                    service::add_family_charge(store, member, service::FamilyChargeDraft { date: date.unwrap_or(today), name, amount, payment }).map_err(missing("accountId"))?
+                    service::add_family_charge(store, member, service::FamilyChargeDraft { split, date: date.unwrap_or(today), name, amount, payment }).map_err(missing("accountId"))?
                 }
             };
             charge_json(&charge)
@@ -187,14 +194,15 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
         "get_subscriptions" => {
             let list = service::subscriptions(store).map_err(err)?;
             let total = |f: fn(&service::SubscriptionView) -> i64| dec(list.iter().filter(|s| s.mine).map(f).sum());
-            json!({"monthly": total(|s| s.monthly), "yearly": total(|s| s.yearly), "subscriptions": list.iter().map(|s| json!({"id":id("Schedule",s.schedule_id),"name":s.name,
+            json!({"monthly": total(|s| s.monthly), "yearly": total(|s| s.yearly), "coveredMonthly": dec(list.iter().map(|s| s.covered_monthly).sum()), "subscriptions": list.iter().map(|s| json!({"id":id("Schedule",s.schedule_id),"name":s.name,
                 "amount":dec(s.amount),"monthly":dec(s.monthly),"yearly":dec(s.yearly),"nextDate":s.next_date.map(|d| d.to_string()),"account":s.account,
-                "previousAmount":s.previous.map(dec),"familyMember":s.member,"paidByYou":s.mine})).collect::<Vec<_>>()})
+                "previousAmount":s.previous.map(dec),"familyMember":s.member,"paidByYou":s.mine,"covered":dec(s.covered)})).collect::<Vec<_>>()})
         }
         "get_report" => {
             let report = service::report(store, month_day(a, today)?).map_err(err)?;
-            json!({"months": report.months.iter().map(|m| json!({"month":m.month,"income":dec(m.income),"spending":dec(m.spending),"netWorth":dec(m.net_worth)})).collect::<Vec<_>>(),
-                "categories": report.categories.iter().map(|c| json!({"name":c.name,"current":dec(c.current),"previous":dec(c.previous)})).collect::<Vec<_>>(),
+            json!({"coveredBy": report.covered_by.iter().map(|c| json!({"name":c.name,"amount":dec(c.amount)})).collect::<Vec<_>>(),
+                "months": report.months.iter().map(|m| json!({"month":m.month,"income":dec(m.income),"spending":dec(m.spending),"netWorth":dec(m.net_worth),"covered":dec(m.covered)})).collect::<Vec<_>>(),
+                "categories": report.categories.iter().map(|c| json!({"name":c.name,"current":dec(c.current),"previous":dec(c.previous),"covered":dec(c.covered),"previousCovered":dec(c.previous_covered)})).collect::<Vec<_>>(),
                 "payees": report.payees.iter().map(|p| json!({"name":p.name,"amount":dec(p.amount),"count":p.count})).collect::<Vec<_>>()})
         }
         "get_calendar" => {
@@ -241,7 +249,33 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
 
 pub(super) fn charge_json(c: &finanzas_core::store::FamilyCharge) -> Value {
     json!({"id":id("FamilyCharge",c.id),"date":c.date.to_string(),"name":c.name,"amount":dec(c.amount),"paidWith":c.payment_label,
-        "ownMoney":c.entry_id.is_some(),"reimbursedDate":c.reimbursed_date.map(|d| d.to_string())})
+        "ownMoney":c.entry_id.is_some(),"reimbursedDate":c.reimbursed_date.map(|d| d.to_string()),
+        "categoryId":oid("Category",c.category_id),"shares":shares_json(&c.shares)})
+}
+
+pub(super) fn shares_schema() -> Value {
+    json!({"type":"array","description":"Fixed parts of the amount; the rest belongs to whoever pays. [] removes the split.","items":{"type":"object","additionalProperties":false,
+        "properties":{"memberId":{"type":["string","null"],"description":"FamilyMember id; null is you"},"amount":{"type":"number","exclusiveMinimum":0}},"required":["memberId","amount"]}})
+}
+pub(super) fn shares_json(shares: &[finanzas_core::store::FamilyShare]) -> Value {
+    json!(shares.iter().map(|s| json!({"memberId":oid("FamilyMember",s.member_id),"amount":dec(s.amount)})).collect::<Vec<_>>())
+}
+/// The split the call asks for. The key that is missing keeps its `current` value; with neither, nothing changes.
+pub(super) fn split(a: &Args, current: impl FnOnce() -> Result<Option<service::Split>, ToolError>) -> Result<Option<service::Split>, ToolError> {
+    let (shares, category) = (a.0.get("shares"), a.0.get("categoryId"));
+    if shares.is_none() && category.is_none() { return Ok(None); }
+    let mut split = current()?.unwrap_or_default();
+    if category.is_some() { split.category_id = a.id("categoryId", "Category")?; }
+    if let Some(list) = shares {
+        let list = list.as_array().ok_or_else(|| ToolError("shares: expected an array".into()))?;
+        split.shares = list.iter().map(|v| {
+            // Guessing that a part without memberId is yours would hide a mistake.
+            if v.get("memberId").is_none() { return Err(ToolError("shares: memberId is required (null is you)".into())); }
+            let s = Args(v);
+            Ok(finanzas_core::store::FamilyShare { member_id: s.id("memberId", "FamilyMember")?, amount: s.cents("amount")? })
+        }).collect::<Result<_, _>>()?;
+    }
+    Ok(Some(split))
 }
 
 /// The first day of `month`, or today.

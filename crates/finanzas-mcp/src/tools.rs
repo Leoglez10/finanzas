@@ -55,8 +55,8 @@ pub fn specs() -> Vec<ToolSpec> {
         spec("tag_transaction", "Tag a transaction with a goal and optionally one of its line items, to compare spent with planned; wishId null removes the tag. Returns the transaction.", json!({"id":{"type":"string","description":"Transaction id"},"wishId":{"type":["string","null"]},"itemId":{"type":["string","null"],"description":"WishItem id of that goal"}}), &["id"], false, false),
         spec("get_overview", "Summary like the app's Resumen for the `months` months ending at `month` (default the current month): balances, income, expenses, savings rate compared with the same number of months before, spending per category and budget progress.", json!({"month":month.clone(),"months":{"type":"integer","minimum":1,"maximum":24,"description":"Months in the period (default 1)"}}), &[], true, false),
         spec("add_transactions", "Add up to 500 transactions at once, all or none (like the app's CSV import). Each item takes the add_transaction fields. Returns how many were added and the transactions.", json!({"transactions":{"type":"array","minItems":1,"maxItems":500,"items":{"type":"object","properties":{"accountId":{"type":"string"},"date":date.clone(),"amount":amount.clone(),"payee":{"type":"string"},"categoryId":{"type":"string"},"notes":{"type":"string"},"cleared":{"type":"boolean"}},"required":["accountId","date","amount"]}}}), &["transactions"], false, false),
-        spec("list_family", "List family members with their external cards, subscriptions, charges and what each one owes you. Amounts are positive.", json!({}), &[], true, false),
-        spec("save_family_subscription", "Create a family member's subscription, or replace one when id is supplied (omitted optional fields go back to their defaults). Paid with exactly one of accountId (own account) or cardId (the member's external card). A stopped subscription stays stopped. Returns the subscription.", json!({"memberId":{"type":"string","description":"FamilyMember id (see list_family)"},"id":{"type":"string","description":"Schedule id to replace"},"name":{"type":"string"},"amount":{"type":"number","description":"Positive decimal currency units, max 2 decimals"},"accountId":{"type":"string"},"cardId":{"type":"string"},"frequency":{"type":"string","enum":["daily","weekly","monthly","yearly"],"description":"Default monthly"},"start":{"type":"string","description":"YYYY-MM-DD first occurrence"},"autoPost":{"type":"boolean","description":"Record it automatically when due (default false)"}}), &["memberId","name","amount","start"], false, false),
+        spec("list_family", "List family members with their external cards, subscriptions, charges, what each one owes you and what other members cover for them. In shares, memberId null is you and what is not listed belongs to whoever pays. Amounts are positive.", json!({}), &[], true, false),
+        spec("save_family_subscription", "Create a family member's subscription, or replace one when id is supplied (omitted optional fields go back to their defaults). Paid with exactly one of accountId (own account) or cardId (the member's external card). A stopped subscription stays stopped. When their card or cash pays, shares and categoryId say whose it is; omitted, the current ones stay. Returns the subscription.", json!({"shares":extra::shares_schema(),"categoryId":{"type":["string","null"],"description":"Category of your part"},"memberId":{"type":"string","description":"FamilyMember id (see list_family)"},"id":{"type":"string","description":"Schedule id to replace"},"name":{"type":"string"},"amount":{"type":"number","description":"Positive decimal currency units, max 2 decimals"},"accountId":{"type":"string"},"cardId":{"type":"string"},"frequency":{"type":"string","enum":["daily","weekly","monthly","yearly"],"description":"Default monthly"},"start":{"type":"string","description":"YYYY-MM-DD first occurrence"},"autoPost":{"type":"boolean","description":"Record it automatically when due (default false)"}}), &["memberId","name","amount","start"], false, false),
         spec("delete_family_subscription", "Permanently delete a family member's subscription. Charges it already recorded stay. Returns the deleted subscription.", json!({"memberId":{"type":"string"},"id":{"type":"string","description":"Schedule id"}}), &["memberId","id"], false, true),
         spec("list_profiles", "List the profiles created in the app; pass one as `perfil` to any tool to use its data.", json!({}), &[], true, false),
     ];
@@ -180,7 +180,8 @@ fn frequency(a: &Args<'_>) -> Result<finanzas_core::Frequency, ToolError> {
 }
 fn subscription_json(s: service::FamilySubscription) -> Value {
     json!({"id":id("Schedule",s.id),"name":s.name,"amount":dec(s.amount),"paymentLabel":s.payment_label,"accountId":oid("Account",s.account_id),"cardId":oid("FamilyCard",s.card_id),
-        "frequency":s.frequency,"start":s.start.map(|d| d.to_string()),"nextDate":s.next_date.map(|d| d.to_string()),"autoPost":s.auto_post,"active":s.active})
+        "frequency":s.frequency,"start":s.start.map(|d| d.to_string()),"nextDate":s.next_date.map(|d| d.to_string()),"autoPost":s.auto_post,"active":s.active,
+        "categoryId":oid("Category",s.category_id),"shares":extra::shares_json(&s.shares)})
 }
 fn subscription(store: &Store, member: i64, n: i64) -> Result<Value, ToolError> {
     service::family_subscriptions(store, member).map_err(err)?.into_iter().find(|s| s.id == n).map(subscription_json).ok_or_else(|| ToolError("id: not found".into()))
@@ -398,10 +399,12 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
         "list_family" => {
             let mut members = Vec::new();
             for m in store.family_members().map_err(err)? {
-                let cards: Vec<_> = store.family_cards(m.id).map_err(err)?.into_iter().map(|c| json!({"id":id("FamilyCard",c.id),"alias":c.alias})).collect();
+                let cards: Vec<_> = store.family_cards(m.id).map_err(err)?.into_iter().map(|c| json!({"id":id("FamilyCard",c.id),"alias":c.alias,"cash":c.cash})).collect();
                 let subscriptions: Vec<_> = service::family_subscriptions(store, m.id).map_err(err)?.into_iter().map(subscription_json).collect();
                 let charges = store.family_charges(m.id).map_err(err)?;
-                members.push(json!({"id":id("FamilyMember",m.id),"name":m.name,"owes":dec(service::family_owed(&charges)),"cards":cards,"subscriptions":subscriptions,
+                let covered: Vec<_> = service::family_covered(store, m.id).map_err(err)?.into_iter().map(|c| json!({"name":c.name,"payer":c.payer,"amount":dec(c.amount),"total":dec(c.total),
+                    "date":c.date.map(|d| d.to_string()),"subscription":c.subscription})).collect();
+                members.push(json!({"id":id("FamilyMember",m.id),"name":m.name,"owes":dec(service::family_owed(&charges)),"cards":cards,"subscriptions":subscriptions,"covered":covered,
                     "charges":charges.iter().map(extra::charge_json).collect::<Vec<_>>()}));
             }
             json!(members)
@@ -413,7 +416,10 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
                 (None, Some(card_id)) => service::FamilyPayment::External { card_id },
                 _ => return Err(ToolError("give exactly one of accountId or cardId".into())),
             };
-            let draft = service::FamilySubscriptionDraft { name: a.required_string("name")?.into(), amount: a.cents("amount")?, payment,
+            let editing = a.id("id", "Schedule")?;
+            let split = extra::split(&a, || Ok(service::family_subscriptions(store, member).map_err(err)?.into_iter().find(|s| Some(s.id) == editing)
+                .map(|s| service::Split { category_id: s.category_id, shares: s.shares })))?;
+            let draft = service::FamilySubscriptionDraft { split, name: a.required_string("name")?.into(), amount: a.cents("amount")?, payment,
                 start: a.date("start")?, frequency: frequency(&a)?, auto_post: a.bool("autoPost")?.unwrap_or(false) };
             let saved = match a.id("id", "Schedule")? {
                 Some(n) => { service::update_family_subscription(store, member, n, draft).map_err(missing("id"))?; n }

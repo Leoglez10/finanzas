@@ -32,6 +32,9 @@ pub struct FamilyShare {
     pub amount: Cents,
 }
 
+/// Date, category name, payer and amount.
+type CoveredPart = (NaiveDate, Option<String>, String, Cents);
+
 #[derive(Clone, Copy)]
 pub(crate) enum ShareOf { Charge(Id), Subscription(Id) }
 
@@ -115,13 +118,14 @@ impl Store {
         ).optional()
     }
 
-    /// Your part of every expense a family member paid: date, category name and amount.
-    pub(crate) fn covered_for_you(&self) -> Result<Vec<(NaiveDate, Option<String>, Cents)>> {
+    /// Your part of every expense a family member paid.
+    pub(crate) fn covered_for_you(&self) -> Result<Vec<CoveredPart>> {
         let mut stmt = self.conn.prepare(
-            "SELECT f.external_date, c.name, s.amount FROM family_share s JOIN family_charge f ON f.id = s.charge_id
+            "SELECT f.external_date, c.name, m.name, s.amount FROM family_share s JOIN family_charge f ON f.id = s.charge_id
+             JOIN family_member m ON m.id = f.member_id
              LEFT JOIN category c ON c.id = f.category_id WHERE s.member_id IS NULL",
         )?;
-        let rows = stmt.query_map([], |r| Ok((records::date(r, 0)?.ok_or(rusqlite::Error::InvalidQuery)?, r.get(1)?, r.get(2)?)))?;
+        let rows = stmt.query_map([], |r| Ok((records::date(r, 0)?.ok_or(rusqlite::Error::InvalidQuery)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
         rows.collect()
     }
 

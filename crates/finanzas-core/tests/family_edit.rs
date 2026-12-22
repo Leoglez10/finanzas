@@ -44,7 +44,7 @@ fn members_and_charges_can_be_edited_and_paid_back() {
     service::delete_entry(&db, income.id).unwrap();
     assert_eq!(service::family_owed(&db.family_charges(mom).unwrap()), 700);
 
-    assert_eq!(service::delete_family_member(&db, mom).unwrap_err().to_string(), "Este familiar tiene gastos, tarjetas o suscripciones; elimínalos primero.");
+    assert_eq!(service::delete_family_member(&db, mom).unwrap_err().to_string(), "Este familiar tiene gastos, tarjetas, suscripciones o partes de un gasto; elimínalos primero.");
     service::set_family_reimbursed(&mut db, mom, mine.id, Some(Reimbursement { date: day(5), account_id: Some(bank) })).unwrap();
     service::delete_family_charge(&mut db, mom, mine.id).unwrap();
     service::delete_family_charge(&mut db, mom, theirs.id).unwrap();

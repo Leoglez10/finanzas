@@ -131,6 +131,7 @@ export interface Report {
   months: { month: string; income: number; spending: number; netWorth: number; covered: number }[];
   categories: { name: string; current: number; previous: number; covered: number; previousCovered: number }[];
   payees: { name: string; amount: number; count: number }[];
+  coveredBy: { name: string; amount: number }[];
 }
 export interface CalendarEvent { date: string; kind: "cut" | "payment" | "charge" | "income" | "posted"; name: string; amount: number | null }
 export const subscriptions = () => invoke<Subscription[]>("subscriptions");

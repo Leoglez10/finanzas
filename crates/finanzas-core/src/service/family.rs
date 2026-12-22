@@ -76,7 +76,7 @@ fn no_split(split: Option<&Split>) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn split_charge(store: &Store, payer: Id, id: Id, amount: Cents, split: &Split) -> Result<()> {
+fn split_charge(store: &Store, payer: Id, id: Id, amount: Cents, split: &Split) -> Result<()> {
     check_split(store, payer, amount, split)?;
     store.put_charge_category(id, split.category_id)?;
     Ok(store.put_family_shares(ShareOf::Charge(id), &split.shares)?)
@@ -329,7 +329,7 @@ pub fn delete_family_member(store: &Store, id: Id) -> Result<()> {
         Ok(true) => Ok(()),
         Ok(false) => Err(ServiceError::NotFound),
         Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) =>
-            Err(ServiceError::Invalid("Este familiar tiene gastos, tarjetas o suscripciones; elimínalos primero.")),
+            Err(ServiceError::Invalid("Este familiar tiene gastos, tarjetas, suscripciones o partes de un gasto; elimínalos primero.")),
         Err(error) => Err(error.into()),
     }
 }

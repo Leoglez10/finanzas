@@ -63,3 +63,21 @@ fn a_shared_expense_can_be_written_and_read() {
     let cleared = run("save_family_charge", edit(json!([]))).unwrap();
     assert_eq!((&cleared["shares"], &cleared["categoryId"]), (&json!([]), &gym), "only the key given changes");
 }
+
+#[test]
+fn save_schedule_cannot_touch_a_family_subscription_nor_stop_automatic_payments() {
+    let mut db = Store::open_in_memory().unwrap();
+    let today = NaiveDate::from_ymd_opt(2026, 12, 21).unwrap();
+    let bank = format!("Account/p{}", service::create_account(&mut db, "Banco", false, Some(100_000), today, None).unwrap().id);
+    let mut run = |name: &str, args: serde_json::Value| call(&mut db, name, &args, today);
+    let mom = run("save_family_member", json!({"name": "Mamá"})).unwrap()["id"].clone();
+    let card = run("save_family_card", json!({"memberId": mom, "alias": "Visa"})).unwrap()["id"].clone();
+    let sub = run("save_family_subscription", json!({"memberId": mom, "cardId": card, "name": "Gym", "amount": 1100, "start": "2026-12-21", "shares": [{"memberId": null, "amount": 700}]})).unwrap();
+    let before = run("list_family", json!({})).unwrap();
+
+    let error = run("save_schedule", json!({"id": sub["id"], "name": "Gym", "amount": -500, "accountId": bank, "start": "2026-12-21", "autoPost": true})).unwrap_err();
+    assert_eq!(error.0, "id: not found");
+    assert_eq!(run("list_family", json!({})).unwrap(), before);
+    run("save_schedule", json!({"name": "Renta", "amount": -10, "accountId": bank, "start": "2026-12-01", "autoPost": true})).unwrap();
+    assert_eq!(run("list_accounts", json!({})).unwrap()[0]["balance"], 990.0);
+}

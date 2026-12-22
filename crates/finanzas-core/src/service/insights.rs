@@ -62,8 +62,12 @@ pub struct MonthTotals {
 pub struct CategoryCompare { pub name: String, pub current: Cents, pub previous: Cents, pub covered: Cents, pub previous_covered: Cents }
 #[derive(Debug, Serialize)]
 pub struct PayeeTotal { pub name: String, pub amount: Cents, pub count: u32 }
+/// How much of your spending a family member covered in the month.
 #[derive(Debug, Serialize)]
-pub struct Report { pub months: Vec<MonthTotals>, pub categories: Vec<CategoryCompare>, pub payees: Vec<PayeeTotal> }
+pub struct CoveredBy { pub name: String, pub amount: Cents }
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report { pub months: Vec<MonthTotals>, pub categories: Vec<CategoryCompare>, pub payees: Vec<PayeeTotal>, pub covered_by: Vec<CoveredBy> }
 
 fn first_of(date: NaiveDate) -> NaiveDate { date.with_day(1).unwrap_or(date) }
 fn last_of(first: NaiveDate) -> NaiveDate { first.checked_add_months(Months::new(1)).and_then(|d| d.pred_opt()).unwrap_or(first) }
@@ -119,17 +123,20 @@ pub fn report(store: &Store, date: NaiveDate) -> Result<Report> {
             payee.1 += 1;
         } else { slot.previous -= r.amount; }
     }
-    for (date, category, amount) in covered {
+    let mut payers: BTreeMap<String, Cents> = BTreeMap::new();
+    for (date, category, payer, amount) in covered {
         let month = first_of(date);
         if month != current && month != previous { continue; }
         let slot = categories.entry(category.unwrap_or_else(|| "Sin categoría".into())).or_default();
-        if month == current { slot.covered += amount; } else { slot.previous_covered += amount; }
+        if month == current { slot.covered += amount; *payers.entry(payer).or_default() += amount; } else { slot.previous_covered += amount; }
     }
     let mut categories: Vec<_> = categories.into_iter().map(|(name, c)| CategoryCompare { name, ..c }).collect();
     categories.sort_by_key(|c| std::cmp::Reverse((c.current + c.covered, c.previous + c.previous_covered)));
     let mut payees: Vec<_> = payees.into_iter().map(|(name, (amount, count))| PayeeTotal { name, amount, count }).collect();
     payees.sort_by_key(|p| std::cmp::Reverse(p.amount));
-    Ok(Report { months, categories, payees })
+    let mut covered_by: Vec<_> = payers.into_iter().map(|(name, amount)| CoveredBy { name, amount }).collect();
+    covered_by.sort_by_key(|c| std::cmp::Reverse(c.amount));
+    Ok(Report { months, categories, payees, covered_by })
 }
 
 /// Every movement, oldest first.

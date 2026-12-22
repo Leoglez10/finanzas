@@ -200,7 +200,8 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
         }
         "get_report" => {
             let report = service::report(store, month_day(a, today)?).map_err(err)?;
-            json!({"months": report.months.iter().map(|m| json!({"month":m.month,"income":dec(m.income),"spending":dec(m.spending),"netWorth":dec(m.net_worth),"covered":dec(m.covered)})).collect::<Vec<_>>(),
+            json!({"coveredBy": report.covered_by.iter().map(|c| json!({"name":c.name,"amount":dec(c.amount)})).collect::<Vec<_>>(),
+                "months": report.months.iter().map(|m| json!({"month":m.month,"income":dec(m.income),"spending":dec(m.spending),"netWorth":dec(m.net_worth),"covered":dec(m.covered)})).collect::<Vec<_>>(),
                 "categories": report.categories.iter().map(|c| json!({"name":c.name,"current":dec(c.current),"previous":dec(c.previous),"covered":dec(c.covered),"previousCovered":dec(c.previous_covered)})).collect::<Vec<_>>(),
                 "payees": report.payees.iter().map(|p| json!({"name":p.name,"amount":dec(p.amount),"count":p.count})).collect::<Vec<_>>()})
         }

@@ -67,6 +67,7 @@ fn reports_and_subscriptions_keep_covered_apart_from_your_pocket() {
     let report = service::report(&h.db, day(12, 20)).unwrap();
     let month = report.months.last().unwrap();
     assert_eq!((month.spending, month.covered), (0, 55_000));
+    assert_eq!(report.covered_by.iter().map(|c| (c.name.as_str(), c.amount)).collect::<Vec<_>>(), [("Mamá", 55_000)]);
     let c = &report.categories[0];
     assert_eq!((c.name.as_str(), c.current, c.covered, c.previous, c.previous_covered), ("Salud", 0, 55_000, 0, 0));
     let next = service::report(&h.db, NaiveDate::from_ymd_opt(2027, 1, 5).unwrap()).unwrap();

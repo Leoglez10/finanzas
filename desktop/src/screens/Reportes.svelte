@@ -43,7 +43,8 @@
     <section class="kpis">
       <Kpi label="Lo que cuesta tu vida" cents={now.spending + now.covered} note="Con lo que te cubren" />
       <Kpi label="Sale de tu bolsillo" cents={now.spending} />
-      <Kpi label="Cubierto por tu familia" cents={now.covered} />
+      <Kpi label={`Cubierto por ${data.coveredBy.length === 1 ? data.coveredBy[0].name : "tu familia"}`} cents={now.covered}
+        note={data.coveredBy.length > 1 ? data.coveredBy.map(c => `${c.name} ${money(c.amount)}`).join(" · ") : ""} />
     </section>
   {/if}
   <article class="card">

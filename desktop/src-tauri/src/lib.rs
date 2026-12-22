@@ -2,6 +2,7 @@ mod family;
 mod features;
 mod menu;
 mod pdf_table;
+mod payments;
 mod prefs;
 mod reminder_window;
 mod restart;
@@ -223,7 +224,9 @@ fn spawn_reminders(app: tauri::AppHandle) {
         loop {
             let now = Local::now().naive_local();
             let state = app.state::<AppState>();
+            let profile = state.profile.lock().map(|p| p.clone()).unwrap_or_default();
             if let Ok(mut settings) = state.settings.lock() && settings.enabled {
+                payments::ask(&app, &mut settings, &profile, now);
                 let (days, hour) = (settings.days, settings.hour);
                 match state.with_store(|s| service::reminders(s, previous, days, hour).map_err(|e| e.to_string())) {
                     Ok(reminders) => for r in reminders {
@@ -265,6 +268,7 @@ pub fn run() {
             app.on_menu_event(|app, event| menu::dispatch(app, event.id().as_ref()));
             menu::register_shortcut(app.handle());
             tray::refresh(app.handle());
+            payments::setup(app.handle());
             spawn_reminders(app.handle().clone());
             Ok(())
         })
@@ -286,7 +290,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![restart::restart_after_update, startup_error, accounts_overview, data_version, overview, entries, add_entry, update_entry, delete_entry, save_transfer, payee_suggestions, suggested_category, categories_grouped, wishes, save_wish, reserve_wish, set_wish_item_paid, complete_wish, tag_entry, archive_wish, restore_wish, today, parse_amount, qa_log, qa_sleep,
             family::family_members, family::family_details, family::add_family_member, family::add_family_card, family::add_family_cash, family::update_family_card, family::delete_family_card,
             family::add_family_charge, family::rename_family_member, family::delete_family_member, family::update_family_charge, family::delete_family_charge, family::set_family_reimbursed, family::add_family_subscription, family::post_family_subscription, family::stop_family_subscription, family::update_family_subscription, family::delete_family_subscription,
-            features::budget, features::assign_budget, features::create_account, features::edit_account, features::delete_account, features::assets, features::set_loan, features::set_investment_value, features::subscriptions, features::report, features::month_calendar, features::export_csv, features::debts, features::set_account_style, features::pick_account_image, features::clear_account_image, features::set_card_terms, features::debit_cards, features::set_debit_card, features::save_installment, features::delete_installment, features::change_category, features::change_group, features::create_category, features::upcoming, features::schedules, features::save_schedule, features::post_schedule, features::skip_schedule, features::delete_schedule, features::restore_schedule, prefs::get_settings, prefs::update_settings, prefs::profiles, prefs::switch_profile, prefs::create_profile, prefs::rename_profile, prefs::delete_profile, prefs::test_notification, prefs::agents, prefs::database_path, features::import_availability, features::import_data, features::read_csv, features::pick_csv, features::import_entries, tray::refresh_tray, menu::show_quick, menu::hide_quick])
+            features::budget, features::assign_budget, features::create_account, features::edit_account, features::delete_account, features::assets, features::set_loan, features::set_investment_value, features::subscriptions, features::report, features::month_calendar, features::export_csv, features::debts, features::set_account_style, features::pick_account_image, features::clear_account_image, features::set_card_terms, features::debit_cards, features::set_debit_card, features::save_installment, features::delete_installment, features::change_category, features::change_group, features::create_category, features::upcoming, features::schedules, features::save_schedule, features::post_schedule, features::pending_payments, features::skip_schedule, features::delete_schedule, features::restore_schedule, prefs::get_settings, prefs::update_settings, prefs::profiles, prefs::switch_profile, prefs::create_profile, prefs::rename_profile, prefs::delete_profile, prefs::test_notification, prefs::agents, prefs::database_path, features::import_availability, features::import_data, features::read_csv, features::pick_csv, features::import_entries, tray::refresh_tray, menu::show_quick, menu::hide_quick])
         .build(tauri::generate_context!()).expect("error al iniciar la aplicación")
         .run(|app, event| {
             // Clicking the Dock icon brings a hidden window back.

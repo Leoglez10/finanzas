@@ -196,11 +196,10 @@ pub fn update_family_subscription(store: &mut Store, member_id: Id, id: Id, draf
         };
         check_split(store, member_id, draft.amount, &split)?;
         let mut updated = super::schedules::apply_draft(Some(schedule.clone()), payee_id, &super::schedules::ScheduleDraft {
-            name: name.to_owned(), amount: -draft.amount, account_id: account_id.unwrap_or(0), category_id: split.category_id,
+            name: name.to_owned(), amount: -draft.amount, account_id, category_id: split.category_id,
             payee: String::new(), frequency: draft.frequency, interval: 1, start: draft.start,
-            skip_weekend: false, auto_post: draft.auto_post,
+            skip_weekend: false, auto_post: draft.auto_post, once: Some(false),
         });
-        updated.account_id = account_id;
         updated.payee_id = payee_id;
         if was_completed {
             updated.completed = true;

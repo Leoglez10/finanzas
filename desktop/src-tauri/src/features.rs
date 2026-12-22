@@ -141,17 +141,27 @@ pub fn save_schedule(state: State<'_, AppState>, id: Option<i64>, draft: service
     let id = state.with_store(|s| { let id = service::save_schedule(s, id, &draft).map_err(|e| e.to_string())?; service::auto_post_due(s, Local::now().date_naive()).map_err(|e| e.to_string())?; Ok(id) })?;
     state.changed(); Ok(id)
 }
-#[derive(serde::Serialize)]
-pub struct Posted { entry: store::EntryRow, before: Schedule }
-/// Registers the next occurrence; returns the movement and the schedule as it was, for undo.
-#[tauri::command(async)]
-pub fn post_schedule(state: State<'_, AppState>, id: i64) -> Result<Posted, String> {
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Posted { entry: Option<store::EntryRow>, charge: Option<store::FamilyCharge>, member_id: Option<i64>, before: Schedule }
+pub(crate) fn pay(state: &AppState, id: i64, paid: &service::Paid) -> Result<Posted, String> {
     let posted = state.with_store(|s| {
         let before = s.get_schedule(id).map_err(|e| e.to_string())?.ok_or("El pago programado ya no existe")?;
-        let entry = service::post_schedule(s, id, Local::now().date_naive()).map_err(|e| e.to_string())?;
-        Ok(Posted { entry, before })
+        let service::PaidResult { entry, charge, member_id } = service::pay_schedule(s, id, paid).map_err(|e| e.to_string())?;
+        Ok(Posted { entry, charge, member_id, before })
     })?;
     state.changed(); Ok(posted)
+}
+/// Registers the next occurrence; returns what it recorded and the schedule as it was, for undo.
+#[tauri::command(async)]
+pub fn post_schedule(state: State<'_, AppState>, id: i64, paid: Option<service::Paid>) -> Result<Posted, String> { pay(&state, id, &paid.unwrap_or_default()) }
+/// Manual payments to ask about now. `force` also answers when a QA script drives the app.
+#[tauri::command(async)]
+pub fn pending_payments(state: State<'_, AppState>, force: bool) -> Result<Vec<service::UpcomingView>, String> {
+    if crate::payments::qa() && !force { return Ok(Vec::new()); }
+    let settings = state.settings.lock().map_err(|e| e.to_string())?.clone();
+    if !settings.enabled && !force { return Ok(Vec::new()); }
+    state.with_store(|s| service::pending_payments(s, Local::now().date_naive(), settings.days).map_err(|e| e.to_string()))
 }
 /// Skips the next occurrence; returns the schedule as it was, for undo.
 #[tauri::command(async)]

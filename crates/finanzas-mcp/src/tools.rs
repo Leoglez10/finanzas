@@ -47,8 +47,8 @@ pub fn specs() -> Vec<ToolSpec> {
         spec("create_category", "Create a category at the end of a group (see list_categories for group ids).", json!({"groupId":{"type":"string"},"name":{"type":"string"}}), &["groupId","name"], false, false),
         spec("update_category", "Rename a category and/or hide or show it; only the fields given change, at least one is required.", json!({"id":{"type":"string","description":"Category id"},"name":{"type":"string"},"hidden":{"type":"boolean"}}), &["id"], false, false),
         spec("save_category_group", "Rename a category group, or create an expense group at the end when id is omitted.", json!({"id":{"type":"string","description":"CategoryGroup id to rename"},"name":{"type":"string"}}), &["name"], false, false),
-        spec("save_schedule", "Create a scheduled payment or income, or replace one when id is supplied. The payee is given by name (reused or created). An autoPost schedule already due is recorded right away. Returns the schedule as list_schedules shows it.", json!({"id":{"type":"string","description":"Schedule id to replace"},"name":{"type":"string"},"amount":amount.clone(),"accountId":{"type":"string"},"categoryId":{"type":"string"},"payee":{"type":"string"},"frequency":{"type":"string","enum":["daily","weekly","monthly","yearly"],"description":"Default monthly"},"interval":{"type":"integer","minimum":1,"maximum":52,"description":"Every N periods (default 1)"},"start":{"type":"string","description":"YYYY-MM-DD first occurrence"},"skipWeekend":{"type":"boolean","description":"Move weekend dates to Monday (default false)"},"autoPost":{"type":"boolean","description":"Record it automatically when due (default false)"}}), &["name","amount","accountId","start"], false, false),
-        spec("post_schedule", "Record the next occurrence of a scheduled payment as a transaction now and move the schedule forward. Returns the transaction.", json!({"id":{"type":"string","description":"Schedule id"}}), &["id"], false, false),
+        spec("save_schedule", "Create a scheduled payment or income, or replace one when id is supplied. For something the user still has to pay (\"I must pay X before Friday\") use once true with the deadline as start: the app keeps asking whether it was paid. The payee is given by name (reused or created). An autoPost schedule already due is recorded right away. Returns the schedule as list_schedules shows it.", json!({"id":{"type":"string","description":"Schedule id to replace"},"name":{"type":"string"},"amount":amount.clone(),"accountId":{"type":"string","description":"Account that will pay; omit when the user has not said, and it is asked when paying. Required with autoPost"},"once":{"type":"boolean","description":"A single payment due on start; omitted on an edit, it stays as it was"},"categoryId":{"type":"string"},"payee":{"type":"string"},"frequency":{"type":"string","enum":["daily","weekly","monthly","yearly"],"description":"Default monthly"},"interval":{"type":"integer","minimum":1,"maximum":52,"description":"Every N periods (default 1)"},"start":{"type":"string","description":"YYYY-MM-DD first occurrence"},"skipWeekend":{"type":"boolean","description":"Move weekend dates to Monday (default false)"},"autoPost":{"type":"boolean","description":"Record it automatically when due (default false)"}}), &["name","amount","start"], false, false),
+        spec("post_schedule", "Record the next occurrence of a scheduled payment now and move the schedule forward. Optional fields say how it was really paid; omitted ones come from the schedule. Returns the transaction, or the family charge when a family member gave the money.", json!({"id":{"type":"string","description":"Schedule id"},"amount":{"type":"number","exclusiveMinimum":0,"description":"What was really paid (always positive)"},"date":{"type":"string","description":"YYYY-MM-DD it was paid; default the due date"},"accountId":{"type":"string","description":"Your account that paid"},"familyCardId":{"type":"string","description":"FamilyCard id (card or cash, see list_family) when a family member gave the money; your balances do not change"}}), &["id"], false, false),
         spec("delete_schedule", "Permanently delete a scheduled payment. Transactions it already recorded stay. Returns the deleted schedule.", json!({"id":{"type":"string","description":"Schedule id"}}), &["id"], false, true),
         spec("set_wish_item_paid", "Mark a goal's line item as paid or unpaid. Money set aside beyond what is still unpaid is released. Returns the goal.", json!({"id":{"type":"string","description":"WishItem id (see list_wishes)"},"paid":{"type":"boolean"}}), &["id","paid"], false, false),
         spec("complete_wish", "Complete a goal: records its expense on the account (one per unpaid line item, or one for the price) and archives it as an achievement. All or nothing. Returns the goal and the new transactions.", json!({"id":{"type":"string","description":"Wish id"},"accountId":{"type":"string","description":"Account that pays"}}), &["id","accountId"], false, false),
@@ -81,6 +81,11 @@ fn required_id(a: &Args<'_>, key: &str, entity: &str) -> Result<i64, ToolError> 
 }
 fn entry_json(r: finanzas_core::store::EntryRow) -> Value {
     json!({"id":id("LedgerEntry",r.id),"date":r.date.to_string(),"amount":dec(r.amount),"accountId":oid("Account",r.account_id),"account":r.account_name,"transferAccountId":oid("Account",r.transfer_account_id),"transferAccount":r.transfer_account,"payee":r.payee_name,"categoryId":oid("Category",r.category_id),"category":r.category_name,"notes":r.notes,"cleared":r.cleared,"scheduleId":oid("Schedule",r.schedule_id),"wishId":oid("Wish",r.wish_id),"wishItemId":oid("WishItem",r.wish_item_id)})
+}
+fn existing_account(a: &Args<'_>, store: &Store) -> Result<Option<i64>, ToolError> {
+    let account = a.id("accountId", "Account")?;
+    if let Some(n) = account { if store.get_account(n).map_err(err)?.is_none() { return Err(ToolError("accountId: not found".into())); } }
+    Ok(account)
 }
 fn category(a: &Args<'_>, store: &Store) -> Result<Option<i64>, ToolError> {
     let category = a.id("categoryId", "Category")?;
@@ -122,7 +127,7 @@ fn new_entry(a: &Args, store: &Store) -> Result<service::NewEntry, ToolError> {
     Ok(service::NewEntry { date,amount,account_id:account,payee,category_id,notes,cleared })
 }
 fn schedule_json(v: service::ScheduleView) -> Value {
-    json!({"id":id("Schedule",v.schedule.id),"name":v.schedule.name,"amount":dec(v.schedule.amount),"payee":v.payee,"accountId":oid("Account",v.schedule.account_id),"account":v.account,"categoryId":oid("Category",v.schedule.category_id),"frequency":v.schedule.recurrence.as_ref().map(|r| r.frequency),"interval":v.schedule.recurrence.as_ref().map(|r| r.interval).unwrap_or(1),"nextDate":v.next_date.map(|d| d.to_string()),"completed":v.schedule.completed,"autoPost":v.schedule.auto_post})
+    json!({"id":id("Schedule",v.schedule.id),"name":v.schedule.name,"amount":dec(v.schedule.amount),"payee":v.payee,"accountId":oid("Account",v.schedule.account_id),"account":v.account,"categoryId":oid("Category",v.schedule.category_id),"frequency":v.schedule.recurrence.as_ref().map(|r| r.frequency),"interval":v.schedule.recurrence.as_ref().map(|r| r.interval).unwrap_or(1),"nextDate":v.next_date.map(|d| d.to_string()),"completed":v.schedule.completed,"once":v.schedule.recurrence.as_ref().is_some_and(|r| r.is_once()),"autoPost":v.schedule.auto_post})
 }
 fn schedule_by_id(store: &Store, n: i64) -> Result<Value, ToolError> {
     service::schedule_views(store).map_err(err)?.into_iter().find(|v| v.schedule.id == n).map(schedule_json).ok_or_else(|| ToolError("id: not found".into()))
@@ -376,11 +381,10 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
             if name.is_empty() { return Err(ToolError("name: required".into())); }
             let amount = a.cents("amount")?;
             if amount == 0 { return Err(ToolError("amount: must not be 0".into())); }
-            let account = required_id(&a, "accountId", "Account")?;
-            if store.get_account(account).map_err(err)?.is_none() { return Err(ToolError("accountId: not found".into())); }
+            let account = existing_account(&a, store)?;
             let frequency = frequency(&a)?;
             let draft = service::ScheduleDraft { name, amount, account_id: account, category_id: category(&a, store)?, payee: a.optional_string("payee")?.unwrap_or("").into(),
-                frequency, interval: a.int("interval", 1, 1, 52)? as u32, start: a.date("start")?, skip_weekend: a.bool("skipWeekend")?.unwrap_or(false), auto_post: a.bool("autoPost")?.unwrap_or(false) };
+                frequency, interval: a.int("interval", 1, 1, 52)? as u32, start: a.date("start")?, skip_weekend: a.bool("skipWeekend")?.unwrap_or(false), auto_post: a.bool("autoPost")?.unwrap_or(false), once: a.bool("once")? };
             let saved = service::save_schedule(store, n, &draft).map_err(missing("id"))?;
             // Same as the app: an automatic payment already due is recorded right away.
             service::auto_post_due(store, today).map_err(err)?;
@@ -388,7 +392,16 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
         }
         "post_schedule" => {
             let n = required_id(&a, "id", "Schedule")?;
-            entry_json(service::post_schedule(store, n, today).map_err(missing("id"))?)
+            let card = a.id("familyCardId", "FamilyCard")?;
+            if let Some(card) = card {
+                let mut cards = Vec::new();
+                for m in store.family_members().map_err(err)? { cards.extend(store.family_cards(m.id).map_err(err)?); }
+                if !cards.iter().any(|c| c.id == card) { return Err(ToolError("familyCardId: not found".into())); }
+            }
+            let paid = service::Paid { occurrence: None, amount: positive(&a, "amount")?, account_id: existing_account(&a, store)?, card_id: card,
+                date: a.optional_string("date")?.is_some().then(|| a.date("date")).transpose()? };
+            let result = service::pay_schedule(store, n, &paid).map_err(missing("id"))?;
+            match (result.entry, result.charge) { (Some(entry), _) => entry_json(entry), (_, Some(charge)) => extra::charge_json(&charge), _ => return Err(ToolError("id: not found".into())) }
         }
         "delete_schedule" => {
             let n = required_id(&a, "id", "Schedule")?;

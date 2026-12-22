@@ -35,7 +35,10 @@ impl Recurrence {
         let through = date.checked_add_months(Months::new(24)).unwrap_or(NaiveDate::MAX);
         self.occurrences(date, through).into_iter().next()
     }
+    /// A single payment: it ends the day it starts.
+    pub fn is_once(&self) -> bool { self.end_date == Some(self.start) }
     pub fn describe(&self) -> String {
+        if self.is_once() { return "Una sola vez".to_owned(); }
         let interval = self.interval.max(1);
         let (singular, plural) = match self.frequency { Frequency::Daily => ("Diario", "días"), Frequency::Weekly => ("Semanal", "semanas"), Frequency::Monthly => ("Mensual", "meses"), Frequency::Yearly => ("Anual", "años") };
         if interval == 1 { singular.to_owned() } else { format!("Cada {interval} {plural}") }

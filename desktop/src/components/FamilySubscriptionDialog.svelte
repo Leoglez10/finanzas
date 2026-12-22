@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import * as api from "../lib/api";
-  import { familyPayment, familyPaymentKey } from "../lib/family";
+  import { emptySplit, familyPayment, familyPaymentKey, parseSplit, splitForm } from "../lib/family";
   import { cardLabel } from "../lib/card-number";
   import { parseCents } from "../lib/quick-parse";
+  import FamilySplit from "./FamilySplit.svelte";
   import Icon from "./Icon.svelte";
 
   let { subscription, memberId, accounts, cards, onClose, onSaved }: {
@@ -23,6 +24,8 @@
   let frequency = $state<api.Frequency>("monthly");
   let paymentValue = $state("");
   let autoPost = $state(false);
+  let split = $state(emptySplit());
+  let external = $derived(paymentValue.startsWith("external:"));
   let busy = $state(false);
   let error = $state("");
   let confirmDelete = $state(false);
@@ -35,6 +38,7 @@
     frequency = subscription.frequency ?? "monthly";
     paymentValue = familyPaymentKey(subscription);
     autoPost = subscription.active && subscription.autoPost;
+    split = splitForm(subscription);
     dialog.showModal();
     nameInput.focus();
   });
@@ -56,6 +60,7 @@
       await api.updateFamilySubscription(memberId, subscription.id, {
         name: name.trim(), amount: cents, payment, start, frequency,
         autoPost: subscription.active && autoPost,
+        ...(external ? { split: parseSplit(split, memberId, cents) } : {}),
       });
       onSaved(false);
       dialog.close();
@@ -95,9 +100,10 @@
         <label class="field">Método de pago<select class="input" bind:value={paymentValue} disabled={busy} required>
           <option value="">Selecciona un método</option>
           {#if accounts.length}<optgroup label="Cuentas personales">{#each accounts as account}<option value={`personal:${account.id}`}>{cardLabel(account.name, account.lastFour)}</option>{/each}</optgroup>{/if}
-          {#if cards.length}<optgroup label="Tarjetas externas">{#each cards as card}<option value={`external:${card.id}`}>{cardLabel(card.alias, card.lastFour)}</option>{/each}</optgroup>{/if}
+          {#if cards.length}<optgroup label="Tarjetas y efectivo del familiar">{#each cards as card}<option value={`external:${card.id}`}>{cardLabel(card.alias, card.lastFour)}</option>{/each}</optgroup>{/if}
         </select></label>
       </div>
+      {#if external}<FamilySplit bind:form={split} payerId={memberId} {amount} disabled={busy} />{/if}
       <label class="auto"><input type="checkbox" bind:checked={autoPost} disabled={busy || !subscription.active} /> Registrar cobros automáticamente</label>
       {#if confirmDelete}<p class="notice" role="status">Se eliminará la suscripción. Los cobros anteriores se conservarán.</p>{/if}
       {#if error}<p class="err" role="alert">{error}</p>{/if}

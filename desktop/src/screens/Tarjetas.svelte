@@ -45,7 +45,7 @@
     return { key: `p:${account.id}`, kind, name: account.name, lastFour: account.lastFour, owner: KINDS[kind],
       color: accountColor(account.color) ?? "var(--violet)", account, debt, familyCard: null };
   }));
-  let theirs = $derived(family.flatMap(({ member, details }) => details.cards.map((card): Tile => ({
+  let theirs = $derived(family.flatMap(({ member, details }) => details.cards.filter(card => !card.cash).map((card): Tile => ({
     key: `f:${card.id}`, kind: "family", name: card.alias, lastFour: card.lastFour, owner: member.name,
     color: "var(--brand)", account: null, debt: null, familyCard: card,
   }))));

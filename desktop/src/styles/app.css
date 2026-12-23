@@ -253,6 +253,8 @@ button.chip { cursor: pointer; }
 .row:first-child { border-top: 0; }
 .row .grow { flex: 1; min-width: 0; }
 .row .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* WebKit clips a button instead of adding "…", so the button ellipsizes its own text. */
+.row .title > button { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .row .meta { font-size: var(--text-sm); color: var(--muted); }
 .date { width: 46px; height: 50px; border-radius: var(--r-panel); display: grid; place-items: center; align-content: center; background: var(--surface-2); flex: none; line-height: 1.05; }
 .date b { font-size: var(--text-lg); } .date small { font-size: var(--text-sm); color: var(--muted); }

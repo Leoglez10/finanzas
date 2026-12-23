@@ -100,7 +100,7 @@ pub fn report(state: State<'_, AppState>, date: chrono::NaiveDate) -> Result<ser
 }
 #[tauri::command(async)]
 pub fn month_calendar(state: State<'_, AppState>, date: chrono::NaiveDate) -> Result<Vec<service::CalendarEvent>, String> {
-    state.with_store(|s| service::calendar(s, date).map_err(|e| e.to_string()))
+    state.with_store(|s| service::calendar(s, date, Local::now().date_naive()).map_err(|e| e.to_string()))
 }
 /// Saves every movement where the user chooses; false when they cancel.
 #[tauri::command(async)]

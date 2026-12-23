@@ -82,7 +82,7 @@ fn loan_data_follows_corrections_and_the_account_type() {
 
     service::set_account_style(&db, id, Some("piggy"), None).unwrap();
     assert!(service::assets(&db, day(12, 14), 0).unwrap().loans.is_empty());
-    assert!(service::calendar(&db, day(12, 14)).unwrap().is_empty());
+    assert!(service::calendar(&db, day(12, 14), day(12, 14)).unwrap().is_empty());
 }
 
 #[test]

@@ -47,7 +47,24 @@ fn the_calendar_has_cuts_payments_and_charges() {
     let (mut db, ..) = seed();
     let card = service::create_account(&mut db, "Oro", false, Some(-500), day(10, 1), None).unwrap().id;
     service::set_card_terms(&db, card, Some(service::CardTerms { cut_day: Some(5), due_day: Some(25), ..Default::default() })).unwrap();
-    let events = service::calendar(&db, day(12, 14)).unwrap();
+    let events = service::calendar(&db, day(12, 14), day(12, 14)).unwrap();
     let got: Vec<_> = events.iter().map(|e| (e.date, e.kind, e.name.as_str())).collect();
     assert_eq!(got, vec![(day(12, 5), "cut", "Oro"), (day(12, 20), "charge", "Netflix"), (day(12, 25), "payment", "Oro")]);
+}
+
+#[test]
+fn card_payments_show_the_closed_statement_and_estimate_the_open_one() {
+    let (mut db, bank, _) = seed();
+    let card = service::create_account(&mut db, "Oro", false, Some(-500), day(10, 1), None).unwrap().id;
+    service::set_card_terms(&db, card, Some(service::CardTerms { cut_day: Some(5), due_day: Some(25), ..Default::default() })).unwrap();
+    service::add_entry(&db, service::NewEntry { date: day(12, 10), amount: -300, account_id: card, payee: None, category_id: None, notes: String::new(), cleared: true }).unwrap();
+    let payment = |db: &Store, y: i32, m: u32, today: NaiveDate| service::calendar(db, NaiveDate::from_ymd_opt(y, m, 1).unwrap(), today).unwrap()
+        .into_iter().find(|e| e.kind == "payment").map(|e| (e.amount, e.estimated)).unwrap();
+    assert_eq!(payment(&db, 2026, 12, day(12, 14)), (Some(500), false));
+    assert_eq!(payment(&db, 2027, 1, day(12, 14)), (Some(300), true), "the closed statement is not counted twice");
+    assert_eq!(payment(&db, 2027, 2, day(12, 14)), (None, false));
+    assert_eq!(payment(&db, 2027, 1, day(12, 28)), (Some(800), true), "an overdue statement rolls into the next one");
+    service::add_transfer(&mut db, bank, card, 500, day(12, 15), "", None).unwrap();
+    assert_eq!(payment(&db, 2026, 12, day(12, 16)), (Some(0), false));
+    assert_eq!(payment(&db, 2027, 1, day(12, 28)), (Some(300), true));
 }

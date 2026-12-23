@@ -149,12 +149,12 @@ fn the_calendar_shows_everything_family_members_pay() {
     let draft = h.gym(Some(h.half()));
     let id = service::add_family_subscription(&mut h.db, h.mom, draft).unwrap();
     let january = NaiveDate::from_ymd_opt(2027, 1, 5).unwrap();
-    let events = service::calendar(&h.db, january).unwrap();
+    let events = service::calendar(&h.db, january, january).unwrap();
     let got: Vec<_> = events.iter().map(|e| (e.date, e.kind, e.name.as_str(), e.amount, e.payer.as_deref())).collect();
     let on = NaiveDate::from_ymd_opt(2027, 1, 15).unwrap();
     assert_eq!(got, [(on, "family", "Gym", Some(110_000), Some("Mamá")), (on, "family", "HBO", Some(110_000), Some("Mamá"))]);
     assert!(service::upcoming(&h.db, day(12, 10), 60).unwrap().is_empty(), "it never leaves your accounts");
 
     service::stop_family_subscription(&mut h.db, h.mom, id).unwrap();
-    assert_eq!(service::calendar(&h.db, january).unwrap().iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["HBO"]);
+    assert_eq!(service::calendar(&h.db, january, january).unwrap().iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["HBO"]);
 }

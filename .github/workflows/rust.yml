@@ -1,6 +1,10 @@
 name: Rust
 
-on: [push, pull_request]
+# Branches are checked through their pull request; push covers only main, so each change runs once.
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 jobs:
   test:

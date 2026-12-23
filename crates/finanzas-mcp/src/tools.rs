@@ -173,7 +173,7 @@ fn account_json(store: &Store, n: i64) -> Result<Value, ToolError> {
     let a = store.get_account(n).map_err(err)?.ok_or_else(|| ToolError("accountId: not found".into()))?;
     let balance = store.account_balances().map_err(err)?.get(&n).copied().unwrap_or(0);
     let look = service::account_styles(store).map_err(err)?.remove(&n).unwrap_or_default();
-    Ok(json!({"id":id("Account",a.id),"name":a.name,"offBudget":a.off_budget,"closed":a.closed,"balance":dec(balance),"icon":look.icon,"color":look.color,"hasImage":look.image.is_some(),"type":service::account_types(store).map_err(err)?.get(&n)}))
+    Ok(json!({"id":id("Account",a.id),"name":a.name,"offBudget":a.off_budget,"closed":a.closed,"balance":dec(balance),"icon":look.icon,"color":look.color,"hasImage":look.image.is_some(),"type":service::account_types(store).map_err(err)?.get(&n),"pocketOf":oid("Account",service::pockets(store).map_err(err)?.get(&n).copied())}))
 }
 fn category_json(c: finanzas_core::Category) -> Value { json!({"id":id("Category",c.id),"name":c.name,"hidden":c.hidden,"groupId":oid("CategoryGroup",c.group_id)}) }
 fn frequency(a: &Args<'_>) -> Result<finanzas_core::Frequency, ToolError> {

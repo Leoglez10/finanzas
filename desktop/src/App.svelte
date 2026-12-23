@@ -32,6 +32,7 @@
   import ScheduleDialog from "./components/ScheduleDialog.svelte";
   import Ajustes from "./screens/Ajustes.svelte";
   import Deudas from "./screens/Deudas.svelte";
+  import Apartados from "./screens/Apartados.svelte";
   import CardDialog from "./components/CardDialog.svelte";
   import AccountStyleDialog from "./components/AccountStyleDialog.svelte";
   import InstallmentDialog from "./components/InstallmentDialog.svelte";
@@ -116,6 +117,8 @@
           <Calendario />
         {:else if screen === "familia"}
           {#key app.profiles.active}<Familia />{/key}
+        {:else if screen === "apartados"}
+          <Apartados />
         {:else if screen === "tarjetas"}
           {#key app.profiles.active}<Tarjetas />{/key}
         {:else if screen === "presupuesto"}

@@ -20,14 +20,27 @@
     const input = document.activeElement; input.value = '99.00'; key(input, 'Enter');
     await ok(() => amount().textContent.includes('99.00') && document.activeElement === amount(), `Enter saves the new amount (was ${before}) and keeps the focus`);
     const category = () => row().querySelector('td[id$="-category"]');
-    // The category cell opens a native menu (captured in dev): "Sin categoría" plus every category; picking one saves it.
-    const qa = window.__finanzas; qa.capture = true; qa.lastMenu = null;
+    // The category cell opens the app's own list; picking saves, "+" on a group creates a category there and picks it.
+    const pop = () => document.querySelector('.cat-pop:popover-open');
+    const opts = () => [...pop().querySelectorAll('.opt')];
+    const opt = name => opts().find(o => o.textContent.trim() === name);
     category().focus(); key(category(), 'Enter');
-    await ok(() => qa.lastMenu?.length > 5, 'Enter on the category cell opens the category menu');
-    qa.lastMenu.find(x => x && /Comida/.test(x[0]))[1]();
-    await ok(() => row().querySelector('td[id$="-category"]').textContent.includes('Comida'), 'picking a category from the menu saves it');
-    qa.lastMenu = null; category().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    await ok(() => qa.lastMenu?.length > 5, 'double click on the category cell opens the same menu');
+    await ok(() => pop() && opts().length > 5 && document.activeElement.matches('.cat-pop .opt[aria-pressed="true"]'), 'Enter on the category cell opens the list on the current category');
+    const from = opts().indexOf(document.activeElement);
+    key(document.activeElement, 'ArrowDown');
+    await ok(() => opts().indexOf(document.activeElement) === (from + 1) % opts().length, 'arrow down moves to the next category');
+    opt('Transporte').click();
+    await ok(() => !pop() && category().textContent.includes('Transporte'), 'picking a category saves it and closes the list');
+    category().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await ok(() => pop(), 'double click on the category cell opens the same list');
+    pop().querySelector('.group .btn').click();
+    await ok(() => document.activeElement.matches('.cat-pop .new input'), '"+" on a group asks for the name');
+    const fresh = document.activeElement; fresh.value = 'Mascotas'; fresh.dispatchEvent(new Event('input', { bubbles: true }));
+    await wait(100); fresh.form.requestSubmit();
+    await ok(() => !pop() && category().textContent.includes('Mascotas'), 'the new category is created and saved on the movement');
+    category().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await ok(() => pop() && opt('Mascotas')?.getAttribute('aria-pressed') === 'true', 'the new category shows in the list, selected');
+    pop().hidePopover();
   } catch (e) { say(false, 'error: ' + e); }
   window.__TAURI_INTERNALS__.invoke('qa_log', { line: 'DONE' });
 })();

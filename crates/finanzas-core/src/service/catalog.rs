@@ -25,6 +25,38 @@ pub fn create_account(store: &mut Store, account_name: &str, off_budget: bool, o
     })
 }
 
+const POCKET_COLORS: [&str; 6] = ["teal", "violet", "orange", "pink", "blue", "green"];
+
+/// Cajitas: account id -> the account it sits inside.
+pub fn pockets(store: &Store) -> Result<std::collections::HashMap<Id, Id>> { Ok(store.pockets()?) }
+
+/// A cajita is an account of its own outside the budget, so its money is not counted as money to spend.
+pub fn create_pocket(store: &mut Store, parent: Id, pocket_name: &str) -> Result<Account> {
+    let pocket_name = name(pocket_name)?;
+    store.transaction(|s| {
+        let holder = s.get_account(parent)?.ok_or(ServiceError::NotFound)?;
+        if holder.closed || s.pockets()?.contains_key(&parent) { return Err(ServiceError::Invalid("Elige una cuenta abierta que no sea una cajita")); }
+        let order = s.list_accounts()?.iter().map(|a| a.sort_order).fold(0.0, f64::max) + 1.0;
+        let mut account = Account { id: 0, name: pocket_name, off_budget: true, closed: false, sort_order: order };
+        account.id = s.insert_account(&account)?;
+        s.put_pocket(account.id, Some(parent))?;
+        // Each new cajita takes the next color so they are told apart at a glance.
+        let color = POCKET_COLORS[s.pockets()?.len().saturating_sub(1) % POCKET_COLORS.len()];
+        s.put_account_look(account.id, Some("piggy"), Some(color))?;
+        Ok(account)
+    })
+}
+
+/// Deletes an unused cajita; one with history is closed. Either way it must be empty.
+pub fn remove_pocket(store: &mut Store, id: Id) -> Result<()> {
+    if !store.pockets()?.contains_key(&id) { return Err(ServiceError::NotFound); }
+    if store.account_balances()?.get(&id).copied().unwrap_or(0) != 0 { return Err(ServiceError::Invalid("Saca primero el dinero de la cajita")); }
+    match delete_account(store, id) {
+        Err(ServiceError::Invalid(_)) => { edit_account(store, id, AccountEdit { closed: Some(true), ..Default::default() })?; Ok(()) }
+        other => other,
+    }
+}
+
 /// A new category at the end of its group.
 pub fn create_category(store: &mut Store, group_id: Id, category_name: &str) -> Result<Category> {
     let category_name = name(category_name)?;
@@ -154,7 +186,9 @@ pub fn delete_account(store: &mut Store, id: Id) -> Result<()> {
             || s.list_schedules()?.iter().any(|x| x.account_id == Some(id))
             || s.installments()?.iter().any(|x| x.account_id == id);
         if used { return Err(ServiceError::Invalid("La cuenta tiene movimientos, pagos programados o compras a meses; ciérrala en vez de borrarla.")); }
+        if s.pockets()?.values().any(|parent| *parent == id) { return Err(ServiceError::Invalid("La cuenta tiene cajitas; quítalas primero.")); }
         s.put_debit_card(id, None)?;
+        s.put_pocket(id, None)?;
         s.delete_account(id)?;
         Ok(())
     })

@@ -42,6 +42,22 @@ impl Store {
         Ok(())
     }
 
+    /// Cajitas: account id -> the account it sits inside. Same key/value storage as the debit-card marks.
+    pub(crate) fn pockets(&self) -> Result<HashMap<Id, Id>> {
+        let mut stmt = self.conn.prepare("SELECT CAST(substr(key, 8) AS INTEGER), CAST(value AS INTEGER) FROM settings WHERE key GLOB 'pocket:*'")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
+    }
+
+    pub(crate) fn put_pocket(&self, account_id: Id, parent: Option<Id>) -> Result<()> {
+        let key = format!("pocket:{account_id}");
+        match parent {
+            None => self.conn.execute("DELETE FROM settings WHERE key = ?1", [key])?,
+            Some(parent) => self.conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES (?1, ?2)", params![key, parent.to_string()])?,
+        };
+        Ok(())
+    }
+
     pub(crate) fn installments(&self) -> Result<Vec<Installment>> {
         let mut stmt = self.conn.prepare("SELECT id, account_id, name, total, months, start_date, annual_rate FROM installment ORDER BY start_date, id")?;
         let rows = stmt.query_map([], |r| Ok(Installment { id: r.get(0)?, account_id: r.get(1)?, name: r.get(2)?, total: r.get(3)?, months: r.get(4)?,

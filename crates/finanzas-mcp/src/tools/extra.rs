@@ -44,6 +44,7 @@ pub(super) fn specs() -> Vec<ToolSpec> {
         spec("get_debit_cards", "Accounts marked as debit cards: value is the last four digits, or hidden when the account is kept out of the Tarjetas screen.", json!({}), &[], true, false),
         spec("set_debit_card", "Mark an account as a debit card with its last four digits, or hidden to keep it out of Tarjetas; value null removes the mark.", json!({"accountId":text("Account id"),"value":{"type":["string","null"],"description":"Four digits, hidden, or null"}}), &["accountId"], false, false),
         spec("export_csv", "All movements as CSV text.", json!({}), &[], true, false),
+        spec("create_pocket", "Create a cajita: money set aside inside an account, kept out of the budget so it is not counted as spendable. Fill or empty it with save_transfer; close it with update_account once empty. list_accounts shows each cajita with pocketOf.", json!({"accountId":text("Account that holds it"),"name":text("Name")}), &["accountId","name"], false, false),
     ]
 }
 
@@ -79,6 +80,11 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
                 last_four: a.optional_string("lastFour")?.map(str::to_owned) };
             service::edit_account(store, n, edit).map_err(err)?;
             account_json(store, n)?
+        }
+        "create_pocket" => {
+            let n = account(a, store)?;
+            let pocket = service::create_pocket(store, n, a.required_string("name")?).map_err(err)?;
+            account_json(store, pocket.id)?
         }
         "delete_account" => {
             let n = account(a, store)?;

@@ -79,6 +79,39 @@ fn charge_date(p: &Installment, cycle: u32, k: u32) -> NaiveDate {
 }
 fn billed(p: &Installment, cycle: u32, at: NaiveDate) -> u32 { (0..p.months).take_while(|&k| charge_date(p, cycle, k) <= at).count() as u32 }
 
+/// What the statement closing on `at` (a cut date) asks for, from the movements recorded so far.
+fn statement_at(store: &Store, account_id: Id, own: &[&Installment], cut: u32, at: NaiveDate) -> Result<Cents> {
+    let previous = on_day(at, -1, cut);
+    // Installments are in the ledger in full: keep out what is not billed yet, add this cycle's interest.
+    let mut adjust = 0.0;
+    for p in own {
+        let n = billed(p, cut, at);
+        adjust -= remaining(p, n);
+        if n >= 1 && charge_date(p, cut, n - 1) > previous { adjust += payment(p) - (remaining(p, n - 1) - remaining(p, n)); }
+    }
+    Ok(((-store.balance_through(account_id, at)?) as f64 + adjust).round().max(0.0) as Cents)
+}
+
+/// A card's payment: `estimated` while its statement is still open.
+pub(super) struct CardPayment { pub account_id: Id, pub date: NaiveDate, pub amount: Cents, pub estimated: bool }
+
+/// Per card, what is left to pay of the closed statement and what the open one adds up to so far.
+pub(super) fn card_payments(store: &Store, today: NaiveDate) -> Result<Vec<CardPayment>> {
+    let plans = store.installments()?;
+    let mut list = Vec::new();
+    for d in debts(store, today)?.debts {
+        let Some((cut, due_day)) = d.terms.as_ref().and_then(|t| t.cut_day.zip(t.due_day)) else { continue };
+        let (Some(last), Some(next), Some(pending)) = (d.last_cut, d.next_cut, d.to_avoid_interest) else { continue };
+        let own: Vec<&Installment> = plans.iter().filter(|p| p.account_id == d.account_id).collect();
+        // The closed statement is expected to be paid on its own date, unless that already passed.
+        let expected = if d.overdue { 0 } else { pending };
+        let open = (statement_at(store, d.account_id, &own, cut, next)? - expected).max(0);
+        list.push(CardPayment { account_id: d.account_id, date: next_after(last, due_day), amount: pending, estimated: false });
+        list.push(CardPayment { account_id: d.account_id, date: next_after(next, due_day), amount: open, estimated: true });
+    }
+    Ok(list)
+}
+
 pub fn debts(store: &Store, today: NaiveDate) -> Result<DebtsView> {
     let terms = store.card_terms()?;
     let plans = store.installments()?;
@@ -103,16 +136,8 @@ pub fn debts(store: &Store, today: NaiveDate) -> Result<DebtsView> {
         };
         if let Some(cut) = t.cut_day {
             let last = last_on_or_before(today, cut);
-            let previous = on_day(last, -1, cut);
             let next = next_after(last, cut);
-            // Installments are in the ledger in full: keep out what is not billed yet, add this cycle's interest.
-            let mut adjust = 0.0;
-            for p in &own {
-                let n = billed(p, cut, last);
-                adjust -= remaining(p, n);
-                if n >= 1 && charge_date(p, cut, n - 1) > previous { adjust += payment(p) - (remaining(p, n - 1) - remaining(p, n)); }
-            }
-            let statement = ((-store.balance_through(view.account_id, last)?) as f64 + adjust).round().max(0.0) as Cents;
+            let statement = statement_at(store, view.account_id, &own, cut, last)?;
             let paid = store.inflows_between(view.account_id, last, today)?;
             let pending = (statement - paid).max(0);
             let minimum_full = t.min_payment.map(|bp| statement * bp / 10_000);

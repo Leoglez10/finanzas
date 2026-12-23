@@ -346,7 +346,7 @@ lines and exits non-zero on a failure. They never touch your data.
 | `packaging/icon` | App icon source (`finanzas.svg`, `finanzas-1024.png`) |
 | `scripts/` | `dev.sh`, `build.sh` |
 | `site/` | Project website (GitHub Pages), built with the [taste-skill](https://github.com/Leonxlnx/taste-skill) kit (MIT, files in `site/assets/`) |
-| `.github/workflows/` | `rust.yml` tests on every push and PR; `release.yml` installers, update feed and releases; `pages.yml` website |
+| `.github/workflows/` | `rust.yml` tests on every PR and on `main`; `release.yml` installers, update feed and releases; `pages.yml` website |
 
 ## Releasing
 

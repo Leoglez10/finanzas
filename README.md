@@ -50,7 +50,8 @@ Everything stays on your computer: no account, cloud or telemetry.
   A **Primeros pasos** checklist guides a new database.
 - **Movimientos** — all accounts or one, grouped by day, with search, type, category and period filters
   (this week, this month, last month, 3 months, this year or a day range picked on a calendar); inflow and outflow
-  follow the period. Double-click, or press Enter on the focused cell, to change an amount or a category in place.
+  follow the period. Double-click, or press Enter on the focused cell, to change an amount or a category in place. The category
+  list has a + on each group to add a new one on the spot.
 - **Presupuesto** — monthly envelope budget: type an amount, `+100` / `-50` to add or subtract, or math such as `550*2`;
   copy last month's amounts; each category shows its progress and whether it is on track, close or over.
 - **Próximos pagos** — overdue, this week and later payments with projected balances; register or skip each one,
@@ -59,6 +60,8 @@ Everything stays on your computer: no account, cloud or telemetry.
   the money came from (an account of yours or a family member).
 - **Deseos y metas** — purchases, trips, experiences and savings funds with a target date, the monthly amount to
   set aside, line items, history, achievements and movement tags (see [Goals](#goals-and-wishes)).
+- **Apartados** — cajitas inside a card or account for money you do not mean to touch: it stays yours but is not
+  counted as money to spend.
 - **Deudas** (turn it on in **Ajustes → Deudas**) — credit cards and loans in one place. Card details (limit,
   cut and due days, annual rate, minimum payment) are all optional; the more you add, the more it tells you: what
   to pay before the due date to avoid interest, the minimum, the interest if you only pay that, and which debt to

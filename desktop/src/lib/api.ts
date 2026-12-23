@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Kind, Plan } from "./goals";
 
-export interface AccountOverview { lastFour?: string | null; id: number; name: string; offBudget: boolean; closed: boolean; sortOrder: number; balance: number; icon: string | null; color: string | null; image: string | null }
+export interface AccountOverview { lastFour?: string | null; id: number; name: string; offBudget: boolean; closed: boolean; sortOrder: number; balance: number; icon: string | null; color: string | null; image: string | null; pocketOf: number | null }
 export interface EntryRow { id: number; date: string; amount: number; notes: string; cleared: boolean; accountId: number | null; categoryId: number | null; payeeId: number | null; accountName: string | null; payeeName: string | null; categoryName: string | null; wishId: number | null; wishItemId: number | null; transferCategoryId: number | null; transferAccountId: number | null; transferAccount: string | null }
 export interface EntryInput { date: string; amount: number; accountId: number; payee: string; categoryId: number | null; notes: string }
 export interface Category { id: number; name: string; hidden: boolean }
@@ -92,6 +92,9 @@ export const suggestedCategory = (payeeName: string) => invoke<number | null>("s
 /** The input that recreates a row exactly: used to undo deletes and edits. */
 export const inputOf = (r: EntryRow): EntryInput => ({ date: r.date, amount: r.amount, accountId: r.accountId ?? 0, payee: r.payeeName ?? "", categoryId: r.categoryId, notes: r.notes });
 export const categoriesGrouped = () => invoke<CategoryGroup[]>("categories_grouped");
+/** Returns the id of the new category. */
+export const createCategory = (groupId: number, name: string) => invoke<number>("create_category", { groupId, name });
+export const createGroup = (name: string) => invoke<void>("change_group", { id: null, name });
 export const budget = (month: number) => invoke<BudgetView>("budget", { month });
 /** Accepts "800", "+100", "-50" or arithmetic like "550*2"; returns the new cents or null when the text is invalid. */
 export const assignBudget = (month: number, categoryId: number, text: string) => invoke<number | null>("assign_budget", { month, categoryId, text });
@@ -116,6 +119,8 @@ export const importEntries = (entries: EntryInput[]) => invoke<number[]>("import
 /** Returns the new account id; a non-zero `opening` becomes a "Saldo inicial" movement dated `date`. */
 export const saveTransfer = (id: number | null, t: { from: number; to: number; amount: number; date: string; notes: string; categoryId: number | null }) => invoke<EntryRow>("save_transfer", { id, ...t });
 export const createAccount = (name: string, offBudget: boolean, opening: number | null, date: string, card: CardTerms | null = null) => invoke<number>("create_account", { name, offBudget, opening, date, card });
+export const createPocket = (parentId: number, name: string) => invoke<number>("create_pocket", { parentId, name });
+export const removePocket = (id: number) => invoke<void>("remove_pocket", { id });
 /** `null` puts the icon or color back to the default; the image is kept. */
 export const setAccountStyle = (accountId: number, icon: string | null, color: string | null) => invoke<void>("set_account_style", { accountId, icon, color });
 /** Opens a file picker; false when the user cancels. */

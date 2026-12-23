@@ -21,6 +21,16 @@ pub fn create_account(state: State<'_, AppState>, name: String, off_budget: bool
     state.changed(); Ok(account.id)
 }
 #[tauri::command(async)]
+pub fn create_pocket(state: State<'_, AppState>, parent_id: i64, name: String) -> Result<i64, String> {
+    let pocket = state.with_store(|s| service::create_pocket(s, parent_id, &name).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(pocket.id)
+}
+#[tauri::command(async)]
+pub fn remove_pocket(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.with_store(|s| service::remove_pocket(s, id).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
+#[tauri::command(async)]
 pub fn set_account_style(state: State<'_, AppState>, account_id: i64, icon: Option<String>, color: Option<String>) -> Result<(), String> {
     state.with_store(|s| service::set_account_style(s, account_id, icon.as_deref(), color.as_deref()).map_err(|e| e.to_string()))?;
     state.changed(); Ok(())
@@ -124,9 +134,9 @@ pub fn change_group(state: State<'_, AppState>, id: Option<i64>, name: String) -
     state.changed(); Ok(())
 }
 #[tauri::command(async)]
-pub fn create_category(state: State<'_, AppState>, group_id: i64, name: String) -> Result<(), String> {
-    state.with_store(|s| service::create_category(s, group_id, &name).map_err(|e| not_found(e, "Grupo no encontrado")))?;
-    state.changed(); Ok(())
+pub fn create_category(state: State<'_, AppState>, group_id: i64, name: String) -> Result<i64, String> {
+    let category = state.with_store(|s| service::create_category(s, group_id, &name).map_err(|e| not_found(e, "Grupo no encontrado")))?;
+    state.changed(); Ok(category.id)
 }
 fn not_found(e: service::ServiceError, message: &str) -> String { if matches!(e, service::ServiceError::NotFound) { message.into() } else { e.to_string() } }
 #[tauri::command(async)]

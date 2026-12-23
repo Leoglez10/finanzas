@@ -40,7 +40,7 @@ impl AppState {
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AccountOverview { id: i64, name: String, off_budget: bool, closed: bool, sort_order: f64, balance: i64, icon: Option<String>, color: Option<String>, image: Option<String> }
+struct AccountOverview { id: i64, name: String, off_budget: bool, closed: bool, sort_order: f64, balance: i64, icon: Option<String>, color: Option<String>, image: Option<String>, pocket_of: Option<i64> }
 #[derive(Serialize)]
 struct EntriesResult { rows: Vec<EntryRow>, total: usize, sum: i64 }
 #[derive(Default, Deserialize)]
@@ -58,9 +58,10 @@ fn accounts_overview(state: State<'_, AppState>) -> Result<Vec<AccountOverview>,
         let accounts = store.list_accounts().map_err(|e| e.to_string())?;
         let balances = store.account_balances().map_err(|e| e.to_string())?;
         let mut styles = service::account_styles(store).map_err(|e| e.to_string())?;
+        let pockets = service::pockets(store).map_err(|e| e.to_string())?;
         Ok(accounts.into_iter().map(|a| {
             let style = styles.remove(&a.id).unwrap_or_default();
-            AccountOverview { id: a.id, name: a.name, off_budget: a.off_budget, closed: a.closed, sort_order: a.sort_order, balance: balances.get(&a.id).copied().unwrap_or(0), icon: style.icon, color: style.color, image: style.image }
+            AccountOverview { id: a.id, name: a.name, off_budget: a.off_budget, closed: a.closed, sort_order: a.sort_order, balance: balances.get(&a.id).copied().unwrap_or(0), icon: style.icon, color: style.color, image: style.image, pocket_of: pockets.get(&a.id).copied() }
         }).collect())
     })
 }
@@ -290,7 +291,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![restart::restart_after_update, startup_error, accounts_overview, data_version, overview, entries, add_entry, update_entry, delete_entry, save_transfer, payee_suggestions, suggested_category, categories_grouped, wishes, save_wish, reserve_wish, set_wish_item_paid, complete_wish, tag_entry, archive_wish, restore_wish, today, parse_amount, qa_log, qa_sleep,
             family::family_members, family::family_details, family::add_family_member, family::add_family_card, family::add_family_cash, family::update_family_card, family::delete_family_card,
             family::add_family_charge, family::rename_family_member, family::delete_family_member, family::update_family_charge, family::delete_family_charge, family::set_family_reimbursed, family::add_family_subscription, family::post_family_subscription, family::stop_family_subscription, family::update_family_subscription, family::delete_family_subscription,
-            features::budget, features::assign_budget, features::create_account, features::edit_account, features::delete_account, features::assets, features::set_loan, features::set_investment_value, features::subscriptions, features::report, features::month_calendar, features::export_csv, features::debts, features::set_account_style, features::pick_account_image, features::clear_account_image, features::set_card_terms, features::debit_cards, features::set_debit_card, features::save_installment, features::delete_installment, features::change_category, features::change_group, features::create_category, features::upcoming, features::schedules, features::save_schedule, features::post_schedule, features::pending_payments, features::skip_schedule, features::delete_schedule, features::restore_schedule, prefs::get_settings, prefs::update_settings, prefs::profiles, prefs::switch_profile, prefs::create_profile, prefs::rename_profile, prefs::delete_profile, prefs::test_notification, prefs::agents, prefs::database_path, features::import_availability, features::import_data, features::read_csv, features::pick_csv, features::import_entries, tray::refresh_tray, menu::show_quick, menu::hide_quick])
+            features::budget, features::assign_budget, features::create_account, features::create_pocket, features::remove_pocket, features::edit_account, features::delete_account, features::assets, features::set_loan, features::set_investment_value, features::subscriptions, features::report, features::month_calendar, features::export_csv, features::debts, features::set_account_style, features::pick_account_image, features::clear_account_image, features::set_card_terms, features::debit_cards, features::set_debit_card, features::save_installment, features::delete_installment, features::change_category, features::change_group, features::create_category, features::upcoming, features::schedules, features::save_schedule, features::post_schedule, features::pending_payments, features::skip_schedule, features::delete_schedule, features::restore_schedule, prefs::get_settings, prefs::update_settings, prefs::profiles, prefs::switch_profile, prefs::create_profile, prefs::rename_profile, prefs::delete_profile, prefs::test_notification, prefs::agents, prefs::database_path, features::import_availability, features::import_data, features::read_csv, features::pick_csv, features::import_entries, tray::refresh_tray, menu::show_quick, menu::hide_quick])
         .build(tauri::generate_context!()).expect("error al iniciar la aplicación")
         .run(|app, event| {
             // Clicking the Dock icon brings a hidden window back.

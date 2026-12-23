@@ -11,14 +11,15 @@
   import { installUpdate, restart, updates } from "../lib/updates.svelte";
 
   const current = (id: string) => app.route === id || app.route.startsWith(id + "/") || app.route.startsWith(id + "?");
-  let open = $derived(app.accounts.filter(a => !a.closed));
-  let closed = $derived(app.accounts.filter(a => a.closed));
+  // Cajitas live in Apartados, under the account that holds them.
+  let open = $derived(app.accounts.filter(a => !a.closed && a.pocketOf === null));
+  let closed = $derived(app.accounts.filter(a => a.closed && a.pocketOf === null));
   // Grouped by what you are doing: the day, the future, your own things. "" is the untitled first group.
   const MENU: [string, [string, string, string][]][] = [
     ["", [["resumen", "Resumen", "home"]]],
     ["Día a día", [["movimientos", "Movimientos", "list"], ["presupuesto", "Presupuesto", "pie"], ["proximos", "Próximos pagos", "clock"], ["suscripciones", "Suscripciones", "repeat"], ["calendario", "Calendario", "cal"]]],
     ["Planear", [["deseos", "Deseos", "gift"], ["deudas", "Deudas", "alert"], ["reportes", "Reportes", "chart"]]],
-    ["Lo mío", [["tarjetas", "Tarjetas", "card"], ["familia", "Familia", "users"]]],
+    ["Lo mío", [["tarjetas", "Tarjetas", "card"], ["apartados", "Apartados", "piggy"], ["familia", "Familia", "users"]]],
   ];
   let menu = $derived(MENU.map(([title, items]) => [title, items.filter(([id]) => id !== "deudas" || app.settings?.debts_page)] as const));
   const addMenu = (e: MouseEvent) => showMenu(e, [

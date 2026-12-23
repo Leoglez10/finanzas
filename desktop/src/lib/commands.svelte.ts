@@ -30,6 +30,7 @@ export const COMMANDS: Command[] = [
   { id: "go-reportes", label: "Ir a Reportes", group: "Navegar", icon: "chart", keys: "", run: () => go("reportes") },
   // Off until enabled in Ajustes: then the command opens that switch instead.
   { id: "go-tarjetas", label: "Ir a Tarjetas", group: "Navegar", icon: "card", keys: "", run: () => go("tarjetas") },
+  { id: "go-apartados", label: "Ir a Apartados", group: "Navegar", icon: "piggy", keys: "", run: () => go("apartados") },
   { id: "go-deudas", label: "Ir a Deudas", group: "Navegar", icon: "card", keys: "", run: () => go(app.settings?.debts_page ? "deudas" : "ajustes/deudas") },
   { id: "go-deseos", label: "Ir a Deseos", group: "Navegar", icon: "gift", keys: "⌘5", run: () => go("deseos") },
   { id: "go-ajustes", label: "Abrir Ajustes", group: "Navegar", icon: "gear", keys: "⌘,", run: () => go("ajustes") },

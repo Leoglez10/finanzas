@@ -87,12 +87,13 @@ kbd { font: 600 var(--text-sm) var(--font); padding: 1px 6px; border-radius: var
 .app { --side-ease: cubic-bezier(.32, .72, 0, 1); display: grid; grid-template-columns: 252px 1fr; height: 100vh; transition: grid-template-columns .28s var(--side-ease); }
 /* 62px centres the icons exactly where they sit when expanded, so collapsing only moves the edge. */
 .app:has(.sidebar.collapsed) { grid-template-columns: 62px 1fr; }
-.sidebar { background: var(--sidebar); padding: 44px 12px 14px; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; border-right: 1px solid var(--border); min-width: 0; }
-.brand { position: relative; display: flex; align-items: center; gap: 10px; padding: 24px 10px 18px; }
+.sidebar { background: var(--sidebar); padding: 0 12px 14px; display: flex; flex-direction: column; gap: 2px; overflow: hidden auto; scroll-padding-top: 88px; border-right: 1px solid var(--border); min-width: 0; }
+/* Stays put while the bar scrolls, so nothing slides under the macOS window buttons. */
+.brand { position: sticky; top: -24px; z-index: 1; flex: none; background: var(--sidebar); display: flex; align-items: center; gap: 10px; padding: 68px 10px 18px; }
 .logo { width: 36px; height: 36px; border-radius: var(--r-panel); background: var(--hero); display: grid; place-items: center; color: #fff; flex: none; }
 .brand b { display: block; font-family: "Funnel Display", var(--font); font-size: var(--text-xl); font-weight: 700; letter-spacing: -.02em; line-height: 1; } /* the wordmark: display face, used only here */
 /* Pinned to the right edge: it rides the edge while the bar closes and ends centred in the 62px bar. */
-.side-toggle { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: var(--r-control); background: none; color: var(--muted); cursor: pointer; }
+.side-toggle { position: absolute; right: 4px; bottom: 15px; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: var(--r-control); background: none; color: var(--muted); cursor: pointer; }
 .side-toggle:hover { background: color-mix(in srgb, var(--brand) 8%, transparent); color: var(--ink); }
 /* Collapsed: only the width animates; text fades out in place and the bar's edge covers it, like a curtain.
    Labels stay in the accessibility tree and show as tooltips. */
@@ -246,7 +247,7 @@ button.chip { cursor: pointer; }
 .cat i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 
 /* Lists */
-.list { display: grid; list-style: none; }
+.list { display: grid; grid-template-columns: minmax(0, 1fr); list-style: none; } /* minmax: long names ellipsize instead of widening the card */
 .list > li.muted { padding: var(--space-2) var(--space-1); }
 .row { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-1); border-top: 1px solid var(--border); }
 .row:first-child { border-top: 0; }

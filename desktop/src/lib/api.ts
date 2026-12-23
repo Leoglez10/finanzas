@@ -143,7 +143,7 @@ export interface Report {
   payees: { name: string; amount: number; count: number }[];
   coveredBy: { name: string; amount: number }[];
 }
-export interface CalendarEvent { date: string; kind: "cut" | "payment" | "charge" | "income" | "posted"; name: string; amount: number | null }
+export interface CalendarEvent { date: string; kind: "cut" | "payment" | "charge" | "income" | "posted" | "family"; name: string; amount: number | null; payer: string | null }
 export const subscriptions = () => invoke<Subscription[]>("subscriptions");
 export const report = (date: string) => invoke<Report>("report", { date });
 export const monthCalendar = (date: string) => invoke<CalendarEvent[]>("month_calendar", { date });

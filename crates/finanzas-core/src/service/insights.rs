@@ -158,13 +158,16 @@ pub fn export_csv(store: &Store) -> Result<String> {
 #[derive(Debug, Serialize)]
 pub struct CalendarEvent {
     pub date: NaiveDate,
-    /// "cut", "payment", "charge", "income" or "posted" (a scheduled movement already recorded).
+    /// "cut", "payment", "charge", "income", "posted" (a scheduled movement already recorded)
+    /// or "family" (paid by a family member; it never leaves your accounts).
     pub kind: &'static str,
     pub name: String,
     pub amount: Option<Cents>,
+    /// Who pays a "family" event.
+    pub payer: Option<String>,
 }
 
-/// Card cuts and due days, loan payments and scheduled movements of the month of `date`.
+/// Card cuts and due days, loan payments, scheduled movements and what family members pay in the month of `date`.
 pub fn calendar(store: &Store, date: NaiveDate) -> Result<Vec<CalendarEvent>> {
     let (first, last) = (first_of(date), last_of(first_of(date)));
     let on = |day: u32| first.with_day(day.min(last.day())).unwrap_or(last);
@@ -174,26 +177,32 @@ pub fn calendar(store: &Store, date: NaiveDate) -> Result<Vec<CalendarEvent>> {
     let mut events = Vec::new();
     for (account, terms) in store.card_terms()? {
         let Some(name) = names.get(&account) else { continue };
-        if let Some(day) = terms.cut_day { events.push(CalendarEvent { date: on(day), kind: "cut", name: name.clone(), amount: None }); }
-        if let Some(day) = terms.due_day { events.push(CalendarEvent { date: on(day), kind: "payment", name: name.clone(), amount: None }); }
+        if let Some(day) = terms.cut_day { events.push(CalendarEvent { date: on(day), kind: "cut", name: name.clone(), amount: None, payer: None }); }
+        if let Some(day) = terms.due_day { events.push(CalendarEvent { date: on(day), kind: "payment", name: name.clone(), amount: None, payer: None }); }
     }
     for (account, loan) in store.loan_rows()? {
         let Some(name) = names.get(&account).filter(|_| types.get(&account) == Some(&super::AccountType::Loan)) else { continue };
         if balances.get(&account).copied().unwrap_or(0) < 0 && on(loan.start_date.day()) > loan.start_date {
-            events.push(CalendarEvent { date: on(loan.start_date.day()), kind: "payment", name: name.clone(), amount: Some(loan.monthly_payment) });
+            events.push(CalendarEvent { date: on(loan.start_date.day()), kind: "payment", name: name.clone(), amount: Some(loan.monthly_payment), payer: None });
         }
     }
     let external = store.family_schedule_ids(true)?;
+    let mut payers: HashMap<Id, String> = HashMap::new();
+    for member in store.family_members()? {
+        for (schedule_id, _) in store.family_schedule_labels(member.id)? { payers.insert(schedule_id, member.name.clone()); }
+    }
     let schedules = store.list_schedules()?;
-    for s in schedules.iter().filter(|s| !external.contains(&s.id)) {
+    for s in &schedules {
+        let family = external.contains(&s.id);
         let (Some(next), Some(rule)) = (schedule::effective_next_date(s), &s.recurrence) else { continue };
         for date in rule.occurrences(next.max(first), last) {
-            events.push(CalendarEvent { date, kind: if s.amount < 0 { "charge" } else { "income" }, name: s.name.clone(), amount: Some(s.amount.abs()) });
+            let kind = if family { "family" } else if s.amount < 0 { "charge" } else { "income" };
+            events.push(CalendarEvent { date, kind, name: s.name.clone(), amount: Some(s.amount.abs()), payer: payers.get(&s.id).filter(|_| family).cloned() });
         }
     }
     for r in all_entries(store)?.into_iter().filter(|r| r.date >= first && r.date <= last) {
         let Some(found) = r.schedule_id.and_then(|id| schedules.iter().find(|s| s.id == id)) else { continue };
-        events.push(CalendarEvent { date: r.date, kind: "posted", name: found.name.clone(), amount: Some(r.amount.abs()) });
+        events.push(CalendarEvent { date: r.date, kind: "posted", name: found.name.clone(), amount: Some(r.amount.abs()), payer: None });
     }
     events.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.name.cmp(&b.name)));
     Ok(events)

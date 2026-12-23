@@ -79,7 +79,7 @@ Everything stays on your computer: no account, cloud or telemetry.
   their subscriptions (record the next charge or stop one). When they pay with their card or cash, split the expense
   between you and other members: your part shows as covered by them in Suscripciones and Reportes, never as your spending.
 - **Suscripciones, Calendario y Reportes** — every recurring payment by month and year, card cuts, due days and loan
-  payments in a calendar, and twelve months of income, spending and net worth with the month against the one before.
+  payments and what family members pay in a calendar, and twelve months of income, spending and net worth with the month against the one before.
 - **Undo instead of "are you sure?"** — deleting, registering, importing or editing shows **Deshacer** (or press ⌘Z).
   Only deleting a whole profile asks first, because it removes its database.
 - **Command palette (⌘K)** — commands, payees, `uber 120 ayer` to record a movement, `apartar 200 playstation`, themes and profiles, and
@@ -283,7 +283,7 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `create_profile` / `switch_profile` / `rename_profile` / `delete_profile` | Manage profiles; rename and delete refuse the profile the app opens, delete needs `confirm` |
 | `get_subscriptions` | Recurring payments with monthly and yearly cost and price changes |
 | `get_report` | Twelve months of income, spending and net worth; month against month by category and payee |
-| `get_calendar` | Card cuts and due days, loan payments and scheduled movements of a month |
+| `get_calendar` | Card cuts and due days, loan payments, scheduled movements and what family members pay in a month |
 | `export_csv` | All movements as CSV |
 
 ## Import

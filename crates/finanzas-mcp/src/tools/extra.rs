@@ -35,7 +35,7 @@ pub(super) fn specs() -> Vec<ToolSpec> {
         spec("get_subscriptions", "Every recurring payment with its monthly and yearly cost, next date and the previous price when it changed. Totals count only what your own money pays; covered is your part of what a family member pays, and coveredMonthly their sum per month.", json!({}), &[], true, false),
         spec("get_report", "Twelve months of income, spending and net worth, plus the chosen month against the one before by category, and by payee. Transfers and opening balances are left out. covered is your part of what family members paid: it is not in spending or current, so your cost of living is both added.",
             json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
-        spec("get_calendar", "Card cut and due days, loan payments and scheduled movements of a month.", json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
+        spec("get_calendar", "Card cut and due days, loan payments and scheduled movements of a month. kind family is paid by the family member in payer, with its full amount: it does not leave your accounts.", json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
         spec("restore_wish", "Take a wish out of the archive (its reservation is not brought back). A completed goal cannot be restored.", json!({"id":text("Wish id")}), &["id"], false, false),
         spec("restore_schedule", "Put a scheduled payment back where it was, for example after skip_schedule: nextDate is its previousNextDate. completed=true marks it finished. A deleted schedule is recreated with save_schedule.",
             json!({"id":text("Schedule id"),"nextDate":date,"completed":{"type":"boolean","default":false}}), &["id","nextDate"], false, false),
@@ -213,7 +213,7 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
         }
         "get_calendar" => {
             let events = service::calendar(store, month_day(a, today)?).map_err(err)?;
-            json!(events.iter().map(|e| json!({"date":e.date.to_string(),"kind":e.kind,"name":e.name,"amount":e.amount.map(dec)})).collect::<Vec<_>>())
+            json!(events.iter().map(|e| json!({"date":e.date.to_string(),"kind":e.kind,"name":e.name,"amount":e.amount.map(dec),"payer":e.payer})).collect::<Vec<_>>())
         }
         "restore_wish" => {
             let n = required_id(a, "id", "Wish")?;

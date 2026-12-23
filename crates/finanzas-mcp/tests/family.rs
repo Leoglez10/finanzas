@@ -73,6 +73,7 @@ fn save_schedule_cannot_touch_a_family_subscription_nor_stop_automatic_payments(
     let mom = run("save_family_member", json!({"name": "Mamá"})).unwrap()["id"].clone();
     let card = run("save_family_card", json!({"memberId": mom, "alias": "Visa"})).unwrap()["id"].clone();
     let sub = run("save_family_subscription", json!({"memberId": mom, "cardId": card, "name": "Gym", "amount": 1100, "start": "2026-12-21", "shares": [{"memberId": null, "amount": 700}]})).unwrap();
+    assert_eq!(run("get_calendar", json!({"month": "2027-01"})).unwrap(), json!([{"date": "2027-01-21", "kind": "family", "name": "Gym", "amount": 1100.0, "payer": "Mamá"}]));
     let before = run("list_family", json!({})).unwrap();
 
     let error = run("save_schedule", json!({"id": sub["id"], "name": "Gym", "amount": -500, "accountId": bank, "start": "2026-12-21", "autoPost": true})).unwrap_err();

@@ -11,7 +11,8 @@
     void app.version;
     api.monthCalendar(isoDay(first)).then(e => { events = e; error = ""; }).catch(e => error = String(e));
   });
-  const KIND = { cut: "Corte", payment: "Pago", charge: "Cargo", income: "Ingreso", posted: "Registrado" } as const;
+  const KIND = { cut: "Corte", payment: "Pago", charge: "Cargo", income: "Ingreso", posted: "Registrado", family: "Lo paga tu familia" } as const;
+  const label = (e: api.CalendarEvent) => e.payer ? `Lo paga ${e.payer}` : KIND[e.kind];
   let byDay = $derived(Map.groupBy(events, e => e.date));
   // Weeks start on Monday; blanks pad the first one.
   let blanks = $derived((first.getDay() + 6) % 7);
@@ -36,7 +37,7 @@
     {#each days as date (date)}
       <li class:today={date === isoDay(app.today)}>
         <time datetime={date}>{parseDay(date).getDate()}</time>
-        {#each byDay.get(date) ?? [] as e}<span class="event {e.kind}" title="{KIND[e.kind]}: {e.name}{e.amount !== null ? ` · ${money(e.amount)}` : ''}">{KIND[e.kind]} · {e.name}</span>{/each}
+        {#each byDay.get(date) ?? [] as e}<span class="event {e.kind}" title="{label(e)}: {e.name}{e.amount !== null ? ` · ${money(e.amount)}` : ''}">{e.payer ? `${e.name} · lo paga ${e.payer}` : `${label(e)} · ${e.name}`}</span>{/each}
       </li>
     {/each}
   </ol>
@@ -45,7 +46,7 @@
   <div class="card-h"><h2>Este mes</h2></div>
   <ul class="list">
     {#each events as e}
-      <li class="row"><span class="num muted">{parseDay(e.date).getDate()}</span><div class="grow"><p class="title">{e.name}</p><p class="meta">{KIND[e.kind]}</p></div>{#if e.amount !== null}<b class="num">{money(e.amount)}</b>{/if}</li>
+      <li class="row"><span class="num muted">{parseDay(e.date).getDate()}</span><div class="grow"><p class="title">{e.name}</p><p class="meta">{label(e)}</p></div>{#if e.amount !== null}<b class="num" class:muted={e.kind === "family"}>{money(e.amount)}</b>{/if}</li>
     {:else}<li class="muted">Nada programado este mes.</li>{/each}
   </ul>
 </section>
@@ -57,6 +58,6 @@
   li.today { border-color: var(--brand); }
   time { font-size: var(--text-sm); color: var(--muted); display: block; }
   .event { display: block; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 3px solid var(--brand); padding-left: 4px; margin-top: 2px; }
-  .event.posted { border-left-color: var(--border); color: var(--muted); }
+  .event:is(.posted, .family) { border-left-color: var(--border); color: var(--muted); }
   .list { padding: 0; margin: 0; }
 </style>

@@ -139,3 +139,22 @@ fn cash_has_no_digits_and_a_member_in_a_split_cannot_be_deleted() {
     service::delete_family_charge(&mut h.db, h.mom, charge.id).unwrap();
     service::delete_family_member(&h.db, h.brother).unwrap();
 }
+
+#[test]
+fn the_calendar_shows_everything_family_members_pay() {
+    let mut h = home();
+    let mut theirs = h.gym(None);
+    theirs.name = "HBO".into();
+    service::add_family_subscription(&mut h.db, h.mom, theirs).unwrap();
+    let draft = h.gym(Some(h.half()));
+    let id = service::add_family_subscription(&mut h.db, h.mom, draft).unwrap();
+    let january = NaiveDate::from_ymd_opt(2027, 1, 5).unwrap();
+    let events = service::calendar(&h.db, january).unwrap();
+    let got: Vec<_> = events.iter().map(|e| (e.date, e.kind, e.name.as_str(), e.amount, e.payer.as_deref())).collect();
+    let on = NaiveDate::from_ymd_opt(2027, 1, 15).unwrap();
+    assert_eq!(got, [(on, "family", "Gym", Some(110_000), Some("Mamá")), (on, "family", "HBO", Some(110_000), Some("Mamá"))]);
+    assert!(service::upcoming(&h.db, day(12, 10), 60).unwrap().is_empty(), "it never leaves your accounts");
+
+    service::stop_family_subscription(&mut h.db, h.mom, id).unwrap();
+    assert_eq!(service::calendar(&h.db, january).unwrap().iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["HBO"]);
+}

@@ -19,6 +19,9 @@
     await ok(() => $('.hero').textContent.includes('900'), () => 'total set aside shows');
     await ok(() => $('.group').textContent.includes('Guardado en Cuenta principal') && /Salió de\s+Cuenta principal/.test(row().textContent), () => `says where it is and where it came from: "${row().textContent.replace(/\s+/g, ' ')}"`);
     await ok(() => ![...document.querySelectorAll('.sidebar .account-label')].some(a => a.textContent.includes('QA Ahorro')), () => 'not listed as one more account in the sidebar');
+    $('.group header .text-link').click(); await wait(900);
+    await ok(() => $('[aria-label="Cajitas de esta cuenta"]')?.textContent.includes('QA Ahorro'), () => 'the account page shows its cajitas');
+    location.hash = 'apartados'; await wait(900);
     button(row(), 'Sacar').click(); await wait(300);
     set(dlg().querySelector('input.num'), '400'); dlg().querySelector('.dlg-f .primary').click(); await wait(1500);
     await ok(() => row()?.textContent.includes('$500.00'), () => 'taking out leaves $500');

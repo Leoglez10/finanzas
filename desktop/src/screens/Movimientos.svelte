@@ -41,6 +41,7 @@
   });
 
   let account = $derived(app.accounts.find(a => a.id === accountId));
+  let pockets = $derived(account ? app.accounts.filter(a => a.pocketOf === account!.id && !a.closed) : []);
   let card = $derived(app.cards.find(c => c.accountId === accountId));
   let categories = $derived(groups.flatMap(g => g.categories));
   let categoryName = $derived(categories.find(c => c.id === categoryFilter)?.name);
@@ -145,6 +146,18 @@
   <Kpi tone="bad" label="Salidas" cents={outflow} onclick={() => kind = "gastos"} hint="Ver solo las salidas" />
 </section>
 
+{#if pockets.length}
+  <article class="card" aria-label="Cajitas de esta cuenta">
+    <div class="card-h"><h2>Guardado en cajitas · <span class="num">{money(pockets.reduce((s, p) => s + p.balance, 0))}</span></h2>
+      <button class="link" onclick={() => go("apartados")}>Ver Apartados</button></div>
+    <div class="list">
+      {#each pockets as p (p.id)}
+        <button class="row clickable pocket-row" onclick={() => go("apartados")}><AccountBadge account={p} size={28} /><span class="grow">{p.name}</span><b class="num">{money(p.balance)}</b></button>
+      {/each}
+    </div>
+  </article>
+{/if}
+
 <div class="toolbar">
   <label class="search"><Icon name="search" /><input class="input" type="search" bind:value={search} placeholder="Buscar comercio, categoría o nota" aria-label="Buscar movimientos" /></label>
   <div class="seg" role="group" aria-label="Tipo">
@@ -199,6 +212,8 @@
 <CategoryPicker bind:this={picker} {groups} />
 
 <style>
+  .pocket-row { width: 100%; border-inline: 0; border-bottom: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .pocket-row .grow { flex: 1; min-width: 0; }
   .badge-btn { all: unset; cursor: pointer; border-radius: var(--r-panel); }
   .badge-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 </style>

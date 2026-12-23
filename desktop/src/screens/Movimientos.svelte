@@ -12,6 +12,7 @@
   import { norm, parseCents } from "../lib/quick-parse";
   import { remember, toast } from "../lib/undo.svelte";
   import Icon from "../components/Icon.svelte";
+  import CategoryPicker from "../components/CategoryPicker.svelte";
   import Kpi from "../components/Kpi.svelte";
   import PeriodPicker from "../components/PeriodPicker.svelte";
   import Topbar from "../components/Topbar.svelte";
@@ -118,15 +119,9 @@
   function cellKey(e: KeyboardEvent, open: () => void) {
     if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); open(); }
   }
-  /// The category cell opens a native menu of categories under it (a bare <select> only took focus and showed nothing).
-  function pickCategory(row: api.EntryRow, cell: HTMLElement) {
-    const box = cell.getBoundingClientRect();
-    const entries: MenuEntry[] = [[`${row.categoryId === null ? "✓ " : ""}Sin categoría`, () => change(row, { categoryId: null })]];
-    for (const g of groups) {
-      entries.push(null, ...g.categories.map(c => [`${c.id === row.categoryId ? "✓ " : ""}${c.name}`, () => change(row, { categoryId: c.id })] as const));
-    }
-    void showMenu(new Event("pick"), entries, { x: box.left, y: box.bottom });
-  }
+  /// The category cell opens the app's own list of categories under it.
+  let picker: CategoryPicker;
+  const pickCategory = (row: api.EntryRow, cell: HTMLElement) => picker.open(cell, row.categoryId, categoryId => change(row, { categoryId }));
   function startEdit(id: number, field: "amount") { editing = { id, field }; }
   function focusOnMount(node: HTMLInputElement) { untrack(() => { node.focus(); if (node instanceof HTMLInputElement) node.select(); }); }
 </script>
@@ -200,6 +195,8 @@
     {/each}
   </table>
 </div>
+
+<CategoryPicker bind:this={picker} {groups} />
 
 <style>
   .badge-btn { all: unset; cursor: pointer; border-radius: var(--r-panel); }

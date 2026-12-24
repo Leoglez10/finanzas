@@ -217,7 +217,7 @@ button.chip { cursor: pointer; }
 .hero .note { font-size: var(--text-md); color: var(--muted); }
 .flow { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--surface-2); margin: 18px 0 14px; gap: 2px; }
 .flow span { display: block; }
-.legend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; position: relative; z-index: 1; }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; position: relative; z-index: 1; }
 .legend p { font-size: var(--text-sm); color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .legend p i { width: 8px; height: 8px; border-radius: 50%; }
 .legend b { font-size: var(--text-lg); font-variant-numeric: tabular-nums; }

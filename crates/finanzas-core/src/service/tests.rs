@@ -45,7 +45,8 @@ fn overview_checks_and_cards_follow_open_accounts_and_all_entries() {
     }
     store.set_budget(202610, expense, -1).unwrap();
     let view = overview(&store, 202610, 6).unwrap();
-    assert_eq!((view.open_account_count, view.total_balance), (1, -10));
+    // Owed outside the budget is a debt, not money on hand.
+    assert_eq!((view.open_account_count, view.total_balance), (1, 0));
     assert!(view.first_run.has_account && !view.first_run.has_categorized_income && !view.first_run.has_budget);
     store.insert_entry(&Entry { id: 0, date: day(2026, 10, 3), amount: 20, notes: String::new(), cleared: false, account_id: Some(open), category_id: Some(income), payee_id: None, schedule_id: None }).unwrap();
     store.set_budget(202609, expense, 1).unwrap();

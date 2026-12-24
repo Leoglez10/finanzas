@@ -43,7 +43,7 @@ Everything stays on your computer: no account, cloud or telemetry.
 ## Features
 
 - **Resumen** — any month or range of months at a glance (this month, last month, 3 or 6 months, this or last year,
-  or a hand-picked range): how much is left after scheduled payments (Gastado / Por pagar / Libre), payments due,
+  or a hand-picked range): how much is left after scheduled payments and money set aside in cajitas (Gastado / Por pagar / Apartado / Libre), payments due,
   income and expenses against the same span before, spending by category and income vs expenses.
   **Personalizar** lets you drag widgets anywhere, resize them by column and hide them; the layout is saved per profile.
   Widgets include budget, recent movements, balance per account and goals. Every chart column and category opens its movements.

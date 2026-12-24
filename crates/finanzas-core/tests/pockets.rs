@@ -59,3 +59,25 @@ fn removing_a_pocket_needs_it_empty_and_keeps_its_history() {
     assert!(service::remove_pocket(&mut db, nu).is_err());
     assert!(service::pockets(&db).unwrap().contains_key(&pocket));
 }
+
+#[test]
+fn overview_sets_pocket_money_aside_and_leaves_debts_out_of_the_balance() {
+    let (mut db, nu) = setup();
+    let pocket = service::create_pocket(&mut db, nu, "Ahorro").unwrap().id;
+    let card = service::create_account(&mut db, "Crédito", true, Some(-30_000), day(), Some(service::CardTerms::default())).unwrap().id;
+    service::create_account(&mut db, "Préstamo", true, Some(-5_000), day(), None).unwrap();
+    service::add_transfer(&mut db, nu, pocket, 20_000, day(), "", None).unwrap();
+    service::add_transfer(&mut db, pocket, nu, 5_000, day(), "", None).unwrap();
+    // Paying the card is not setting money aside, and neither is a transfer in another month.
+    service::add_transfer(&mut db, nu, card, 1_000, day(), "", None).unwrap();
+    service::add_transfer(&mut db, nu, pocket, 700, NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(), "", None).unwrap();
+    // A categorized transfer is already an expense, so it must not be subtracted twice.
+    let group = service::save_category_group(&mut db, None, "Gastos").unwrap().id;
+    let category = service::create_category(&mut db, group, "Ahorro").unwrap().id;
+    service::add_transfer(&mut db, nu, pocket, 300, day(), "", Some(category)).unwrap();
+
+    let view = service::overview(&db, 202612, 0).unwrap();
+    assert_eq!((view.set_aside, view.current.expenses), (15_000, 300));
+    assert_eq!(view.total_balance, 100_000 - 15_000 - 1_000 - 700 - 300);
+    assert_eq!(service::overview_span(&db, 202612, 2, 0).unwrap().set_aside, 15_700);
+}

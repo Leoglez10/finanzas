@@ -287,8 +287,8 @@ tr.tx:hover .row-actions, tr.tx:focus-within .row-actions { opacity: 1; }
 .budget-row .name { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .budget-row .name i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 .budget-row .input { min-height: 34px; text-align: right; }
-.budget-group { display: flex; align-items: center; gap: 10px; padding: 14px 6px 10px; font-weight: 700; }
-.budget-group span { margin-left: auto; font-size: var(--text-md); color: var(--muted); font-weight: 550; }
+.budget-row.group { margin-top: var(--space-3); padding-block: var(--space-2); border: 0; border-radius: var(--r-control); background: var(--surface-2); font-weight: 700; }
+.budget-row.group .num { font-size: var(--text-md); color: var(--muted); font-weight: 600; }
 
 /* Wishes */
 .wishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 20px; }
@@ -444,3 +444,9 @@ button.edit-name:hover, button.text-link:hover { color: var(--brand); text-decor
 button.edit-name:focus-visible, button.text-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 button.link { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; font: inherit; text-underline-offset: 3px; }
 button.link:hover, button.link:focus-visible { text-decoration: underline; }
+/* A row that shows its details when clicked (use:opens). */
+.opens { cursor: pointer; }
+.row.opens:is(:hover, :has(.edit-name:focus-visible)) { border-radius: var(--r-control); }
+.row.opens:hover, .row.opens:has(.edit-name:focus-visible), tbody tr.opens:hover td { background: var(--brand-soft); }
+/* Over its own buttons and links the click does something else, so the name stays quiet. */
+.opens:hover:not(:has(:is(button:not(.edit-name), a, [data-edit]):hover)) .edit-name { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }

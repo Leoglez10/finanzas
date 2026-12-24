@@ -43,7 +43,7 @@
     set(dlg.querySelector('input[placeholder="Renta"]'), 'QA Gimnasio');
     set(dlg.querySelector('input[placeholder="1,250.50"]'), '350');
     dlg.querySelector('button[value="save"]').click(); await wait(1500);
-    const programmed = () => [...document.querySelectorAll('.row')].find(r => r.querySelector('button[aria-label^="Editar"]') && r.textContent.includes('QA Gimnasio'));
+    const programmed = () => [...document.querySelectorAll('.row')].find(r => r.querySelector('button[aria-label^="Eliminar"]') && r.textContent.includes('QA Gimnasio'));
     await ok(() => !$('dialog[open]') && programmed()?.textContent.includes('-$350.00'), () => `new schedule listed: "${programmed()?.querySelector('.meta')?.textContent}"`);
     programmed().querySelector('button[aria-label^="Editar"]').click(); await wait(500);
     set($('dialog[open] input[placeholder="1,250.50"]'), '400'); $('dialog[open] button[value="save"]').click(); await wait(1500);
@@ -53,12 +53,12 @@
     await undo();
     await ok(() => programmed()?.textContent.includes('-$400.00'), () => 'Deshacer brings the deleted schedule back');
     location.hash = 'proximos'; await wait(900);
-    rowOf('Renta').querySelector('button.edit-name').click();
-    await ok(() => $('dialog[open] #schedule-title') && $('dialog[open] input[autofocus]')?.value === 'Renta', () => `clicking an upcoming payment's name opens its schedule to edit ("${$('dialog[open] input[autofocus]')?.value}")`);
+    rowOf('Renta').querySelector('button[aria-label^="Editar"]').click();
+    await ok(() => $('dialog[open] #schedule-title') && $('dialog[open] input[autofocus]')?.value === 'Renta', () => `the pencil of an upcoming payment opens its schedule to edit ("${$('dialog[open] input[autofocus]')?.value}")`);
     $('dialog[open]').close(); await wait(300);
     location.hash = 'movimientos'; await wait(900);
-    document.querySelector('tr.tx button.edit-name').click();
-    await ok(() => $('dialog[open] #tx-title')?.textContent === 'Editar movimiento', () => 'clicking a movement name opens it to edit');
+    document.querySelector('tr.tx button[aria-label^="Editar"]').click();
+    await ok(() => $('dialog[open] #tx-title')?.textContent === 'Editar movimiento', () => 'the pencil of a movement opens it to edit');
     $('dialog[open]').close();
   } catch (e) { say(false, 'exception: ' + e); }
   window.__TAURI_INTERNALS__.invoke('qa_log', { line: 'DONE' });

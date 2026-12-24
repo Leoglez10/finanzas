@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as api from "../lib/api";
+  import { opens, showEntry, showUpcoming } from "../lib/details";
   import { app, go, updateSettings } from "../lib/app.svelte";
   import { openAccount, openEntry, openSchedule, openWish } from "../lib/dialogs.svelte";
   import { money, monthKey, monthTitle, monthShort, shiftMonth, change, categoryColor, parseDay, daysBetween, dayNumber, dayMonth, monthDate, isoDay, monthSpan } from "../lib/format";
@@ -130,6 +131,10 @@
       .catch(e => error = String(e));
   });
 
+  const viewOf = (u: api.UpcomingItem) => api.schedules().then(list => list.find(v => v.schedule.id === u.scheduleId));
+  // A family payment has no schedule of its own here: it is edited in Familia.
+  const editPayment = async (u: api.UpcomingItem) => { const view = await viewOf(u); if (view) openSchedule(view); else if (u.familyMemberId !== undefined) go(`familia?familiar=${u.familyMemberId}`); };
+  const showPayment = async (u: api.UpcomingItem) => showUpcoming(u, await viewOf(u), app.today, [{ label: "Editar", icon: "edit", run: () => editPayment(u) }]);
   let o = $derived(data?.overview);
   let income = $derived(o?.current.income ?? 0);
   let spent = $derived(o?.current.expenses ?? 0);
@@ -240,9 +245,9 @@
       <div class="list">
         {#each data.upcoming.slice(0, 3) as u (u.scheduleId + u.date)}
           {@const d = parseDay(u.date)}{@const days = daysBetween(app.today, d)}
-          <div class="row">
+          <div class="row" use:opens={() => showPayment(u)}>
             <div class="date" class:over={u.overdue}><b>{dayNumber(d)}</b><small>{dayMonth(d)}</small></div>
-            <div class="grow"><p class="title"><button class="edit-name" title="Editar pago programado" onclick={() => api.schedules().then(list => openSchedule(list.find(v => v.schedule.id === u.scheduleId) ?? null))}>{u.name}</button></p>
+            <div class="grow"><p class="title"><button class="edit-name" title="Ver el pago" aria-haspopup="dialog">{u.name}</button></p>
               <p class="meta">{#if u.overdue}<span class="chip bad">Vencido hace {-days} d</span>{:else if days === 0}<span class="chip warn">Hoy</span>{:else}en {days} días{/if}{#if u.autoPost}{" · automático"}{/if}</p></div>
             <b class="num" class:pos={u.amount > 0}>{money(u.amount, true)}</b>
           </div>
@@ -309,9 +314,9 @@
         <div class="card-h"><h2>Últimos movimientos</h2><button class="link" onclick={() => go("movimientos")}>Ver todos</button></div>
         <div class="list">
           {#each o.recentEntries as r (r.id)}
-            <div class="row">
+            <div class="row" use:opens={() => showEntry(r, app.today)}>
               <span class="dot" style="width:10px;height:10px;border-radius:50%;background:{categoryColor(r.categoryId)}"></span>
-              <div class="grow"><p class="title"><button class="edit-name" title="Editar movimiento" onclick={() => openEntry(r.amount < 0 ? "gasto" : "ingreso", r)}>{r.payeeName ?? "Sin comercio"}</button></p><p class="meta">{#if r.categoryId !== null}<button class="text-link" title="Ver movimientos de esta categoría" onclick={() => go(`movimientos?categoria=${r.categoryId}`)}>{r.categoryName}</button>{:else}Sin categoría{/if} · {dayNumber(parseDay(r.date))} {dayMonth(parseDay(r.date))}</p></div>
+              <div class="grow"><p class="title"><button class="edit-name" title="Ver el movimiento" aria-haspopup="dialog">{r.payeeName ?? "Sin comercio"}</button></p><p class="meta">{#if r.categoryId !== null}<button class="text-link" title="Ver movimientos de esta categoría" onclick={() => go(`movimientos?categoria=${r.categoryId}`)}>{r.categoryName}</button>{:else}Sin categoría{/if} · {dayNumber(parseDay(r.date))} {dayMonth(parseDay(r.date))}</p></div>
               <b class="num" class:pos={r.amount > 0}>{money(r.amount, true)}</b>
             </div>
           {:else}<p class="muted">Aún no hay movimientos.</p>{/each}

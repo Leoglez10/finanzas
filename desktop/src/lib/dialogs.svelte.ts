@@ -31,3 +31,13 @@ export const installmentDialog = $state({ open: false, accountId: 0, plan: null 
 export function openInstallment(accountId: number, plan: Installment | null = null) { Object.assign(installmentDialog, { open: true, accountId, plan }); }
 export const accountStyleDialog = $state({ open: false, accountId: 0 });
 export function openAccountStyle(accountId: number) { Object.assign(accountStyleDialog, { open: true, accountId }); }
+/** One thing shown to be read, not edited. `mark` is an icon name, or the name itself gives its initials; empty facts are left out. */
+export interface Detail {
+  name: string; mark?: string; color: string; cents: number; signed?: boolean;
+  chip?: { text: string; tone?: "warn" | "bad" | "ok" } | null;
+  facts: [string, string | false | null | undefined][];
+  /** Every way out of it: the first ones are plain, `primary` stands out. */
+  actions: { label: string; icon: string; primary?: boolean; run: () => unknown }[];
+}
+export const detailDialog = $state({ open: false, detail: null as Detail | null });
+export function openDetail(detail: Detail) { Object.assign(detailDialog, { open: true, detail }); }

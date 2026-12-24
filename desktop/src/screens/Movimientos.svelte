@@ -7,7 +7,8 @@
   import { openEntry } from "../lib/dialogs.svelte";
   import { showMenu, type MenuEntry } from "../lib/contextmenu";
   import { runCommand } from "../lib/commands.svelte";
-  import { categoryColor, money, parseDay } from "../lib/format";
+  import { categoryColor, initials, money, parseDay } from "../lib/format";
+  import { entryKind, opens, showEntry } from "../lib/details";
   import { rangeOfParams, inRange, type Range } from "../lib/period";
   import { norm, parseCents } from "../lib/quick-parse";
   import { remember, toast } from "../lib/undo.svelte";
@@ -63,7 +64,6 @@
   let balance = $derived(account ? account.balance : app.accounts.filter(a => !a.closed).reduce((s, a) => s + a.balance, 0));
   const dayTotal = (list: api.EntryRow[]) => list.reduce((s, r) => s + r.amount, 0);
   const longDay = (iso: string) => parseDay(iso).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: parseDay(iso).getFullYear() === app.today.getFullYear() ? undefined : "numeric" });
-  const initials = (s: string | null) => (s ?? "?").split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
   const navigate = (p: URLSearchParams) => { const rest = p.toString(); go((accountId ? `cuenta-${accountId}` : "movimientos") + (rest ? `?${rest}` : "")); };
   const clearFilter = (key: string) => { const p = new URLSearchParams(params); p.delete(key); navigate(p); };
   function setRange(r: Range) {
@@ -80,12 +80,11 @@
       await refresh();
     } catch (e) { toast(String(e)); }
   }
-  const kindOfRow = (r: api.EntryRow) => r.amount < 0 ? "gasto" as const : "ingreso" as const;
   const rowMenu = (r: api.EntryRow): MenuEntry[] => [
-    ["Editar…", () => openEntry(kindOfRow(r), r)],
+    ["Editar…", () => openEntry(entryKind(r), r)],
     ["Duplicar con fecha de hoy…", () => r.transferAccountId
       ? openEntry("transferencia", null, { cents: Math.abs(r.amount), accountId: r.amount < 0 ? r.accountId : r.transferAccountId, toId: r.amount < 0 ? r.transferAccountId : r.accountId!, categoryId: r.transferCategoryId })
-      : openEntry(kindOfRow(r), null, { cents: Math.abs(r.amount), payee: r.payeeName ?? "", categoryId: r.categoryId, accountId: r.accountId })],
+      : openEntry(entryKind(r), null, { cents: Math.abs(r.amount), payee: r.payeeName ?? "", categoryId: r.categoryId, accountId: r.accountId })],
     r.categoryId !== null && [`Ver solo ${r.categoryName ?? "esta categoría"}`, () => go(`movimientos?categoria=${r.categoryId}`)],
     r.accountId !== null && !accountId && [`Abrir ${r.accountName ?? "la cuenta"}`, () => go(`cuenta-${r.accountId}`)],
     null,
@@ -180,8 +179,8 @@
       <tbody>
         <tr><th colspan={accountId ? 5 : 6} class="day" scope="rowgroup">{longDay(date)}<span class="num" class:pos={dayTotal(list) > 0}>{money(dayTotal(list), true)}</span></th></tr>
         {#each list as r (r.id)}
-          <tr class="tx" oncontextmenu={e => showMenu(e, rowMenu(r))}>
-            <td><div class="who"><span class="merchant" style="--c:{categoryColor(r.categoryId)}">{#if r.transferAccountId}<Icon name="repeat" />{:else}{initials(r.payeeName)}{/if}</span><b><button class="edit-name" title="Editar movimiento" onclick={() => openEntry(r.amount < 0 ? "gasto" : "ingreso", r)}>{label(r)}</button></b>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
+          <tr class="tx" use:opens={() => showEntry(r, app.today, r.wishId ? goalNames.get(r.wishId) : undefined)} oncontextmenu={e => showMenu(e, rowMenu(r))}>
+            <td><div class="who"><span class="merchant" style="--c:{categoryColor(r.categoryId)}">{#if r.transferAccountId}<Icon name="repeat" />{:else}{initials(r.payeeName)}{/if}</span><b><button class="edit-name" title="Ver el movimiento" aria-haspopup="dialog">{label(r)}</button></b>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the cell is the edit control: Enter or double click) -->
             <td data-edit id="cell-{r.id}-category" tabindex="0" ondblclick={e => pickCategory(r, e.currentTarget)} onkeydown={e => cellKey(e, () => pickCategory(r, e.currentTarget))} title="Doble clic o Enter para cambiar">
               <span class="chip" style="--c:{categoryColor(r.categoryId)}"><span class="dot"></span>{r.categoryName ?? (r.transferAccountId ? "Transferencia" : "Sin categoría")}</span>
@@ -197,7 +196,7 @@
               {:else}{money(r.amount, true)}{/if}
             </td>
             <td class="r"><span class="row-actions">
-              <button class="btn icon sm ghost" aria-label="Editar {r.payeeName ?? 'movimiento'}" onclick={() => openEntry(r.amount < 0 ? "gasto" : "ingreso", r)}><Icon name="edit" /></button>
+              <button class="btn icon sm ghost" aria-label="Editar {r.payeeName ?? 'movimiento'}" onclick={() => openEntry(entryKind(r), r)}><Icon name="edit" /></button>
               <button class="btn icon sm ghost" aria-label="Eliminar {r.payeeName ?? 'movimiento'}" onclick={() => remove(r)}><Icon name="trash" /></button>
             </span></td>
           </tr>

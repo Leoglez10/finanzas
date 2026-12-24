@@ -20,8 +20,8 @@
     // Próximos: name, right-click, card, account link.
     location.hash = 'proximos'; await wait(1200);
     const upcoming = name => $$('.card .row').find(r => r.querySelector('.date') && r.querySelector('.title')?.textContent.trim() === name);
-    upcoming('Renta').querySelector('.title button').click();
-    await ok(() => $('dialog[open] input[autofocus]')?.value === 'Renta', () => 'Próximos: the name opens the schedule');
+    upcoming('Renta').querySelector('button[aria-label^="Editar"]').click();
+    await ok(() => $('dialog[open] input[autofocus]')?.value === 'Renta', () => 'Próximos: the pencil opens the schedule');
     await close();
     rightClick(upcoming('Renta'));
     await ok(() => menu().join('|') === 'Registrar|Saltar esta vez|—|Editar pago programado…|Abrir Cuenta principal', () => `Próximos: right-click menu ${menu().join(' | ')}`);
@@ -36,8 +36,8 @@
     // Movimientos: name, right-click menu (duplicate, filter), cards filter the list, account link.
     location.hash = 'movimientos'; await wait(1200);
     const netflix = () => $$('tr.tx').find(r => r.textContent.includes('Netflix'));
-    netflix().querySelector('button.edit-name').click();
-    await ok(() => $('#tx-title')?.textContent === 'Editar movimiento', () => 'Movimientos: the name opens the movement');
+    netflix().querySelector('button[aria-label^="Editar"]').click();
+    await ok(() => $('#tx-title')?.textContent === 'Editar movimiento', () => 'Movimientos: the pencil opens the movement');
     await close();
     rightClick(netflix());
     await ok(() => menu()[0] === 'Editar…' && menu().includes('Duplicar con fecha de hoy…') && menu().at(-1) === 'Eliminar' && menu().at(-2) === '—', () => `Movimientos: right-click menu ${menu().join(' | ')}`);

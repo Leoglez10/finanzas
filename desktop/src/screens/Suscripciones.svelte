@@ -1,26 +1,116 @@
 <script lang="ts">
   import * as api from "../lib/api";
-  import { app } from "../lib/app.svelte";
-  import { openSchedule } from "../lib/dialogs.svelte";
-  import { money, parseDay } from "../lib/format";
+  import { app, refresh } from "../lib/app.svelte";
+  import { dueChip, every, inDays, late, longDate, opens, recording, repeats } from "../lib/details";
+  import { openDetail, openSchedule } from "../lib/dialogs.svelte";
+  import { categoryColor, dayMonth, daysBetween, initials, money, parseDay } from "../lib/format";
+  import { openPayment, pay, rememberPosted } from "../lib/payments.svelte";
+  import { toast } from "../lib/undo.svelte";
+  import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
   import Icon from "../components/Icon.svelte";
   import Kpi from "../components/Kpi.svelte";
   import Topbar from "../components/Topbar.svelte";
 
   let list = $state<api.Subscription[] | null>(null);
   let views = $state<api.ScheduleView[]>([]);
+  let upcoming = $state<api.UpcomingItem[]>([]);
+  let family = $state<{ memberId: number; subscription: api.FamilySubscription; cards: api.FamilyCard[] } | null>(null);
   let error = $state("");
+  let busy = $state(false);
   $effect(() => {
     void app.version;
-    Promise.all([api.subscriptions(), api.schedules()]).then(([s, v]) => { list = s; views = v; error = ""; }).catch(e => error = String(e));
+    Promise.all([api.subscriptions(), api.schedules(), api.upcoming()]).then(([s, v, u]) => { list = s; views = v; upcoming = u; error = ""; }).catch(e => error = String(e));
   });
+  const sum = (of: api.Subscription[], value: (s: api.Subscription) => number) => of.reduce((t, s) => t + value(s), 0);
+  const left = (s: api.Subscription) => s.nextDate ? daysBetween(app.today, parseDay(s.nextDate)) : Infinity;
+  let sorted = $derived((list ?? []).toSorted((a, b) => (a.nextDate ?? "9").localeCompare(b.nextDate ?? "9")));
   // Family cards pay their own charges: they are listed, not added to your totals.
-  let monthly = $derived((list ?? []).filter(s => s.mine).reduce((t, s) => t + s.monthly, 0));
-  let yearly = $derived((list ?? []).filter(s => s.mine).reduce((t, s) => t + s.yearly, 0));
-  let covered = $derived((list ?? []).reduce((t, s) => t + s.coveredMonthly, 0));
+  let mine = $derived(sorted.filter(s => s.mine));
+  let theirs = $derived(sorted.filter(s => !s.mine));
+  let covered = $derived(sum(list ?? [], s => s.coveredMonthly));
   let raised = $derived((list ?? []).filter(s => s.previous !== null && s.amount > s.previous).length);
-  const day = (iso: string) => parseDay(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+  let next = $derived(mine.find(s => s.nextDate && left(s) >= 0));
+
+  const day = (iso: string) => { const d = parseDay(iso); return `${d.getDate()} ${dayMonth(d)}`; };
+  const detail = (s: api.Subscription) => [
+    s.mine ? s.account ?? "Sin cuenta" : s.member ?? "Un familiar",
+    s.mine && s.member && `para ${s.member}`,
+    s.covered && `tu parte ${money(s.covered)}`,
+  ].filter(Boolean).join(" · ");
+
+  async function run(work: () => Promise<unknown>) {
+    if (busy) return;
+    busy = true;
+    try { await work(); } catch (e) { toast(String(e)); } finally { busy = false; }
+  }
+  const editSchedule = (s: api.Subscription) => { const view = views.find(v => v.schedule.id === s.scheduleId); if (view) openSchedule(view); };
+  const familyOf = async (s: api.Subscription, memberId: number) => {
+    const details = await api.familyDetails(memberId), subscription = details.subscriptions.find(f => f.id === s.scheduleId);
+    return subscription ? { memberId, subscription, cards: details.cards } : null;
+  };
+  const edit = (s: api.Subscription) => run(async () => {
+    if (s.memberId === null) editSchedule(s); else family = await familyOf(s, s.memberId);
+  });
+
+  // Clicking a row only shows the subscription; editing it is its own button.
+  const open = (s: api.Subscription) => run(async () => {
+    const own = views.find(v => v.schedule.id === s.scheduleId)?.schedule;
+    const shared = s.memberId === null ? null : (await familyOf(s, s.memberId))?.subscription;
+    openDetail({
+      name: s.name, color: categoryColor(s.scheduleId), cents: s.amount, chip: dueChip(s.nextDate, app.today, "Se cobra"),
+      facts: [
+        [left(s) < 0 ? "Se debía pagar" : "Próximo cobro", s.nextDate && longDate(s.nextDate, app.today)],
+        ["Se cobra", shared?.frequency ? every(shared.frequency) : repeats(own?.recurrence)],
+        ["Lo paga", s.mine ? "Tú" : s.member],
+        ["Para", s.mine && s.member],
+        ["Sale de", shared?.paymentLabel ?? s.account ?? "Sin cuenta"],
+        ["Tu parte", s.covered > 0 && money(s.covered)],
+        ["Al año", money(s.yearly)],
+        ["Antes costaba", s.previous !== null && s.amount > s.previous && money(s.previous)],
+        ["Registro", recording(own?.autoPost ?? shared?.autoPost)],
+      ],
+      actions: [
+        { label: "Editar", icon: "edit", run: () => edit(s) },
+        ...(s.nextDate && left(s) <= 0 ? [{ label: "Ya se pagó", icon: "check", primary: true, run: () => paid(s) }] : []),
+      ],
+    });
+  });
+  const paid = (s: api.Subscription) => run(async () => {
+    if (s.memberId !== null) { rememberPosted(await api.postFamilySubscription(s.memberId, s.scheduleId)); return refresh(); }
+    const item = upcoming.find(u => u.scheduleId === s.scheduleId && u.date === s.nextDate);
+    if (!item) throw new Error("Ese pago ya cambió. Inténtalo de nuevo.");
+    // Not decided yet where it is paid from: ask.
+    if (item.accountId === null) openPayment(item); else await pay(item, { occurrence: item.date });
+  });
 </script>
+
+{#snippet group(title: string, subs: api.Subscription[])}
+  <section class="card">
+    <div class="card-h"><h2>{title}</h2><span class="total"><b class="num">{money(sum(subs, s => s.monthly))}</b> al mes</span></div>
+    <ul class="list">
+      {#each subs as s (s.scheduleId)}
+        {@const n = left(s)}
+        <li class="row" use:opens={() => open(s)}>
+          <span class="merchant" style="--c:{categoryColor(s.scheduleId)}" aria-hidden="true">{initials(s.name)}</span>
+          <div class="grow">
+            <p class="title"><button type="button" class="edit-name" title="Ver la suscripción" aria-haspopup="dialog">{s.name}</button>
+              {#if s.previous !== null && s.amount > s.previous}<span class="chip warn">Subió de {money(s.previous)}</span>{/if}</p>
+            <p class="meta">{detail(s)}</p>
+          </div>
+          {#if s.nextDate}
+            <div class="when">
+              {#if n < 0}<span class="chip warn">{late(-n)}</span>{:else}<span class:soon={n <= 7}>{inDays(n)}</span>{/if}
+              <p class="meta">{day(s.nextDate)}</p>
+            </div>
+            {#if n <= 0}<button type="button" class="btn sm" disabled={busy} aria-label="Ya se pagó {s.name}" onclick={() => paid(s)}><Icon name="check" />Ya se pagó</button>{/if}
+          {/if}
+          <div class="price"><b class="num">{money(s.amount)}</b><p class="meta"><span class="num">{money(s.yearly)}</span> al año</p></div>
+          <button type="button" class="btn icon sm ghost" title="Editar" aria-label="Editar {s.name}" onclick={() => edit(s)}><Icon name="edit" /></button>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/snippet}
 
 <Topbar title="Suscripciones" sub="Lo que se cobra una y otra vez">
   {#snippet actions()}<button class="btn primary" onclick={() => openSchedule()}><Icon name="plus" />Suscripción</button>{/snippet}
@@ -29,33 +119,29 @@
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if list}
   <section class="kpis">
-    <Kpi label="Al mes" cents={monthly} note="Lo que pagas tú" />
-    <Kpi label="Al año" cents={yearly} />
+    <Kpi label="Al mes" cents={sum(mine, s => s.monthly)} note="Lo que pagas tú" />
+    <Kpi label="Al año" cents={sum(mine, s => s.yearly)} note="Lo que pagas tú" />
     {#if covered}<Kpi label="Te cubren al mes" cents={covered} note="Tu parte, pagada por tu familia" />{/if}
-    <Kpi tone={raised ? "warn" : undefined} label="Subieron de precio" value={String(raised)} />
+    {#if next}<Kpi label="Tu próximo cobro" cents={next.amount} note={`${next.name} · ${inDays(left(next))}`} onclick={() => open(next)} hint="Ver la suscripción" />{/if}
+    {#if raised}<Kpi tone="warn" label="Subieron de precio" value={String(raised)} />{/if}
   </section>
-  <section class="card">
-    {#if list.length}
-      <ul class="list">
-        {#each list as s (s.scheduleId)}
-          {@const view = views.find(v => v.schedule.id === s.scheduleId)}
-          <li class="row">
-            <Icon name="repeat" />
-            <div class="grow">
-              <p class="title">{#if view && !s.member}<button class="text-link" onclick={() => openSchedule(view)}>{s.name}</button>{:else}{s.name}{/if}
-                {#if s.previous !== null && s.amount > s.previous}<span class="chip">Subió de {money(s.previous)}</span>{/if}
-                {#if s.covered}<span class="chip">Cubierto por {s.member}</span>{/if}</p>
-              <p class="meta">{s.account ?? "Lo paga un familiar"}{s.member ? ` · ${s.member}` : ""}{s.nextDate ? ` · Próximo: ${day(s.nextDate)}` : ""}{s.covered ? ` · Tu parte: ${money(s.covered)}` : ""}</p>
-            </div>
-            <div class="price"><b class="num">{money(s.amount)}</b><p class="meta num">{money(s.yearly)} al año</p></div>
-          </li>
-        {/each}
-      </ul>
-    {:else}<p class="muted">Aún no hay suscripciones. Agrega Netflix, el gimnasio o la renta.</p>{/if}
-  </section>
+  {#if mine.length}{@render group("Las pagas tú", mine)}{/if}
+  {#if theirs.length}{@render group("Las paga tu familia", theirs)}{/if}
+  {#if !list.length}<section class="card"><p class="muted">Aún no hay suscripciones. Agrega Netflix, el gimnasio o la renta.</p></section>{/if}
+{/if}
+
+{#if family}
+  <FamilySubscriptionDialog subscription={family.subscription} memberId={family.memberId} cards={family.cards} accounts={app.accounts.filter(a => !a.closed)}
+    onClose={() => family = null} onSaved={deleted => { toast(deleted ? "Suscripción eliminada" : "Suscripción actualizada"); void refresh(); }} />
 {/if}
 
 <style>
-  .price { text-align: right; }
   .list { padding: 0; margin: 0; }
+  .row { padding-inline: var(--space-2); }
+  .total { margin-left: auto; color: var(--muted); }
+  .total b { color: var(--ink); }
+  .when, .price { text-align: right; white-space: nowrap; }
+  .when { color: var(--muted); }
+  .when .soon { color: var(--ink); font-weight: 600; }
+  .price { min-width: 9rem; }
 </style>

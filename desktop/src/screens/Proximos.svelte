@@ -4,6 +4,7 @@
   import { openSchedule } from "../lib/dialogs.svelte";
   import { showMenu } from "../lib/contextmenu";
   import { categoryColor, daysBetween, dayMonth, dayNumber, money, monthKey, parseDay } from "../lib/format";
+  import { opens, showSchedule, showUpcoming } from "../lib/details";
   import { openPayment, pay } from "../lib/payments.svelte";
   import { remember, toast } from "../lib/undo.svelte";
   import Icon from "../components/Icon.svelte";
@@ -52,6 +53,11 @@
     busy = true;
     try { await pay(u, { occurrence: u.date }); } catch (e) { toast(String(e)); } finally { busy = false; }
   }
+  const editLabel = (u: api.UpcomingItem) => u.familyMemberId === undefined ? "Editar" : "Ver en Familia";
+  const show = (u: api.UpcomingItem, canAct: boolean) => showUpcoming(u, schedules.find(v => v.schedule.id === u.scheduleId), app.today, [
+    { label: editLabel(u), icon: "edit", run: () => openUpcoming(u) },
+    ...(canAct ? [{ label: "Registrar", icon: "check", primary: true, run: () => register(u) }] : []),
+  ]);
   const skip = (u: api.UpcomingItem) => act(`Saltaste ${u.name} del ${dayNumber(parseDay(u.date))} ${dayMonth(parseDay(u.date))}`, async () => {
     const before = await api.skipSchedule(u.scheduleId);
     return () => api.restoreSchedule(before);
@@ -64,7 +70,7 @@
 
 {#snippet row(u: api.UpcomingItem)}
   {@const d = parseDay(u.date)}{@const n = days(u)}{@const canAct = actionable.has(`${u.scheduleId}:${u.date}`)}
-  <div class="row" role="group" aria-label={u.name} oncontextmenu={e => showMenu(e, [
+  <div class="row" role="group" aria-label={u.name} use:opens={() => show(u, canAct)} oncontextmenu={e => showMenu(e, [
     canAct && ["Registrar", () => register(u)],
     canAct && ["Saltar esta vez", () => skip(u)],
     canAct && null,
@@ -73,7 +79,7 @@
   ])}>
     <div class="date" class:over={u.overdue}><b>{dayNumber(d)}</b><small>{dayMonth(d)}</small></div>
     <div class="grow">
-      <p class="title"><button class="edit-name" title={u.familyMemberId === undefined ? "Editar pago programado" : "Ver en Familia"} onclick={() => openUpcoming(u)}>{u.name}</button></p>
+      <p class="title"><button class="edit-name" title="Ver el pago" aria-haspopup="dialog">{u.name}</button></p>
       <p class="meta">{#if u.accountId !== null}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${u.accountId}`)}>{u.account}</button>{:else}Sin cuenta{/if} · {#if u.overdue}<span class="chip bad">Vencido hace {-n} d</span>{:else if n === 0}<span class="chip warn">Hoy</span>{:else}en {n} días{/if}{#if u.autoPost}{" · se registra solo"}{/if}</p>
     </div>
     <div style="display:grid;justify-items:end;gap:2px">
@@ -84,6 +90,7 @@
       <button class="btn sm" disabled={busy} onclick={() => register(u)}><Icon name="check" />Registrar</button>
       <button class="btn sm ghost" disabled={busy} onclick={() => skip(u)}>Saltar</button>
     {:else}<span class="muted" style="font-size: var(--text-sm);width:150px;text-align:right">Después del anterior</span>{/if}
+    <button class="btn icon sm ghost" title={editLabel(u)} aria-label="{editLabel(u)}: {u.name}" onclick={() => openUpcoming(u)}><Icon name="edit" /></button>
   </div>
 {/snippet}
 
@@ -113,9 +120,9 @@
   <div class="card-h"><h2>Pagos programados</h2>{#if app.settings?.enabled}<span class="chip brand"><Icon name="bell" />Te pregunto desde {app.settings.days} días antes</span>{/if}</div>
   <div class="list">
     {#each schedules as v (v.schedule.id)}
-      <div class="row" role="group" aria-label={v.schedule.name} oncontextmenu={e => showMenu(e, [["Editar…", () => openSchedule(v)], null, ["Eliminar", () => remove(v)]])}>
+      <div class="row" role="group" aria-label={v.schedule.name} use:opens={() => showSchedule(v, app.today)} oncontextmenu={e => showMenu(e, [["Editar…", () => openSchedule(v)], null, ["Eliminar", () => remove(v)]])}>
         <span class="merchant" style="--c:{categoryColor(v.schedule.categoryId)}"><Icon name="repeat" /></span>
-        <div class="grow"><p class="title"><button class="edit-name" title="Editar pago programado" onclick={() => openSchedule(v)}>{v.schedule.name}</button></p><p class="meta">{v.label}{#if v.account && v.schedule.accountId !== null}{" · "}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${v.schedule.accountId}`)}>{v.account}</button>{/if}</p></div>
+        <div class="grow"><p class="title"><button class="edit-name" title="Ver el pago programado" aria-haspopup="dialog">{v.schedule.name}</button></p><p class="meta">{v.label}{#if v.account && v.schedule.accountId !== null}{" · "}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${v.schedule.accountId}`)}>{v.account}</button>{/if}</p></div>
         <b class="num" class:pos={v.schedule.amount > 0}>{money(v.schedule.amount, true)}</b>
         <button class="btn icon sm ghost" aria-label="Editar {v.schedule.name}" onclick={() => openSchedule(v)}><Icon name="edit" /></button>
         <button class="btn icon sm ghost" aria-label="Eliminar {v.schedule.name}" disabled={busy} onclick={() => remove(v)}><Icon name="trash" /></button>

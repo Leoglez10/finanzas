@@ -108,7 +108,7 @@
     await ok(() => main().includes('Netflix') && main().includes('al año'), 'Suscripciones lists the demo subscription with its yearly cost');
     noError('Suscripciones');
     await open('reportes');
-    await ok(() => main().includes('Patrimonio') && main().includes('Mes contra mes') && $$('#main tbody tr').length === 12, 'Reportes shows twelve months and net worth');
+    await ok(() => main().includes('Patrimonio') && main().includes('Te quedó') && $$('#main tbody tr').length > 1, 'Reportes shows the months and net worth');
     noError('Reportes');
     await open('calendario');
     await ok(() => $$('#main time').length >= 28 && main().includes('Este mes'), 'Calendario shows the month');

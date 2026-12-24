@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from "svelte";
+  import { onMount, tick } from "svelte";
   import Topbar from "../components/Topbar.svelte";
   import Kpi from "../components/Kpi.svelte";
   import Icon from "../components/Icon.svelte";
@@ -9,7 +9,9 @@
   import { app, refresh } from "../lib/app.svelte";
   import { emptySplit, familyPayment, parseSplit, splitForm, familyMonthTotal, familyOwed, validateFamilyAlias, duplicateCard } from "../lib/family";
   import { cardLabel, parseLastFour } from "../lib/card-number";
-  import { money } from "../lib/format";
+  import { dueChip, every, longDate, opens, recording } from "../lib/details";
+  import { openDetail } from "../lib/dialogs.svelte";
+  import { money, parseDay } from "../lib/format";
   import { parseCents } from "../lib/quick-parse";
 
   let members = $state<api.FamilyMember[]>([]);
@@ -137,7 +139,6 @@
   }
   let selectedSubscription = $state<api.FamilySubscription | null>(null);
   let subscriptionTrigger: HTMLButtonElement | undefined;
-  let subscriptionHoverTimer: ReturnType<typeof setTimeout> | undefined;
   const accounts = $derived(app.accounts.filter(account => !account.closed));
   const monthTotal = $derived(familyMonthTotal(details?.charges ?? [], today.slice(0, 7)));
   const frequencies: Record<api.Frequency, string> = { daily: "Diaria", weekly: "Semanal", monthly: "Mensual", yearly: "Anual" };
@@ -145,16 +146,12 @@
   const dateLabel = (value: string) => value.split("-").reverse().join("/");
 
   function openSubscription(subscription: api.FamilySubscription, trigger: HTMLButtonElement) {
-    clearTimeout(subscriptionHoverTimer);
-    subscriptionHoverTimer = undefined;
     if (!trigger.isConnected || busy || selectedSubscription) return;
     subscriptionTrigger = trigger;
     selectedSubscription = subscription;
   }
 
   async function closeSubscription() {
-    clearTimeout(subscriptionHoverTimer);
-    subscriptionHoverTimer = undefined;
     selectedSubscription = null;
     await tick();
     // WebKit keeps painting the caret of the removed dialog input over the list.
@@ -164,12 +161,42 @@
     subscriptionTrigger = undefined;
   }
 
-  onDestroy(() => clearTimeout(subscriptionHoverTimer));
-
-
-  function hoverSubscription(subscription: api.FamilySubscription, trigger: HTMLButtonElement) {
-    if (subscriptionHoverTimer || selectedSubscription) return;
-    subscriptionHoverTimer = setTimeout(() => openSubscription(subscription, trigger), 350);
+  function showSubscription(s: api.FamilySubscription, row: HTMLElement) {
+    if (busy) return;
+    const trigger = row.querySelector("button")!, member = members.find(m => m.id === memberId)?.name;
+    openDetail({
+      name: s.name, mark: "repeat", color: "var(--brand)", cents: s.amount, chip: s.nextDate ? dueChip(s.nextDate, app.today, "Se cobra") : { text: "Detenida" },
+      facts: [
+        [s.nextDate && parseDay(s.nextDate) < app.today ? "Se debía pagar" : "Próximo cobro", s.nextDate && longDate(s.nextDate, app.today)],
+        ["Se cobra", s.frequency && every(s.frequency)],
+        [s.cardId === null ? "Para" : "Lo paga", member],
+        ["Sale de", s.paymentLabel],
+        ["Se reparte", parts(s.shares)],
+        ["Registro", s.nextDate && recording(s.autoPost)],
+      ],
+      actions: [
+        { label: "Editar", icon: "edit", run: () => openSubscription(s, trigger) },
+        ...(s.nextDate ? [{ label: "Registrar cobro", icon: "check", primary: true, run: () => register(s.id) }] : []),
+      ],
+    });
+  }
+  function showCharge(c: api.FamilyCharge, row: HTMLElement) {
+    if (busy) return;
+    const trigger = row.querySelector("button")!, own = c.entryId !== null;
+    openDetail({
+      name: c.name, mark: "card", color: "var(--brand)", cents: c.amount, chip: own ? c.reimbursedDate ? { text: "Te lo pagó", tone: "ok" } : { text: "Te lo debe", tone: "warn" } : null,
+      facts: [
+        ["Fecha", longDate(c.date, app.today)],
+        ["Lo pagó", own ? "Tú" : members.find(m => m.id === c.memberId)?.name],
+        ["Salió de", c.paymentLabel],
+        ["Se reparte", parts(c.shares)],
+        ["Te pagó el", c.reimbursedDate && longDate(c.reimbursedDate, app.today)],
+      ],
+      actions: [
+        { label: "Editar", icon: "edit", run: () => editCharge(c, trigger) },
+        ...(own && !c.reimbursedDate ? [{ label: "Me lo pagó", icon: "check", primary: true, run: () => editCharge(c, trigger) }] : []),
+      ],
+    });
   }
 
   onMount(() => { void api.today().then(value => { today = date = value; }).catch(report); });
@@ -515,14 +542,10 @@
     {#if details.subscriptions.length}
       <ul class="list family-list">
         {#each details.subscriptions as subscription (subscription.id)}
-          <li class="row family-row">
+          <li class="row family-row" use:opens={row => showSubscription(subscription, row)}>
             <span class="merchant"><Icon name="repeat" /></span>
             <div class="grow">
-              <p class="title"><button class="subscription-open" type="button" aria-haspopup="dialog" disabled={busy} aria-label={`Ver y editar ${subscription.name}`}
-                onclick={event => openSubscription(subscription, event.currentTarget)}
-                onpointermove={event => { if (event.pointerType !== "touch") hoverSubscription(subscription, event.currentTarget); }}
-                onpointerleave={() => { clearTimeout(subscriptionHoverTimer); subscriptionHoverTimer = undefined; }}
-                >{subscription.name}</button></p>
+              <p class="title"><button class="edit-name" type="button" title="Ver la suscripción" aria-haspopup="dialog">{subscription.name}</button></p>
               <p class="meta">{subscription.paymentLabel}{subscription.frequency ? ` · ${frequencies[subscription.frequency]}` : ""}
                 · {subscription.nextDate ? `Próximo cobro: ${dateLabel(subscription.nextDate)}` : "Sin próximo cobro"}
                 {subscription.autoPost && subscription.nextDate ? " · Registro automático" : ""}</p>
@@ -535,6 +558,7 @@
                 <button class="btn sm ghost" type="button" disabled={busy} onclick={() => stopSubscription(subscription.id)} aria-label={`Detener suscripción de ${subscription.name}`}>Detener</button>
               </div>
             {/if}
+            <button class="btn icon sm ghost" type="button" title="Editar" disabled={busy} aria-label={`Editar ${subscription.name}`} onclick={e => openSubscription(subscription, e.currentTarget)}><Icon name="edit" /></button>
           </li>
         {/each}
       </ul>
@@ -546,13 +570,14 @@
     {#if details.charges.length}
       <ul class="list family-list">
         {#each details.charges as charge (charge.id)}
-          <li class="row family-row">
+          <li class="row family-row" use:opens={row => showCharge(charge, row)}>
             <span class="merchant"><Icon name="card" /></span>
-            <div class="grow"><p class="title"><button class="subscription-open" type="button" disabled={busy} aria-label={`Editar ${charge.name}`} onclick={e => editCharge(charge, e.currentTarget)}>{charge.name}</button></p>
+            <div class="grow"><p class="title"><button class="edit-name" type="button" title="Ver el gasto" aria-haspopup="dialog">{charge.name}</button></p>
               <p class="meta">{dateLabel(charge.date)} · {charge.paymentLabel}{charge.entryId === null ? " · Externo" : ""}{charge.reimbursedDate ? ` · Te pagó el ${dateLabel(charge.reimbursedDate)}` : ""}</p>
               {#if charge.shares.length}<p class="meta">{parts(charge.shares)}</p>{/if}</div>
             <b class="num">{money(charge.amount)}</b>
             {#if charge.entryId !== null && !charge.reimbursedDate}<button class="btn sm ghost" type="button" disabled={busy} onclick={e => editCharge(charge, e.currentTarget)} aria-label={`Marcar ${charge.name} como pagado`}>Me lo pagó</button>{/if}
+            <button class="btn icon sm ghost" type="button" title="Editar" disabled={busy} aria-label={`Editar ${charge.name}`} onclick={e => editCharge(charge, e.currentTarget)}><Icon name="edit" /></button>
           </li>
         {/each}
       </ul>
@@ -591,9 +616,6 @@
   .family-context, .family-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
   .family-context > .field { flex: 1 1 12rem; max-width: 20rem; }
   .family-context, .editor, .family-kpis, section.card { margin-bottom: var(--space-3); }
-  .subscription-open { padding: 0; border: 0; color: inherit; background: none; font: inherit; font-weight: inherit; text-align: left; cursor: pointer; }
-  .subscription-open:hover { text-decoration: underline; text-underline-offset: .15em; }
-  .subscription-open:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 2px; }
   .family-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--space-3); }
   .narrow { max-width: 27rem; }

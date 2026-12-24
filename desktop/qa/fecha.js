@@ -7,7 +7,7 @@
   try {
     await wait(1200);
     location.hash = 'proximos'; await wait(1200);
-    $$('.card .row').find(r => r.querySelector('.date') && r.querySelector('.title')?.textContent.trim() === 'Renta').querySelector('.title button').click();
+    $$('.card .row').find(r => r.querySelector('.date') && r.querySelector('.title')?.textContent.trim() === 'Renta').querySelector('button[aria-label^="Editar"]').click();
     await ok(() => $('dialog[open] .date-btn'), () => 'the schedule dialog shows the date button, no native input');
     await ok(() => !$('dialog[open] input[type="date"]'), () => 'no native date input left');
     $('dialog[open] .date-btn').click();

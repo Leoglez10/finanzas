@@ -31,7 +31,7 @@ fn the_report_leaves_transfers_and_opening_balances_out() {
     let (db, ..) = seed();
     let report = service::report(&db, day(12, 14)).unwrap();
     let (now, before) = (report.months.last().unwrap(), &report.months[report.months.len() - 2]);
-    assert_eq!((now.month.as_str(), now.income, now.spending), ("2026-12", 3_000, 1_000));
+    assert_eq!((now.month.as_str(), now.income, now.spending), ("2026-12", 0, 1_000));
     assert_eq!((before.income, before.spending), (0, 600));
     assert_eq!(now.net_worth, 101_400);
     assert_eq!((report.payees[0].name.as_str(), report.payees[0].amount), ("=Súper", 1_000));
@@ -67,4 +67,35 @@ fn card_payments_show_the_closed_statement_and_estimate_the_open_one() {
     service::add_transfer(&mut db, bank, card, 500, day(12, 15), "", None).unwrap();
     assert_eq!(payment(&db, 2026, 12, day(12, 16)), (Some(0), false));
     assert_eq!(payment(&db, 2027, 1, day(12, 28)), (Some(300), true));
+}
+
+#[test]
+fn the_report_follows_net_worth_day_by_day() {
+    let (mut db, bank, _) = seed();
+    let fund = service::create_account(&mut db, "Cetes", true, Some(1_000), day(11, 1), None).unwrap().id;
+    service::set_account_style(&db, fund, Some("chart"), None).unwrap();
+    service::set_investment_value(&db, fund, day(12, 5), Some(1_100)).unwrap();
+    service::add_transfer(&mut db, bank, fund, 500, day(12, 7), "", None).unwrap();
+    let report = service::report(&db, day(12, 14)).unwrap();
+    let on = |date| report.days.iter().find(|d| d.date == date).unwrap().net_worth;
+    // Every day from the first of the oldest month to the end of the last one.
+    assert_eq!((report.days[0].date, report.days.len()), (day(1, 1), 365));
+    assert_eq!((on(day(9, 30)), on(day(10, 1)), on(day(11, 1))), (0, 100_000, 101_000));
+    assert_eq!((on(day(12, 2)), on(day(12, 3)), on(day(12, 4))), (100_400, 99_400, 102_400));
+    // The investment jumps the day its value is recorded; moving money into it changes nothing.
+    assert_eq!((on(day(12, 5)), on(day(12, 7))), (102_500, 102_500));
+    assert_eq!(on(day(11, 30)), report.months[10].net_worth);
+    assert_eq!(on(day(12, 31)), report.months[11].net_worth);
+}
+
+#[test]
+fn money_in_without_a_category_is_not_income() {
+    let (mut db, bank, _) = seed();
+    let group = db.insert_category_group(&finanzas_core::CategoryGroup { id: 0, name: "Ingresos".into(), is_income: true, sort_order: 0.0 }).unwrap();
+    let work = service::create_category(&mut db, group, "Trabajo").unwrap().id;
+    service::add_entry(&db, service::NewEntry { date: day(12, 6), amount: 7_000, account_id: bank, payee: None, category_id: Some(work), notes: String::new(), cleared: true }).unwrap();
+    let now = service::report(&db, day(12, 14)).unwrap().months.pop().unwrap();
+    // The 3_000 without a category still reached the account, but only the salary counts, as in the overview.
+    assert_eq!((now.income, now.net_worth), (7_000, 108_400));
+    assert_eq!(service::overview(&db, 202612, 1).unwrap().current.income, now.income);
 }

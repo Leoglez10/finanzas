@@ -33,3 +33,5 @@ export const change = (ratio: number | null, previousKey: number, against?: stri
 // ponytail: color by category id modulo a fixed set; let users pick per category when someone asks.
 const CATEGORY_COLORS = ["var(--c-vivienda)", "var(--c-alimentacion)", "var(--c-transporte)", "var(--c-ocio)", "var(--c-servicios)", "var(--c-salud)", "#EC4899", "#84CC16"];
 export const categoryColor = (id: number | null) => id === null ? "var(--muted)" : CATEGORY_COLORS[id % CATEGORY_COLORS.length];
+/** "La Esquina" → "LE", for the colored square beside a name. */
+export const initials = (name: string | null) => (name ?? "?").split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();

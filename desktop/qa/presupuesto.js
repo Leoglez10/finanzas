@@ -25,11 +25,20 @@
     await ok(() => $('.toast.show')?.textContent.includes('monto válido') && input('Ocio').value === '300.00', () => `invalid text is rejected and reset (${input('Ocio').value})`);
     change(input('Ocio'), '150*2+50'); await wait(1000);
     await ok(() => input('Ocio').value === '350.00', () => `arithmetic 150*2+50 gives ${input('Ocio').value}`);
+    const rowOf = name => input(name).closest('.budget-row');
+    change(input('Ocio'), '300'); await wait(1000);
+    await ok(() => rowOf('Ocio').textContent.includes('Excedido') && $('.hero').textContent.includes('Gastaste $50.00 más'), () => 'an overspent category is announced above');
+    [...document.querySelectorAll('.hero button')].find(b => b.textContent.includes('Cubrir todo')).click(); await wait(1200);
+    await ok(() => input('Ocio').value === '350.00' && !$('.hero').textContent.includes('Gastaste'), () => `Cubrir todo assigns what was missing (${input('Ocio').value})`);
+    input('Vivienda').focus(); input('Vivienda').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    say(document.activeElement !== input('Vivienda') && document.activeElement.matches('.budget-row input'), `Enter goes on to the next one (${document.activeElement.getAttribute('aria-label')})`);
     $('.month button[aria-label="Mes siguiente"]').click(); await wait(900);
     const copy = [...document.querySelectorAll('.hero button')].find(b => b.textContent.includes('Copiar'));
     copy.click(); await wait(2500);
     await ok(() => input('Ocio')?.value === '350.00' && input('Vivienda')?.value === '800.00', () => `copy from previous month: Ocio ${input('Ocio')?.value}, Vivienda ${input('Vivienda')?.value}`);
-    $('.month button[aria-label="Mes anterior"]').click(); await wait(800);
+    [...document.querySelectorAll('.month button')].find(b => b.textContent.includes('Este mes')).click(); await wait(900);
+    await ok(() => !document.querySelector('.month').textContent.includes('Este mes'), () => 'Este mes comes back and leaves');
+    $('.toast.show button')?.click(); await wait(800); change(input('Ocio'), '300'); await wait(1000); log.remove();
   } catch (e) { say(false, 'exception: ' + e); }
   window.__TAURI_INTERNALS__.invoke('qa_log', { line: 'DONE' });
 })();

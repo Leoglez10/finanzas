@@ -19,6 +19,7 @@
   import Palette from "./components/Palette.svelte";
   import QuickCapture from "./screens/QuickCapture.svelte";
   import Sidebar from "./components/Sidebar.svelte";
+  import DetailDialog from "./components/DetailDialog.svelte";
   import EntryDialog from "./components/EntryDialog.svelte";
   import Toast from "./components/Toast.svelte";
   import Resumen from "./screens/Resumen.svelte";
@@ -135,6 +136,7 @@
       </div>
     </main>
   </div>
+  <DetailDialog />
   <EntryDialog />
   <ScheduleDialog />
   <PaymentDialog />

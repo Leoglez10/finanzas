@@ -62,7 +62,7 @@ fn reports_and_subscriptions_keep_covered_apart_from_your_pocket() {
     service::post_family_subscription(&mut h.db, h.mom, id).unwrap();
 
     let sub = service::subscriptions(&h.db).unwrap().remove(0);
-    assert_eq!((sub.amount, sub.covered, sub.covered_monthly, sub.mine, sub.member.as_deref()), (110_000, 55_000, 55_000, false, Some("Mamá")));
+    assert_eq!((sub.amount, sub.covered, sub.covered_monthly, sub.mine, sub.member_id, sub.member.as_deref()), (110_000, 55_000, 55_000, false, Some(h.mom), Some("Mamá")));
 
     let report = service::report(&h.db, day(12, 20)).unwrap();
     let month = report.months.last().unwrap();

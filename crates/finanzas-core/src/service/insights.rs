@@ -14,7 +14,7 @@ pub struct SubscriptionView {
     /// What it cost the last time it was recorded at a different price.
     pub previous: Option<Cents>,
     /// Whose it is, when it belongs to a family member; `mine` says whether your own money pays it.
-    pub member: Option<String>, pub mine: bool,
+    pub member: Option<String>, pub member_id: Option<Id>, pub mine: bool,
     /// Your part when a family member pays it: per charge and per month.
     pub covered: Cents, pub covered_monthly: Cents,
 }
@@ -26,9 +26,9 @@ pub fn subscriptions(store: &Store) -> Result<Vec<SubscriptionView>> {
     let covered = store.covered_subscriptions()?;
     let mut posted: HashMap<Id, Vec<Cents>> = HashMap::new();
     for (id, amount) in store.posted_amounts()? { posted.entry(id).or_default().push(amount); }
-    let mut owner: HashMap<Id, String> = family.into_iter().filter_map(|(s, m)| Some((s, members.get(&m)?.clone()))).collect();
-    for (id, name) in &members {
-        for (schedule_id, _) in store.family_schedule_labels(*id)? { owner.insert(schedule_id, name.clone()); }
+    let mut owner: HashMap<Id, Id> = family;
+    for id in members.keys() {
+        for (schedule_id, _) in store.family_schedule_labels(*id)? { owner.insert(schedule_id, *id); }
     }
     let mut list = Vec::new();
     for s in store.list_schedules()? {
@@ -42,7 +42,7 @@ pub fn subscriptions(store: &Store) -> Result<Vec<SubscriptionView>> {
             schedule_id: s.id, name: s.name.clone(), amount, monthly: monthly(amount), yearly: per_year(amount),
             next_date: schedule::effective_next_date(&s), account: s.account_id.and_then(|id| accounts.get(&id).cloned()),
             previous: posted.get(&s.id).and_then(|a| a.iter().copied().find(|p| *p != amount)),
-            member: owner.get(&s.id).cloned(), mine: !external.contains(&s.id),
+            member: owner.get(&s.id).and_then(|m| members.get(m).cloned()), member_id: owner.get(&s.id).copied(), mine: !external.contains(&s.id),
             covered, covered_monthly: monthly(covered),
         });
     }
@@ -65,9 +65,13 @@ pub struct PayeeTotal { pub name: String, pub amount: Cents, pub count: u32 }
 /// How much of your spending a family member covered in the month.
 #[derive(Debug, Serialize)]
 pub struct CoveredBy { pub name: String, pub amount: Cents }
+/// Net worth at the end of a day.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Report { pub months: Vec<MonthTotals>, pub categories: Vec<CategoryCompare>, pub payees: Vec<PayeeTotal>, pub covered_by: Vec<CoveredBy> }
+pub struct DayWorth { pub date: NaiveDate, pub net_worth: Cents }
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report { pub months: Vec<MonthTotals>, pub days: Vec<DayWorth>, pub categories: Vec<CategoryCompare>, pub payees: Vec<PayeeTotal>, pub covered_by: Vec<CoveredBy> }
 
 fn first_of(date: NaiveDate) -> NaiveDate { date.with_day(1).unwrap_or(date) }
 fn last_of(first: NaiveDate) -> NaiveDate { first.checked_add_months(Months::new(1)).and_then(|d| d.pred_opt()).unwrap_or(first) }
@@ -77,38 +81,47 @@ fn is_opening(r: &EntryRow) -> bool { r.notes == "Saldo inicial" && r.payee_id.i
 
 fn all_entries(store: &Store) -> Result<Vec<EntryRow>> { Ok(store.entries(&EntryFilter::default())?.0) }
 
+/// Net worth at the end of every day from `start` to `end`. `entries` come newest first.
+fn daily_worth(store: &Store, entries: &[EntryRow], start: NaiveDate, end: NaiveDate) -> Result<Vec<DayWorth>> {
+    let types = super::account_types(store)?;
+    // An investment is worth what was last recorded, not what was put in: what each record adds to the balance.
+    let mut gains: Vec<Vec<(NaiveDate, Cents)>> = Vec::new();
+    for (account, history) in store.investment_rows()? {
+        if types.get(&account) != Some(&super::AccountType::Investment) { continue; }
+        gains.push(history.iter().map(|p| Ok((p.date, super::assets::worth(store, account, p, 0)?))).collect::<Result<_>>()?);
+    }
+    let mut pending = entries.iter().rev().filter(|r| r.account_id.is_some()).peekable();
+    let mut balance: Cents = 0;
+    Ok(start.iter_days().take_while(|d| *d <= end).map(|date| {
+        while let Some(r) = pending.next_if(|r| r.date <= date) { balance += r.amount; }
+        let gained: Cents = gains.iter().filter_map(|g| g.iter().rev().find(|(d, _)| *d <= date)).map(|(_, gain)| gain).sum();
+        DayWorth { date, net_worth: balance + gained }
+    }).collect())
+}
+
 /// Twelve months ending in the month of `date`; categories and payees compare that month with the one before.
 pub fn report(store: &Store, date: NaiveDate) -> Result<Report> {
     let entries = all_entries(store)?;
-    let types = super::account_types(store)?;
     let off_budget: Vec<Id> = store.list_accounts()?.into_iter().filter(|a| a.off_budget).map(|a| a.id).collect();
-    let values = store.investment_rows()?;
     // Money of your own that came in or went out: no transfers, openings or off-budget accounts.
     let flows: Vec<&EntryRow> = entries.iter().filter(|r| r.transfer_account_id.is_none_or(|other| r.category_id.is_some() && off_budget.contains(&other)) && !is_opening(r)
         && r.account_id.is_some_and(|a| !off_budget.contains(&a))).collect();
     let covered = store.covered_for_you()?;
     let (current, previous) = (first_of(date), first_of(date).checked_sub_months(Months::new(1)).unwrap_or(date));
+    let days = daily_worth(store, &entries, current.checked_sub_months(Months::new(11)).unwrap_or(current), last_of(current))?;
 
-    let months = (0..12).rev().filter_map(|back| current.checked_sub_months(Months::new(back))).map(|first| -> Result<MonthTotals> {
+    let months = (0..12).rev().filter_map(|back| current.checked_sub_months(Months::new(back))).map(|first| {
         let last = last_of(first);
         let inside = |r: &&&EntryRow| r.date >= first && r.date <= last;
-        let mut balances: HashMap<Id, Cents> = HashMap::new();
-        for r in entries.iter().filter(|r| r.date <= last) { if let Some(a) = r.account_id { *balances.entry(a).or_default() += r.amount; } }
-        // An investment is worth what was last recorded, not what was put in.
-        for (account, history) in values.iter().filter(|(a, _)| types.get(a) == Some(&super::AccountType::Investment)) {
-            if let Some(point) = history.iter().rev().find(|p| p.date <= last) {
-                let balance = balances.get(account).copied().unwrap_or(0);
-                balances.insert(*account, super::assets::worth(store, *account, point, balance)?);
-            }
-        }
-        Ok(MonthTotals {
+        MonthTotals {
             month: first.format("%Y-%m").to_string(),
-            income: flows.iter().filter(inside).filter(|r| r.amount > 0).map(|r| r.amount).sum(),
+            // Without a category it may be a loan or money to pay something for someone: the overview leaves it out too.
+            income: flows.iter().filter(inside).filter(|r| r.amount > 0 && r.category_id.is_some()).map(|r| r.amount).sum(),
             spending: -flows.iter().filter(inside).filter(|r| r.amount < 0).map(|r| r.amount).sum::<Cents>(),
-            net_worth: balances.values().sum(),
+            net_worth: days.iter().find(|d| d.date == last).map_or(0, |d| d.net_worth),
             covered: covered.iter().filter(|(d, ..)| *d >= first && *d <= last).map(|(.., amount)| amount).sum(),
-        })
-    }).collect::<Result<Vec<_>>>()?;
+        }
+    }).collect();
 
     let mut categories: BTreeMap<String, CategoryCompare> = BTreeMap::new();
     let mut payees: BTreeMap<String, (Cents, u32)> = BTreeMap::new();
@@ -136,7 +149,7 @@ pub fn report(store: &Store, date: NaiveDate) -> Result<Report> {
     payees.sort_by_key(|p| std::cmp::Reverse(p.amount));
     let mut covered_by: Vec<_> = payers.into_iter().map(|(name, amount)| CoveredBy { name, amount }).collect();
     covered_by.sort_by_key(|c| std::cmp::Reverse(c.amount));
-    Ok(Report { months, categories, payees, covered_by })
+    Ok(Report { months, days, categories, payees, covered_by })
 }
 
 /// Every movement, oldest first.

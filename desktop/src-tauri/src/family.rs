@@ -89,11 +89,16 @@ pub fn stop_family_subscription(state: State<'_, AppState>, member_id: i64, id: 
     Ok(())
 }
 
+/// Returns the schedule as it was too, so registering can be undone.
 #[tauri::command(async)]
-pub fn post_family_subscription(state: State<'_, AppState>, member_id: i64, id: i64) -> Result<FamilyCharge, String> {
-    let charge = state.with_store(|s| service::post_family_subscription(s, member_id, id).map_err(|e| e.to_string()))?;
+pub fn post_family_subscription(state: State<'_, AppState>, member_id: i64, id: i64) -> Result<crate::features::Posted, String> {
+    let posted = state.with_store(|s| {
+        let before = s.get_schedule(id).map_err(|e| e.to_string())?.ok_or("La suscripción ya no existe")?;
+        let charge = service::post_family_subscription(s, member_id, id).map_err(|e| e.to_string())?;
+        Ok(crate::features::Posted { entry: None, charge: Some(charge), member_id: Some(member_id), before })
+    })?;
     state.changed();
-    Ok(charge)
+    Ok(posted)
 }
 
 fn changed<T>(state: &State<'_, AppState>, work: impl FnOnce(&mut finanzas_core::store::Store) -> Result<T, service::ServiceError>) -> Result<T, String> {

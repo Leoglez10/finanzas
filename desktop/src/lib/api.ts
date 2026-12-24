@@ -62,7 +62,7 @@ export const addFamilyCharge = (memberId: number, draft: FamilyDraft & { date: s
 export const addFamilySubscription = (memberId: number, draft: FamilySubscriptionDraft) => invoke<number>("add_family_subscription", { memberId, draft });
 export const updateFamilySubscription = (memberId: number, id: number, draft: FamilySubscriptionDraft) => invoke<void>("update_family_subscription", { memberId, id, draft });
 export const deleteFamilySubscription = (memberId: number, id: number) => invoke<void>("delete_family_subscription", { memberId, id });
-export const postFamilySubscription = (memberId: number, id: number) => invoke<FamilyCharge>("post_family_subscription", { memberId, id });
+export const postFamilySubscription = (memberId: number, id: number) => invoke<Posted>("post_family_subscription", { memberId, id });
 export const stopFamilySubscription = (memberId: number, id: number) => invoke<void>("stop_family_subscription", { memberId, id });
 export interface ScheduleDraft { name: string; amount: number; accountId: number | null; categoryId: number | null; payee: string; frequency: Frequency; interval: number; start: string; skipWeekend: boolean; autoPost: boolean; once: boolean }
 export interface Settings { enabled: boolean; days: number; hour: number; hidden_profiles: string[]; dark: boolean | null; palette: string; tray: boolean; autostart: boolean; auto_update: boolean; profile: string; profile_colors: Record<string, string>; debts_page: boolean }
@@ -140,9 +140,10 @@ export interface Assets { loans: Loan[]; investments: Investment[] }
 export const assets = (extra = 0) => invoke<Assets>("assets", { extra });
 export const setLoan = (id: number, terms: LoanTerms | null) => invoke<void>("set_loan", { id, terms });
 export const setInvestmentValue = (id: number, date: string, value: number | null) => invoke<void>("set_investment_value", { id, date, value });
-export interface Subscription { scheduleId: number; name: string; amount: number; monthly: number; yearly: number; nextDate: string | null; account: string | null; previous: number | null; member: string | null; mine: boolean; covered: number; coveredMonthly: number }
+export interface Subscription { scheduleId: number; name: string; amount: number; monthly: number; yearly: number; nextDate: string | null; account: string | null; previous: number | null; member: string | null; memberId: number | null; mine: boolean; covered: number; coveredMonthly: number }
 export interface Report {
   months: { month: string; income: number; spending: number; netWorth: number; covered: number }[];
+  days: { date: string; netWorth: number }[];
   categories: { name: string; current: number; previous: number; covered: number; previousCovered: number }[];
   payees: { name: string; amount: number; count: number }[];
   coveredBy: { name: string; amount: number }[];

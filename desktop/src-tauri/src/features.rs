@@ -153,7 +153,7 @@ pub fn save_schedule(state: State<'_, AppState>, id: Option<i64>, draft: service
 }
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Posted { entry: Option<store::EntryRow>, charge: Option<store::FamilyCharge>, member_id: Option<i64>, before: Schedule }
+pub struct Posted { pub(crate) entry: Option<store::EntryRow>, pub(crate) charge: Option<store::FamilyCharge>, pub(crate) member_id: Option<i64>, pub(crate) before: Schedule }
 pub(crate) fn pay(state: &AppState, id: i64, paid: &service::Paid) -> Result<Posted, String> {
     let posted = state.with_store(|s| {
         let before = s.get_schedule(id).map_err(|e| e.to_string())?.ok_or("El pago programado ya no existe")?;

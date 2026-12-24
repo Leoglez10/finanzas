@@ -10,7 +10,11 @@ export interface CategoryGroup { id: number; name: string; isIncome: boolean; ca
 export interface Progress { categoryId: number; name: string; spent: number; budgeted: number }
 export interface MonthSummary { income: number; expenses: number; budgeted: number; savingsRate: number | null }
 export interface Overview {
-  totalBalance: number; openAccountCount: number; current: MonthSummary; previous: MonthSummary;
+  /** Money on hand, without cajitas or debts. */
+  totalBalance: number;
+  /** Net money moved into cajitas in the span; negative when more was taken out. */
+  setAside: number;
+  openAccountCount: number; current: MonthSummary; previous: MonthSummary;
   incomeChange: number | null; expensesChange: number | null; chart: { month: number; income: number; expenses: number }[];
   spendingTotal: number; spending: Progress[]; recentEntries: EntryRow[]; budgetSpent: number; budgetAssigned: number; budgetProgress: Progress[];
   firstRun: { hasAccount: boolean; hasCategorizedIncome: boolean; hasBudget: boolean };

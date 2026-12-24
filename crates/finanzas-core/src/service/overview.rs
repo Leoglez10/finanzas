@@ -21,7 +21,11 @@ pub struct FirstRun { pub has_account: bool, pub has_categorized_income: bool, p
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
-    pub total_balance: Cents, pub open_account_count: usize,
+    /// Money on hand: open accounts without cajitas, credit cards or loans owed.
+    pub total_balance: Cents,
+    /// Net money moved into cajitas in the span; negative when more was taken out.
+    pub set_aside: Cents,
+    pub open_account_count: usize,
     pub current: MonthSummaryView, pub previous: MonthSummaryView,
     pub income_change: Option<f64>, pub expenses_change: Option<f64>, pub savings_rate_change: Option<f64>,
     pub chart: Vec<ChartPoint>, pub spending_total: Cents, pub spending: Vec<CategoryProgress>,
@@ -53,8 +57,11 @@ pub fn overview_span(store: &Store, target: MonthKey, span: u32, chart_months: u
     let balances = store.account_balances()?;
     let accounts = store.list_accounts()?;
     let open: Vec<_> = accounts.iter().filter(|a| !a.closed).collect();
+    let (pockets, cards) = (store.pockets()?, store.card_terms()?);
+    let balance = |a: &crate::Account| balances.get(&a.id).copied().unwrap_or(0);
+    let total_balance = open.iter().filter(|a| !pockets.contains_key(&a.id) && !cards.contains_key(&a.id) && !(a.off_budget && balance(a) < 0)).map(|a| balance(a)).sum();
     let (has_account, has_categorized_income, has_budget) = store.first_run_checks()?;
-    Ok(Overview { total_balance: open.iter().map(|a| balances.get(&a.id).copied().unwrap_or(0)).sum(), open_account_count: open.len(), current: (&current).into(), previous: (&previous).into(), income_change: summary::relative_change(current.income, previous.income), expenses_change: summary::relative_change(current.expenses, previous.expenses), savings_rate_change: match (current.savings_rate, previous.savings_rate) { (Some(a), Some(b)) if b != 0.0 => Some((a-b)/b.abs()), _ => None }, chart, spending_total: current.expenses, spending, recent_entries: store.recent_entries(8)?, budget_spent: current.expenses, budget_assigned: current.budgeted, budget_progress, first_run: FirstRun { has_account, has_categorized_income, has_budget } })
+    Ok(Overview { total_balance, set_aside: store.set_aside(span_start, target)?, open_account_count: open.len(), current: (&current).into(), previous: (&previous).into(), income_change: summary::relative_change(current.income, previous.income), expenses_change: summary::relative_change(current.expenses, previous.expenses), savings_rate_change: match (current.savings_rate, previous.savings_rate) { (Some(a), Some(b)) if b != 0.0 => Some((a-b)/b.abs()), _ => None }, chart, spending_total: current.expenses, spending, recent_entries: store.recent_entries(8)?, budget_spent: current.expenses, budget_assigned: current.budgeted, budget_progress, first_run: FirstRun { has_account, has_categorized_income, has_budget } })
 }
 
 fn summed<'a>(months: impl Iterator<Item = &'a envelope::BudgetMonth>) -> summary::MonthSummary {

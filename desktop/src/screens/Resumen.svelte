@@ -135,7 +135,8 @@
   let spent = $derived(o?.current.expenses ?? 0);
   // Still to pay: scheduled outflows dated in the shown months.
   let pending = $derived(data ? -data.upcoming.filter(u => { const k = monthKey(parseDay(u.date)); return u.amount < 0 && k >= start && k <= month; }).reduce((s, u) => s + u.amount, 0) : 0);
-  let free = $derived(income - spent - pending);
+  let aside = $derived(o?.setAside ?? 0);
+  let free = $derived(income - spent - pending - aside);
   const pct = (n: number) => income > 0 ? Math.max(0, Math.min(100, n / income * 100)) : 0;
   let stops = $derived.by(() => {
     if (!o || !o.spendingTotal) return "var(--surface-2) 0 100%";
@@ -221,14 +222,15 @@
     <article class="card hero">
       <p class="label">{free >= 0 ? "Te sobra" : "Te falta"} {span === 1 ? "este mes" : "en el periodo"}</p>
       <Money cents={free} />
-      <p class="note">Después de pagar lo programado · {pct(free).toFixed(0)}% de tus ingresos</p>
-      <div class="flow" role="img" aria-label="Gastado {pct(spent).toFixed(0)}%, por pagar {pct(pending).toFixed(0)}%, libre {pct(free).toFixed(0)}%">
-        <span style="width:{pct(spent)}%;background:var(--expense)"></span><span style="width:{pct(pending)}%;background:var(--warn)"></span><span style="width:{pct(free)}%;background:var(--income)"></span>
+      <p class="note">Después de pagar lo programado{aside > 0 ? " y apartar en cajitas" : ""} · {pct(free).toFixed(0)}% de tus ingresos</p>
+      <div class="flow" role="img" aria-label="Gastado {pct(spent).toFixed(0)}%, por pagar {pct(pending).toFixed(0)}%, apartado {pct(aside).toFixed(0)}%, libre {pct(free).toFixed(0)}%">
+        <span style="width:{pct(spent)}%;background:var(--expense)"></span><span style="width:{pct(pending)}%;background:var(--warn)"></span>{#if aside > 0}<span style="width:{pct(aside)}%;background:var(--violet)"></span>{/if}<span style="width:{pct(free)}%;background:var(--income)"></span>
       </div>
       <div class="legend">
         <div><p><i style="background:var(--muted)"></i>Ingresos</p><b class="num">{money(income)}</b></div>
         <div><p><i style="background:var(--expense)"></i>Gastado</p><b class="num">{money(spent)}</b></div>
         <div><p><i style="background:var(--warn)"></i>Por pagar</p><b class="num">{money(pending)}</b></div>
+        {#if aside}<div><p><i style="background:var(--violet)"></i>{aside > 0 ? "Apartado" : "Sacado de cajitas"}</p><b class="num">{money(Math.abs(aside))}</b></div>{/if}
         <div><p><i style="background:var(--income)"></i>Libre</p><b class="num">{money(free)}</b></div>
       </div>
     </article>

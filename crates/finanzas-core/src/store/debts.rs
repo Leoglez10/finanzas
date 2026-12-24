@@ -1,6 +1,6 @@
 use super::Store;
 use crate::service::{CardTerms, Installment};
-use crate::{Cents, Id};
+use crate::{Cents, Id, MonthKey};
 use chrono::NaiveDate;
 use rusqlite::{params, OptionalExtension, Result};
 use std::collections::HashMap;
@@ -47,6 +47,18 @@ impl Store {
         let mut stmt = self.conn.prepare("SELECT CAST(substr(key, 8) AS INTEGER), CAST(value AS INTEGER) FROM settings WHERE key GLOB 'pocket:*'")?;
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect()
+    }
+
+    /// Net money moved from budget accounts into cajitas between two months, both included.
+    /// Categorized transfers are left out: the budget already counts them as spending or income.
+    pub(crate) fn set_aside(&self, from: MonthKey, to: MonthKey) -> Result<Cents> {
+        self.conn.query_row("WITH pocket AS (SELECT CAST(substr(key, 8) AS INTEGER) FROM settings WHERE key GLOB 'pocket:*')
+            SELECT COALESCE(SUM(CASE WHEN o.account_id IN pocket THEN -i.amount ELSE i.amount END), 0)
+            FROM transfer t JOIN entry o ON o.id = t.out_id JOIN entry i ON i.id = t.in_id
+            JOIN account oa ON oa.id = o.account_id JOIN account ia ON ia.id = i.account_id
+            WHERE ((ia.id IN pocket AND oa.off_budget = 0) OR (oa.id IN pocket AND ia.off_budget = 0))
+              AND o.category_id IS NULL AND i.category_id IS NULL
+              AND CAST(strftime('%Y%m', o.date) AS INTEGER) BETWEEN ?1 AND ?2", params![from, to], |r| r.get(0))
     }
 
     pub(crate) fn put_pocket(&self, account_id: Id, parent: Option<Id>) -> Result<()> {

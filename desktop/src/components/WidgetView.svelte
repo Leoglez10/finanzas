@@ -16,6 +16,8 @@
   let width = $state(0);
   let rows = $derived(data?.rows ?? []);
   let movements = $derived(spec.source === "movements" && spec.group === "none");
+  // Ungrouped, the rows are the movements themselves: money, even when the widget counts them.
+  let cells = $derived(movements ? { ...spec, measure: "sum" } : spec);
   let timeline = $derived(spec.source === "netWorth" || ["day", "week", "month", "year"].includes(spec.group));
   // The movements themselves keep their sign; grouped and other amounts only when they can go either way.
   let signed = $derived(movements || spec.kind === "net" && ["movements", "upcoming"].includes(spec.source));
@@ -103,7 +105,7 @@
         <div class="list">
           {#each rows as r (r.key)}
             <div class="row goal">
-              <div class="pair-of"><button class="edit-name" type="button" onclick={() => open(r)}>{labelOf(named, r, true)}</button><span class="num">{#if spec.showShare}<span class="muted share">{share(r)}</span>{/if}{amountOf(spec, r.value, signed)}</span></div>
+              <div class="pair-of"><button class="edit-name" type="button" onclick={() => open(r)}>{labelOf(named, r, true)}</button><span class="num">{#if spec.showShare}<span class="muted share">{share(r)}</span>{/if}{amountOf(cells, r.value, signed)}</span></div>
               <div class="bar" aria-hidden="true"><span style="width:{Math.abs(r.value) / top * 100}%;--c:{barColor(r)}"></span></div>
             </div>
           {/each}
@@ -112,10 +114,10 @@
         <div class="chart" class:dense={rows.length > 14}>
           {#each rows as r, i (r.key)}
             {@const name = labelOf(named, r, true)}
-            <button class="col" type="button" onclick={() => open(r)} aria-label="{name}: {amountOf(spec, r.value, signed)}">
+            <button class="col" type="button" onclick={() => open(r)} aria-label="{name}: {amountOf(cells, r.value, signed)}">
               <span class="pair" style:--goal={timeline && spec.goal ? `${spec.goal / top * 100}%` : null}><span style="height:{Math.abs(r.value) / top * 100}%;background:{barColor(r)}"></span></span>
               <small>{i % every === 0 ? labelOf(named, r) : "\u00a0"}</small>
-              <span class="tip" class:first={i < rows.length / 4} class:last={i >= rows.length * 3 / 4} aria-hidden="true"><b>{name}</b><span>{amountOf(spec, r.value, signed)}</span></span>
+              <span class="tip" class:first={i < rows.length / 4} class:last={i >= rows.length * 3 / 4} aria-hidden="true"><b>{name}</b><span>{amountOf(cells, r.value, signed)}</span></span>
             </button>
           {/each}
         </div>
@@ -130,16 +132,16 @@
           <div class="donut" style="background:conic-gradient({stops})" role="img" aria-label={spec.title}><div>{#if spec.showTotal}<span><b class="num">{total}</b><small>{periodText(spec, data)}</small></span>{/if}</div></div>
           <div class="cats">
             {#each slices as s (s.row?.key ?? "otros")}
-              <button class="cat" type="button" style="--c:{s.color}" onclick={() => open(s.row)}><i></i><span>{s.name}</span><span class="muted num">{#if spec.showShare}{(s.value / base * 100).toFixed(0)}%{/if}</span><b class="num">{amountOf(spec, s.value)}</b></button>
+              <button class="cat" type="button" style="--c:{s.color}" onclick={() => open(s.row)}><i></i><span>{s.name}</span><span class="muted num">{#if spec.showShare}{(s.value / base * 100).toFixed(0)}%{/if}</span><b class="num">{amountOf(cells, s.value)}</b></button>
             {/each}
           </div>
         </div>
       {:else if spec.component === "table"}
         <div class="scroll"><table>
-          <thead><tr><th scope="col">{movements ? "Movimiento" : "Concepto"}</th>{#if !movements && spec.source === "movements" && spec.measure !== "count"}<th scope="col" class="r">Cuántos</th>{/if}{#if rows.some(r => r.target)}<th scope="col" class="r">De</th>{/if}{#if spec.showShare}<th scope="col" class="r">Parte</th>{/if}<th scope="col" class="r">{spec.measure === "count" ? "Cuántos" : "Monto"}</th></tr></thead>
+          <thead><tr><th scope="col">{movements ? "Movimiento" : "Concepto"}</th>{#if !movements && spec.source === "movements" && spec.measure !== "count"}<th scope="col" class="r">Cuántos</th>{/if}{#if rows.some(r => r.target)}<th scope="col" class="r">De</th>{/if}{#if spec.showShare}<th scope="col" class="r">Parte</th>{/if}<th scope="col" class="r">{cells.measure === "count" ? "Cuántos" : "Monto"}</th></tr></thead>
           <tbody>
             {#each rows as r (r.key)}
-              <tr><td><button class="edit-name" type="button" onclick={() => open(r)}>{labelOf(named, r, true)}</button></td>{#if !movements && spec.source === "movements" && spec.measure !== "count"}<td class="r num">{r.count}</td>{/if}{#if rows.some(x => x.target)}<td class="r num">{r.target ? amountOf(spec, r.target) : "–"}</td>{/if}{#if spec.showShare}<td class="r num">{share(r)}</td>{/if}<td class="r num" class:pos={signed && r.value > 0}>{amountOf(spec, r.value, signed)}</td></tr>
+              <tr><td><button class="edit-name" type="button" onclick={() => open(r)}>{labelOf(named, r, true)}</button></td>{#if !movements && spec.source === "movements" && spec.measure !== "count"}<td class="r num">{r.count}</td>{/if}{#if rows.some(x => x.target)}<td class="r num">{r.target ? amountOf(spec, r.target) : "–"}</td>{/if}{#if spec.showShare}<td class="r num">{share(r)}</td>{/if}<td class="r num" class:pos={signed && r.value > 0}>{amountOf(cells, r.value, signed)}</td></tr>
             {/each}
           </tbody>
         </table></div>
@@ -150,7 +152,7 @@
             <div class="row">
               {#if spec.showIcons}{@render mark(r)}{/if}
               <div class="grow"><p class="title"><button class="edit-name" type="button" onclick={() => open(r)}>{labelOf(named, r, true)}</button></p>{#if meta && !spec.dense}<p class="meta">{meta}</p>{/if}</div>
-              <b class="num" class:pos={signed && r.value > 0}>{amountOf(spec, r.value, signed)}</b>
+              <b class="num" class:pos={signed && r.value > 0}>{amountOf(cells, r.value, signed)}</b>
             </div>
           {/each}
         </div>
@@ -170,8 +172,8 @@
   .mark { color: var(--c); }
   .soft { background: color-mix(in srgb, var(--c) 10%, var(--surface)); border-color: color-mix(in srgb, var(--c) 24%, var(--border)); }
   /* A full color: everything inside becomes shades of white on it, whatever the theme. */
-  .solid { --surface: light-dark(color-mix(in srgb, var(--c) 62%, black), color-mix(in srgb, var(--c) 42%, black)); --surface-2: rgb(255 255 255 / .16); --border: rgb(255 255 255 / .2); --ink: white; --muted: rgb(255 255 255 / .78);
-    --brand: white; --brand-soft: rgb(255 255 255 / .16); --income: white; --expense: white; --warn: white; --line: white; --bar: white; border-color: transparent; color: var(--ink); }
+  .solid { --surface: light-dark(color-mix(in srgb, var(--c) 62%, black), color-mix(in srgb, var(--c) 42%, black)); --surface-2: color-mix(in srgb, white 16%, transparent); --border: color-mix(in srgb, white 20%, transparent); --ink: white; --muted: color-mix(in srgb, white 78%, transparent);
+    --brand: white; --brand-soft: color-mix(in srgb, white 16%, transparent); --income: white; --expense: white; --warn: white; --line: white; --bar: white; border-color: transparent; color: var(--ink); }
   .solid .bar span, .solid .pair > span { --c: white !important; background: white !important; }
   .solid .mark, .solid .err { color: white; }
 
@@ -223,5 +225,5 @@
 
   @container widget (width < 400px) and (height < 400px) { .spend .donut { display: none; } }
   @container widget (height < 150px) { .own { padding-block: 10px; } .own .card-h { margin-bottom: 2px; } .figure :global(.money), .one .money { font-size: clamp(15px, min(12.5cqi, 24cqh), 32px); } .note, .aimed .when { display: none; } }
-  @container widget (width < 200px) { .own { padding-inline: 12px; } .figure .sub { font-size: 11px; } }
+  @container widget (width < 200px) { .own { padding-inline: 12px; } }
 </style>

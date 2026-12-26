@@ -27,6 +27,25 @@
     say(await until(() => w('recientes')?.style.gridArea.startsWith('1 / 1') && !w('hero')), 'takes the old arrangement over');
     say(await until(() => localStorage.getItem(key) === null) && (await inv('dashboard', span)).layout.includes('recientes'), 'and keeps it in the database from then on');
 
+    // One an agent changed before the app was opened: both survive.
+    localStorage.setItem(key, JSON.stringify([{ id: 'recientes', hidden: false, span: 6 }, { id: 'hero', hidden: true, span: 4 }]));
+    await inv('save_dashboard_layout', { layout: JSON.stringify({ list: [{ id: 'cuentas', hidden: false, w: 2, h: 2, moved: true }], narrow: null }) });
+    location.hash = 'proximos'; await wait(300); location.hash = 'resumen';
+    say(await until(() => w('cuentas')?.style.gridArea === '1 / 1 / span 2 / span 2' && w('recientes')?.style.gridArea.includes('span 6') && !w('hero')), 'keeps the old arrangement and what an agent asked for');
+    await until(() => localStorage.getItem(key) === null);
+    say(await inv('save_dashboard_layout', { layout: '[]', profile: 'otro' }) === false && (await inv('dashboard', span)).layout.includes('recientes'), 'an arrangement meant for another profile is not saved');
+
+    // A widget of a deleted account can still be changed.
+    const account = await inv('create_account', { name: 'Temporal', offBudget: false, opening: null, date: span.start, card: null });
+    const orphan = await inv('save_widget', { id: null, spec: { title: 'Huérfano', source: 'accounts', component: 'list', accounts: [account] }, restore: false });
+    await inv('delete_account', { id: account }); await until(() => w(`w${orphan}`));
+    button('Personalizar').click(); await wait(300); w(`w${orphan}`).querySelector('.change').click(); await wait(600);
+    const gone = $$('dialog.widget .pick').find(l => l.textContent.trim() === 'Cuenta eliminada');
+    say(gone && !button('Guardar', $('dialog.widget')).disabled, 'a widget of a deleted account can be saved');
+    gone.querySelector('input').click(); await wait(400); button('Guardar', $('dialog.widget')).click();
+    say(await until(() => w(`w${orphan}`)?.querySelectorAll('.row').length > 0), 'and unticking it shows every account again');
+    button('Listo').click(); await inv('delete_widget', { id: orphan }); await until(() => !w(`w${orphan}`));
+
     // What an agent saves shows up by itself, and its notice leads to it.
     const base = { title: 'Del agente', component: 'columns', group: 'month', period: 'last6Months' };
     const agent = await inv('save_widget', { id: null, spec: base, restore: false });

@@ -71,3 +71,21 @@ fn an_agent_arranges_resumen() {
         let got = fails(&mut db, "arrange_dashboard", args); assert!(got.contains(why), "{got}");
     }
 }
+
+#[test]
+fn a_goal_of_a_count_is_a_number_of_movements_and_its_rows_are_money() {
+    let (mut db, _) = seed();
+    let made = ok(&mut db, "save_widget", json!({"title":"Compras","measure":"count","component":"progress","goal":5}));
+    assert_eq!((&made["shows"]["value"], &made["shows"]["goal"], &made["definition"]["goal"]), (&json!(2), &json!(5), &json!(5)));
+    let id = made["id"].clone();
+    // What it returns can be sent back, and other changes leave the goal alone.
+    let mut again = made["definition"].clone();
+    again["id"] = id.clone();
+    assert_eq!(ok(&mut db, "save_widget", again)["definition"], made["definition"]);
+    assert_eq!(ok(&mut db, "save_widget", json!({"id":id,"color":"blue"}))["shows"]["goal"], 5);
+    assert!(fails(&mut db, "save_widget", json!({"id":id,"measure":"sum"})).contains("goal"));
+    assert_eq!(ok(&mut db, "save_widget", json!({"id":id,"measure":"sum","goal":500.5}))["shows"]["goal"], 500.5);
+    assert!(fails(&mut db, "save_widget", json!({"id":id,"measure":"count"})).contains("goal"));
+    let list = ok(&mut db, "save_widget", json!({"title":"Lista","measure":"count","component":"list"}));
+    assert_eq!((&list["shows"]["value"], list["shows"]["rows"].as_array().unwrap().iter().map(|r| r["value"].as_f64().unwrap()).sum::<f64>()), (&json!(2), -420.5));
+}

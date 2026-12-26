@@ -199,3 +199,52 @@ fn a_database_from_0_19_gets_widgets_and_keeps_its_movements() {
     assert_eq!(service::widgets(&Store::open(&path).unwrap()).unwrap()[0].0, id);
     for end in ["", "-wal", "-shm"] { let _ = std::fs::remove_file(format!("{}{end}", path.display())); }
 }
+
+#[test]
+fn a_deleted_account_leaves_the_widget_editable_and_never_shows_the_next_one() {
+    let mut s = seed();
+    let gone = create_account(&mut s.db, "Temporal", false, None, today(), None).unwrap().id;
+    let only = save_widget(&s.db, None, spec(json!({"source": "accounts", "accounts": [gone]}))).unwrap();
+    let both = save_widget(&s.db, None, spec(json!({"source": "accounts", "accounts": [gone, s.bank]}))).unwrap();
+    delete_account(&mut s.db, gone).unwrap();
+    create_account(&mut s.db, "Otra", false, Some(5_000), today(), None).unwrap();
+    assert_eq!((widget(&s.db, only).unwrap().accounts, widget(&s.db, both).unwrap().accounts), (vec![0], vec![s.bank]));
+    let kept = WidgetSpec { title: "Con otro nombre".into(), ..widget(&s.db, only).unwrap() };
+    save_widget(&s.db, Some(only), kept).unwrap();
+    assert!(dashboard(&s.db, today(), this_month(today())).unwrap().widgets[0].data.as_ref().unwrap().rows.is_empty());
+}
+
+#[test]
+fn a_movement_written_down_ahead_is_in_the_total_and_in_its_column() {
+    let s = seed();
+    add_entry(&s.db, NewEntry { date: day(12, 20), amount: -1_000, account_id: s.bank, payee: Some("Súper".into()), category_id: Some(s.food), ..Default::default() }).unwrap();
+    for group in ["day", "week", "month"] {
+        let data = s.read(json!({"group": group}));
+        assert_eq!((data.value, data.rows.iter().map(|r| r.value).sum::<i64>()), (25_700, 25_700), "{group}");
+    }
+    assert_eq!(s.read(json!({"group": "day"})).rows.last().unwrap().date, Some(day(12, 20)));
+}
+
+#[test]
+fn ranges_and_texts_have_a_sensible_size() {
+    let s = seed();
+    assert!(s.refused(json!({"source": "netWorth", "component": "line", "period": "custom", "start": "-262143-01-01", "end": "2026-12-31"})).contains("1900"));
+    assert!(s.refused(json!({"text": "x".repeat(201)})).contains("200"));
+}
+
+#[test]
+fn an_agent_keeps_the_narrow_arrangement_and_says_what_it_moved() {
+    let s = seed();
+    let saved = || serde_json::from_str::<Value>(&dashboard(&s.db, today(), this_month(today())).unwrap().layout.unwrap()).unwrap();
+    let hero = |w| [WidgetMove { id: "hero".into(), w, hidden: Some(true), h: None }];
+    let moved = |v: &Value| v["list"].as_array().unwrap().iter().filter(|p| p["moved"] == true).map(|p| p["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    // Nothing saved yet: an arrangement from 0.19 may still be waiting, so what was asked for is marked, call after call.
+    arrange_dashboard(&s.db, &hero(None)).unwrap();
+    arrange_dashboard(&s.db, &[WidgetMove { id: "kpis".into(), ..Default::default() }]).unwrap();
+    assert_eq!(moved(&saved()), ["kpis", "hero"]);
+    save_dashboard_layout(&s.db, r#"{"wide":[{"id":"hero","hidden":false,"x":0,"y":0,"w":4,"h":2}],"narrow":[{"id":"hero","hidden":false,"x":1,"y":3,"w":2,"h":2},{"id":"kpis","hidden":false,"x":0,"y":0,"w":4,"h":1}]}"#).unwrap();
+    arrange_dashboard(&s.db, &hero(Some(6))).unwrap();
+    let after = saved();
+    assert!(moved(&after).is_empty());
+    assert_eq!(after["narrow"], json!([{"id":"hero","hidden":true,"x":1,"y":3,"w":4,"h":2},{"id":"kpis","hidden":false,"x":0,"y":0,"w":4,"h":1}]));
+}

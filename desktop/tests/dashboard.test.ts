@@ -1,7 +1,7 @@
 // Run: pnpm --dir desktop test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_ROWS, NARROW, WIDE, WIDGETS, merge, move, narrowed, readLayout, reading, resize, settle, step, toggle, type Slot } from "../src/lib/dashboard.ts";
+import { MAX_ROWS, NARROW, WIDE, WIDGETS, merge, move, narrowed, readLayout, takeOver, reading, resize, settle, step, toggle, type Slot } from "../src/lib/dashboard.ts";
 
 const shown = (slots: Slot[]) => slots.filter(s => !s.hidden);
 const base = () => settle(reading(shown(readLayout(null).wide)));
@@ -109,4 +109,21 @@ test("an arrangement made by an agent is packed in its order, with the user's ow
   assert.equal(cell(added.wide, "w3")[1], Math.max(...base.wide.map(s => s.y + s.h)));
   assert.ok(!readLayout(JSON.stringify(made)).wide.some(s => s.id === "w3"));
   assert.deepEqual(cell(resize(made.wide, "w3", 1, 1, WIDE, own[0].min), "w3").slice(2), [2, 1]);
+});
+
+test("the 0.19 arrangement is taken over, with what an agent asked for meanwhile", () => {
+  const old = JSON.stringify([{ id: "recientes", hidden: false, span: 6 }, { id: "deseos", hidden: false, span: 3 }, { id: "hero", hidden: true, span: 4 }]);
+  assert.deepEqual(takeOver(old, null), readLayout(old));
+  const agent = JSON.stringify({ list: [{ id: "deseos", hidden: false, w: 2, h: null, moved: true }, { id: "hero", hidden: false, w: null, h: null, moved: false }], narrow: null });
+  const taken = takeOver(old, agent)!;
+  assert.deepEqual([cell(taken.wide, "deseos"), cell(taken.wide, "recientes").slice(2)], [[0, 0, 2, 3], [6, 3]]);
+  assert.equal(taken.wide.find(s => s.id === "hero")!.hidden, true, "what the agent did not touch stays as the user had it");
+  assert.equal(takeOver(old, JSON.stringify(readLayout(null))), null, "one the app already saved wins");
+});
+
+test("an agent's change keeps the narrow arrangement, without overlaps", () => {
+  const slot = (id: string, y: number, w = 4) => ({ id, hidden: false, x: 0, y, w, h: 2 });
+  const kept = readLayout(JSON.stringify({ list: [{ id: "hero", hidden: false, w: null, h: null }], narrow: [slot("pagos", 0), slot("kpis", 1), slot("gasto", 6, 2)] })).narrow!;
+  sound(kept.filter(s => !s.hidden), NARROW, "narrow after an agent");
+  assert.deepEqual([cell(kept, "pagos")[1], cell(kept, "kpis")[1], cell(kept, "gasto")[2]], [0, 2, 2]);
 });

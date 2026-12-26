@@ -71,3 +71,8 @@ test("amounts, changes and goals say what they mean", () => {
   assert.deepEqual(against("target", 1200), [100, "Meta alcanzada", "var(--income)"]);
   assert.deepEqual(against("target", 400), [40, "Faltan $6.00", "var(--brand)"]);
 });
+
+test("a goal keeps its figure when switching between money and movements", () => {
+  const money = { ...w.DEFAULTS, goal: 50000 }, count = { ...w.DEFAULTS, measure: "count", goal: 500 };
+  assert.deepEqual([w.regoal(money, { ...money, measure: "count" }).goal, w.regoal(count, { ...count, measure: "sum" }).goal, w.regoal(money, { ...money, color: "blue" }).goal], [500, 50000, 50000]);
+});

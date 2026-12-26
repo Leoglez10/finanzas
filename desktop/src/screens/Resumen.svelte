@@ -10,7 +10,7 @@
   import Kpi from "../components/Kpi.svelte";
   import Money from "../components/Money.svelte";
   import MonthPicker from "../components/MonthPicker.svelte";
-  import { NARROW, SIZE_NAMES, WIDE, merge, move, narrowed, readLayout, reading, resize, settle, step, toggle, widgetDef, type Layout, type Slot } from "../lib/dashboard";
+  import { NARROW, SIZE_NAMES, WIDE, merge, move, narrowed, readLayout, takeOver, reading, resize, settle, step, toggle, widgetDef, type Layout, type Slot } from "../lib/dashboard";
   import { ownDef } from "../lib/widgets";
   import WidgetView from "../components/WidgetView.svelte";
   import { tick, untrack } from "svelte";
@@ -44,8 +44,12 @@
   let defs = $derived((own ?? []).map(v => ownDef(v.id, v.spec)));
   const defOf = (id: string) => defs.find(d => d.id === id) ?? widgetDef(id);
   // Saves go one after another, and an arrangement read before the latest one is dropped.
-  let saving: Promise<unknown> = Promise.resolve(), saves = 0;
-  const save = (next: Layout) => { layout = next; saves++; saving = saving.then(() => api.saveDashboardLayout(JSON.stringify(next))).catch(e => error = String(e)); };
+  let saving = Promise.resolve(true), saves = 0, owner = "";
+  const save = (next: Layout) => {
+    const profile = owner;
+    layout = next; saves++;
+    saving = saving.then(() => api.saveDashboardLayout(JSON.stringify(next), profile)).catch(e => { error = String(e); return false; });
+  };
   $effect(() => {
     void app.version; void app.profiles.active;
     // Never under a widget being dragged: it is read again when it lands.
@@ -54,13 +58,14 @@
     let live = true, asked = 0;
     void saving.then(() => { asked = saves; return api.dashboard(first, end); }).then(d => {
       if (!live) return;
-      own = d.widgets;
+      own = d.widgets; owner = d.profile;
       if (asked !== saves) return;
       // Up to 0.19 it lived in this window's storage: take it over once.
       const key = `finanzas.dashboard.${d.profile}`, old = localStorage.getItem(key);
-      layout = readLayout(d.layout ?? old, d.widgets.map(v => ownDef(v.id, v.spec)));
-      if (old && !d.layout) { save(layout); saving = saving.then(() => api.dashboard(first, end)).then(now => { if (now.layout) localStorage.removeItem(key); }).catch(() => {}); }
-    }).catch(e => { if (live) { own ??= []; error = String(e); } });
+      const mine = d.widgets.map(v => ownDef(v.id, v.spec)), taken = old ? takeOver(old, d.layout, mine) : null;
+      if (!taken) { layout = readLayout(d.layout, mine); return; }
+      save(taken);
+      void saving.then(saved => { if (saved) localStorage.removeItem(key); });    }).catch(e => { if (live) { own ??= []; error = String(e); } });
     return () => { live = false; };
   });
   // resumen?widget=12 shows that widget (the notice of what an agent did links here), once.

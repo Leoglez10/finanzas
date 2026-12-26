@@ -234,7 +234,7 @@ export interface WidgetData { value: number; previous: number | null; goal: numb
 export interface WidgetView { id: number; spec: WidgetSpec; data: WidgetData | null; error: string | null }
 export interface Dashboard { layout: string | null; widgets: WidgetView[]; profile: string }
 export const dashboard = (start: string, end: string) => invoke<Dashboard>("dashboard", { start, end });
-export const saveDashboardLayout = (layout: string) => invoke<void>("save_dashboard_layout", { layout });
+export const saveDashboardLayout = (layout: string, profile: string) => invoke<boolean>("save_dashboard_layout", { layout, profile });
 export const previewWidget = (spec: WidgetSpec, start: string, end: string) => invoke<WidgetData>("preview_widget", { spec, start, end });
 export const saveWidget = (id: number | null, spec: WidgetSpec, restore = false) => invoke<number>("save_widget", { id, spec, restore });
 export const deleteWidget = (id: number) => invoke<void>("delete_widget", { id });

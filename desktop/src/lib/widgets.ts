@@ -39,6 +39,12 @@ const DATED = ["day", "week", "month", "year"];
 const TARGETS = ["budget", "wishes", "debts"];
 export const groupsOf = (source: string) => source === "movements" ? Object.keys(GROUPS) : source === "netWorth" ? ["none", ...DATED] : ["none"];
 export const componentsOf = (source: string) => Object.keys(COMPONENTS).filter(c => (c === "text") === (source === "note") && (c !== "line" || source === "movements" || source === "netWorth"));
+/** A goal is in what the widget measures: pesos in cents, or a number of movements. Switching between them keeps the figure. */
+export function regoal(before: WidgetSpec, after: WidgetSpec): WidgetSpec {
+  const counted = before.measure === "count", counts = after.measure === "count";
+  if (after.goal === null || counted === counts) return after;
+  return { ...after, goal: counts ? Math.max(1, Math.round(after.goal / 100)) : after.goal * 100 };
+}
 /** Changes only what the new source, component or group does not allow, so the form never holds a widget that cannot be drawn. */
 export function fit(spec: WidgetSpec): WidgetSpec {
   const s = { ...spec };
@@ -51,7 +57,7 @@ export function fit(spec: WidgetSpec): WidgetSpec {
     if (s.group === "none" && ["bars", "donut"].includes(s.component)) s.group = "category";
     if (s.group === "none" && s.component === "columns") s.group = "month";
   }
-  if (s.component === "progress" && s.goal === null && !TARGETS.includes(s.source)) s.goal = 500000;
+  if (s.component === "progress" && s.goal === null && !TARGETS.includes(s.source)) s.goal = s.measure === "count" ? 10 : 500000;
   if (s.period === "custom") { const today = isoDay(new Date()); s.start ??= `${today.slice(0, 8)}01`; s.end ??= today; if (s.start > s.end) s.end = s.start; }
   return s;
 }

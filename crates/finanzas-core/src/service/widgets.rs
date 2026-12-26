@@ -100,7 +100,8 @@ pub struct WidgetRow {
     pub detail: Option<String>,
     pub category_id: Option<Id>, pub account_id: Option<Id>, pub entry_id: Option<Id>, pub shop: Option<Shop>,
 }
-/// Amounts are cents, except with `count`, where `value` and the rows are numbers of movements.
+/// Amounts are cents, except with `count`, where `value`, `previous`, `goal` and the grouped rows are numbers of movements.
+/// Ungrouped rows are the movements themselves, always in cents.
 #[derive(Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WidgetData {
@@ -132,6 +133,7 @@ fn checked(store: &Store, mut spec: WidgetSpec) -> Result<WidgetSpec> {
     spec.note = spec.note.trim().into();
     if spec.title.is_empty() || spec.title.chars().count() > 60 { return no("Ponle un título de hasta 60 letras"); }
     if spec.note.chars().count() > 1000 { return no("La nota puede tener hasta 1000 letras"); }
+    if spec.text.chars().count() > 200 { return no("El texto a buscar puede tener hasta 200 letras"); }
     if (spec.source == S::Note) != (spec.component == C::Text) { return no("El texto libre solo se usa con la fuente nota, y la nota solo con texto"); }
     if spec.source == S::Note && spec.note.is_empty() { return no("Escribe el texto de la nota"); }
     if spec.limit.is_some_and(|n| !(1..=50).contains(&n)) { return no("Muestra entre 1 y 50 renglones"); }
@@ -142,6 +144,8 @@ fn checked(store: &Store, mut spec: WidgetSpec) -> Result<WidgetSpec> {
     if spec.icon.as_deref().is_some_and(|i| !WIDGET_ICONS.contains(&i)) { return no("Ese icono no está en la app"); }
     if spec.period == WidgetPeriod::Custom {
         match (spec.start, spec.end) { (Some(a), Some(b)) if a <= b => {}, _ => return no("Elige desde y hasta qué día, en orden") }
+        // Every day in between is worked out, so the range has to be a sensible one.
+        if [spec.start, spec.end].iter().flatten().any(|d| !(1900..=2100).contains(&d.year())) { return no("Elige días entre 1900 y 2100"); }
     }
     let dated = spec.group.by_date();
     let groups = match spec.source { S::Movements => true, S::NetWorth => matches!(spec.group, WidgetGroup::None | WidgetGroup::Day | WidgetGroup::Week | WidgetGroup::Month | WidgetGroup::Year), _ => spec.group == WidgetGroup::None };
@@ -150,7 +154,8 @@ fn checked(store: &Store, mut spec: WidgetSpec) -> Result<WidgetSpec> {
     if spec.component == C::Progress && spec.goal.is_none() && !matches!(spec.source, S::Budget | S::Wishes | S::Debts) { return no("El avance necesita una meta"); }
     if spec.measure != WidgetMeasure::Sum && spec.source != S::Movements { return no("Contar y promediar solo se puede con movimientos"); }
     for id in &spec.categories { if store.get_category(*id)?.is_none() { return no("Una de las categorías no existe"); } }
-    for id in &spec.accounts { if store.get_account(*id)?.is_none() { return no("Una de las cuentas no existe"); } }
+    // 0 stands for an account that was deleted (see `forget_account`).
+    for id in spec.accounts.iter().filter(|id| **id != 0) { if store.get_account(*id)?.is_none() { return no("Una de las cuentas no existe"); } }
     Ok(spec)
 }
 
@@ -180,6 +185,17 @@ pub fn delete_widget(store: &Store, id: Id) -> Result<WidgetSpec> {
     let spec = widget(store, id)?;
     store.remove_widget(id)?;
     Ok(spec)
+}
+
+/// Takes a deleted account out of the widgets that read it, since its id may go to a new one. A widget that read no other
+/// keeps 0, which is no account: with an empty list it would show them all.
+pub(super) fn forget_account(store: &Store, account: Id) -> Result<()> {
+    for (id, mut spec) in widgets(store)?.into_iter().filter(|(_, spec)| spec.accounts.contains(&account)) {
+        spec.accounts.retain(|a| *a != account);
+        if spec.accounts.is_empty() { spec.accounts.push(0); }
+        store.put_widget(Some(id), &serde_json::to_string(&spec).expect("a widget is plain data"))?;
+    }
+    Ok(())
 }
 
 /// `screen` is the first and last day of the months chosen on Resumen.
@@ -300,9 +316,10 @@ impl<'a> Reader<'a> {
         }
         let mut buckets: BTreeMap<String, Bucket> = BTreeMap::new();
         if spec.group.by_date() {
-            // Quiet days and months are part of a timeline.
+            // Quiet days and months are part of a timeline. It ends today, or at the last movement written down ahead.
+            let ahead = inside(start, end).filter(|(r, _)| !outside(r)).map(|(r, _)| r.date).max();
             let mut points = Vec::new();
-            let (mut date, last) = (bucket_of(spec.group, start), end.min(self.today.max(start)));
+            let (mut date, last) = (bucket_of(spec.group, start), end.min(self.today.max(start)).max(ahead.unwrap_or(start)));
             while date <= last { points.push(date); let Some(next) = after(spec.group, date) else { break }; date = next; }
             // ponytail: the latest 400 points; a longer range reads better by week or month.
             for date in points.into_iter().rev().take(MAX_POINTS) { buckets.insert(date.to_string(), Bucket { row: WidgetRow { key: date.to_string(), label: date.to_string(), date: Some(date), ..Default::default() }, sum: 0 }); }
@@ -463,15 +480,17 @@ pub struct WidgetPlace { pub id: String, pub title: String, pub hidden: bool, #[
 #[derive(Clone, Debug, Default)]
 pub struct WidgetMove { pub id: String, pub hidden: Option<bool>, pub w: Option<u32>, pub h: Option<u32> }
 
+/// The slots of a saved arrangement: `list` in order when an agent made it, `wide` with cells once arranged in the app.
+fn slots_of(saved: &serde_json::Value) -> Vec<serde_json::Value> { ["list", "wide"].iter().find_map(|k| saved.get(k)?.as_array()).cloned().unwrap_or_default() }
+fn saved_layout(store: &Store) -> Result<serde_json::Value> { Ok(store.dashboard_layout()?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()) }
+
 /// Every widget there is, as Resumen has them.
 pub fn dashboard_places(store: &Store) -> Result<Vec<WidgetPlace>> {
     let own = widgets(store)?;
     let mut known: HashMap<String, WidgetPlace> = BUILT_IN_WIDGETS.iter().map(|(id, title, hidden)| ((*id).to_owned(), WidgetPlace { id: (*id).into(), title: (*title).into(), hidden: *hidden, w: None, h: None })).collect();
     known.extend(own.iter().map(|(id, spec)| (format!("w{id}"), WidgetPlace { id: format!("w{id}"), title: spec.title.clone(), hidden: false, w: spec.width, h: spec.height })));
-    let saved: serde_json::Value = store.dashboard_layout()?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     let number = |v: &serde_json::Value, key: &str| v.get(key).and_then(serde_json::Value::as_u64);
-    // Either a list in order or, once arranged in the app, cells on the grid.
-    let mut slots = saved.as_array().or_else(|| saved.get("wide").and_then(serde_json::Value::as_array)).cloned().unwrap_or_default();
+    let mut slots = slots_of(&saved_layout(store)?);
     slots.sort_by_key(|s| (number(s, "y"), number(s, "x")));
     let mut places = Vec::new();
     for slot in &slots {
@@ -484,7 +503,8 @@ pub fn dashboard_places(store: &Store) -> Result<Vec<WidgetPlace>> {
     for id in BUILT_IN_WIDGETS.iter().map(|(id, ..)| (*id).to_owned()).chain(own.iter().map(|(id, _)| format!("w{id}"))) { places.extend(known.remove(&id)); }
     Ok(places)
 }
-/// Puts the given widgets first, in that order; the rest follow as they were.
+/// Puts the given widgets first, in that order; the rest follow as they were. The arrangement of the narrow window keeps
+/// its own cells and only takes what was asked for.
 pub fn arrange_dashboard(store: &Store, moves: &[WidgetMove]) -> Result<Vec<WidgetPlace>> {
     let mut rest = dashboard_places(store)?;
     let mut places = Vec::new();
@@ -495,8 +515,22 @@ pub fn arrange_dashboard(store: &Store, moves: &[WidgetMove]) -> Result<Vec<Widg
         places.push(WidgetPlace { hidden: change.hidden.unwrap_or(place.hidden), w: change.w.or(place.w), h: change.h.or(place.h), ..place });
     }
     places.extend(rest);
-    let list: Vec<_> = places.iter().map(|p| serde_json::json!({"id": p.id, "hidden": p.hidden, "w": p.w, "h": p.h})).collect();
-    store.put_dashboard_layout(&serde_json::Value::Array(list).to_string())?;
+    let saved = saved_layout(store)?;
+    // Until the app saves an arrangement, there may be one from 0.19 it has not taken over yet: `moved` says what to change of it.
+    let moved: HashSet<String> = slots_of(&saved).iter().filter(|s| s.get("moved").is_some_and(|m| m == true)).filter_map(|s| Some(s.get("id")?.as_str()?.to_owned())).collect();
+    let pending = saved.is_null() || !moved.is_empty();
+    let list: Vec<_> = places.iter().map(|p| serde_json::json!({"id": p.id, "hidden": p.hidden, "w": p.w, "h": p.h, "moved": pending && (moved.contains(&p.id) || moves.iter().any(|m| m.id == p.id))})).collect();
+    let mut narrow = saved.get("narrow").and_then(serde_json::Value::as_array).cloned();
+    if let Some(slots) = &mut narrow {
+        for change in moves {
+            let at = slots.iter().position(|s| s.get("id").is_some_and(|id| id == change.id.as_str())).unwrap_or_else(|| { slots.push(serde_json::json!({"id": change.id})); slots.len() - 1 });
+            let Some(slot) = slots[at].as_object_mut() else { continue };
+            if let Some(hidden) = change.hidden { slot.insert("hidden".into(), hidden.into()); }
+            if let Some(w) = change.w { slot.insert("w".into(), w.min(4).into()); }
+            if let Some(h) = change.h { slot.insert("h".into(), h.into()); }
+        }
+    }
+    store.put_dashboard_layout(&serde_json::json!({"list": list, "narrow": narrow}).to_string())?;
     Ok(places)
 }
 /// Keeps the arrangement the app made; `null` forgets it. The app checks each slot when it reads it back.

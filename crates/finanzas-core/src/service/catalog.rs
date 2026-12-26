@@ -189,6 +189,7 @@ pub fn delete_account(store: &mut Store, id: Id) -> Result<()> {
         if s.pockets()?.values().any(|parent| *parent == id) { return Err(ServiceError::Invalid("La cuenta tiene cajitas; quítalas primero.")); }
         s.put_debit_card(id, None)?;
         s.put_pocket(id, None)?;
+        super::widgets::forget_account(s, id)?;
         s.delete_account(id)?;
         Ok(())
     })

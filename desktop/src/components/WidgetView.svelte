@@ -170,8 +170,8 @@
   .mark { color: var(--c); }
   .soft { background: color-mix(in srgb, var(--c) 10%, var(--surface)); border-color: color-mix(in srgb, var(--c) 24%, var(--border)); }
   /* A full color: everything inside becomes shades of white on it, whatever the theme. */
-  .solid { --surface: light-dark(color-mix(in srgb, var(--c) 62%, black), color-mix(in srgb, var(--c) 42%, black)); --surface-2: rgb(255 255 255 / .16); --border: rgb(255 255 255 / .2); --ink: white; --muted: rgb(255 255 255 / .78);
-    --brand: white; --brand-soft: rgb(255 255 255 / .16); --income: white; --expense: white; --warn: white; --line: white; --bar: white; border-color: transparent; color: var(--ink); }
+  .solid { --surface: light-dark(color-mix(in srgb, var(--c) 62%, black), color-mix(in srgb, var(--c) 42%, black)); --surface-2: color-mix(in srgb, white 16%, transparent); --border: color-mix(in srgb, white 20%, transparent); --ink: white; --muted: color-mix(in srgb, white 78%, transparent);
+    --brand: white; --brand-soft: color-mix(in srgb, white 16%, transparent); --income: white; --expense: white; --warn: white; --line: white; --bar: white; border-color: transparent; color: var(--ink); }
   .solid .bar span, .solid .pair > span { --c: white !important; background: white !important; }
   .solid .mark, .solid .err { color: white; }
 
@@ -223,5 +223,5 @@
 
   @container widget (width < 400px) and (height < 400px) { .spend .donut { display: none; } }
   @container widget (height < 150px) { .own { padding-block: 10px; } .own .card-h { margin-bottom: 2px; } .figure :global(.money), .one .money { font-size: clamp(15px, min(12.5cqi, 24cqh), 32px); } .note, .aimed .when { display: none; } }
-  @container widget (width < 200px) { .own { padding-inline: 12px; } .figure .sub { font-size: 11px; } }
+  @container widget (width < 200px) { .own { padding-inline: 12px; } }
 </style>

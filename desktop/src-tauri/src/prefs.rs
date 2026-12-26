@@ -157,3 +157,15 @@ pub fn database_path(state: State<'_, AppState>) -> Result<String, String> {
     let profile = state.active()?;
     Store::profile_path_beside(state.home()?, &profile).map(|p| p.display().to_string()).ok_or_else(|| "Ubicación desconocida".into())
 }
+
+#[derive(Serialize)]
+pub struct AgentActivity { agent: Option<String>, idle: u64, changes: Vec<finanzas_core::activity::Change> }
+/// What each agent is doing: milliseconds since its last call and its latest changes to the open profile.
+#[tauri::command(async)]
+pub fn agent_activity(state: State<'_, AppState>) -> Result<Vec<AgentActivity>, String> {
+    use finanzas_core::{activity, agents};
+    let profile = state.active()?;
+    let now = activity::now_ms();
+    Ok(activity::activities(&agents::heartbeat_dir(state.home()?)).into_iter().map(|a| AgentActivity {
+        agent: a.agent, idle: now.saturating_sub(a.at), changes: a.changes.into_iter().filter(|c| c.profile == profile).collect() }).collect())
+}

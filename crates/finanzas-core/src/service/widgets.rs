@@ -221,11 +221,9 @@ impl<'a> Reader<'a> {
         data.goal = spec.goal.or(data.goal);
         sort(&mut data.rows, spec);
         data.total_rows = data.rows.len();
-        if let Some(limit) = spec.limit {
-            let limit = limit as usize;
-            // Of a timeline the latest points matter, still in order.
-            if spec.group.by_date() && spec.sort == WidgetSort::Auto { data.rows.drain(..data.rows.len().saturating_sub(limit)); } else { data.rows.truncate(limit); }
-        }
+        let limit = spec.limit.map_or(MAX_POINTS, |n| n as usize);
+        // Of a timeline the latest points matter, still in order.
+        if spec.group.by_date() && spec.sort == WidgetSort::Auto { data.rows.drain(..data.rows.len().saturating_sub(limit)); } else { data.rows.truncate(limit); }
         Ok(data)
     }
 
@@ -501,7 +499,7 @@ pub fn arrange_dashboard(store: &Store, moves: &[WidgetMove]) -> Result<Vec<Widg
     store.put_dashboard_layout(&serde_json::Value::Array(list).to_string())?;
     Ok(places)
 }
-/// Keeps the arrangement the app made. The app checks each slot when it reads it back.
+/// Keeps the arrangement the app made; `null` forgets it. The app checks each slot when it reads it back.
 pub fn save_dashboard_layout(store: &Store, layout: &str) -> Result<()> {
     if layout.len() > 64 * 1024 || serde_json::from_str::<serde_json::Value>(layout).is_err() { return Err(ServiceError::Invalid("El acomodo de Resumen no se puede leer")); }
     Ok(store.put_dashboard_layout(layout)?)

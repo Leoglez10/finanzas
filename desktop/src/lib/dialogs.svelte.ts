@@ -44,3 +44,7 @@ export const detailDialog = $state({ open: false, detail: null as Detail | null 
 export function openDetail(detail: Detail) { Object.assign(detailDialog, { open: true, detail }); }
 export const logoDialog = $state({ open: false, mark: null as Mark | null });
 export function openLogo(mark: Mark) { Object.assign(logoDialog, { open: true, mark }); }
+import type { WidgetSpec } from "./api";
+/** `id` null makes a new widget. `start` and `end` are the days Resumen shows, for the preview. */
+export const widgetDialog = $state({ open: false, id: null as number | null, spec: null as WidgetSpec | null, start: "", end: "" });
+export function openWidget(id: number | null, spec: WidgetSpec | null, start: string, end: string) { Object.assign(widgetDialog, { open: true, id, spec, start, end }); }

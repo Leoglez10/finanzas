@@ -30,7 +30,7 @@
   });
   try {
     await wait(1500);
-    for (const k of Object.keys(localStorage)) if (k.startsWith('finanzas.dashboard.')) localStorage.removeItem(k);
+    await inv('save_dashboard_layout', { layout: 'null' });
     location.hash = 'proximos'; await wait(300); location.hash = 'resumen'; await wait(1200);
     const y0 = ids().map(area).join();
     button('Personalizar').click(); await wait(500);
@@ -75,9 +75,9 @@
 
     w('kpis').querySelector('.remove').click(); await wait(300);
     say(!w('kpis') && !!button('Indicadores'), 'hiding sends it to the gallery');
-    for (const b of $$('.gallery button')) { b.click(); await wait(80); }
+    for (const b of $$('.gallery button:not(.primary)')) { b.click(); await wait(80); }
     await wait(500);
-    say(!!w('saldo') && !$('.gallery') && !overlaps().length, 'every widget can be added');
+    say(!!w('saldo') && !$('.gallery button:not(.primary)') && !overlaps().length, 'every widget can be added');
     for (const [i, name] of ['S', 'M', 'L', 'XL'].entries()) {
       for (const id of ids()) w(id).querySelectorAll('.sizes button')[i].click();
       await wait(500);

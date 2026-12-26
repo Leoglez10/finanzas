@@ -97,3 +97,16 @@ test("the narrow arrangement leaves no widget beside an empty half", () => {
   sound(slots, NARROW, "narrow");
   assert.deepEqual(cell(slots, "pagos"), [0, 2, 4, 2]);
 });
+
+test("an arrangement made by an agent is packed in its order, with the user's own widgets", () => {
+  const own = [{ id: "w3", title: "Mío", size: [2, 2] as [number, number], sizes: [], min: [2, 1] as [number, number] }];
+  const made = readLayout(JSON.stringify([{ id: "w3", hidden: false, w: 4, h: null }, { id: "pagos", hidden: false, w: 2, h: 2 }, { id: "hero", hidden: true, w: null, h: null }]), own);
+  assert.deepEqual([cell(made.wide, "w3"), cell(made.wide, "pagos")], [[0, 0, 4, 2], [4, 0, 2, 2]]);
+  assert.equal(made.wide.find(s => s.id === "hero")!.hidden, true);
+  assert.deepEqual(readLayout(JSON.stringify(made), own), made, "saved by the app, it reads back the same");
+  // One the arrangement does not know yet goes below, and one that was deleted leaves.
+  const base = readLayout(null), added = readLayout(JSON.stringify(base), own);
+  assert.equal(cell(added.wide, "w3")[1], Math.max(...base.wide.map(s => s.y + s.h)));
+  assert.ok(!readLayout(JSON.stringify(made)).wide.some(s => s.id === "w3"));
+  assert.deepEqual(cell(resize(made.wide, "w3", 1, 1, WIDE, own[0].min), "w3").slice(2), [2, 1]);
+});

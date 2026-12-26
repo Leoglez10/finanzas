@@ -6,7 +6,7 @@ fn day(m: u32, d: u32) -> NaiveDate { NaiveDate::from_ymd_opt(2026, m, d).unwrap
 const TODAY: (u32, u32) = (12, 16);
 fn today() -> NaiveDate { day(TODAY.0, TODAY.1) }
 
-struct Seed { db: Store, bank: Id, save: Id, food: Id, home: Id }
+struct Seed { db: Store, bank: Id, save: Id, food: Id }
 fn seed() -> Seed {
     let mut db = Store::open_in_memory().unwrap();
     let bank = create_account(&mut db, "Banco", false, Some(100_000), day(10, 1), None).unwrap().id;
@@ -24,7 +24,7 @@ fn seed() -> Seed {
     ] { add_entry(&db, NewEntry { date, amount, account_id: bank, payee: Some(payee.into()), category_id: category, notes: String::new(), cleared: true, ..Default::default() }).unwrap(); }
     add_entry(&db, NewEntry { date: day(12, 3), amount: -400, account_id: save, payee: Some("Comisión".into()), category_id: None, notes: String::new(), cleared: true, ..Default::default() }).unwrap();
     add_transfer(&mut db, bank, save, 5_000, day(12, 4), "", None).unwrap();
-    Seed { db, bank, save, food, home }
+    Seed { db, bank, save, food }
 }
 fn spec(fields: Value) -> WidgetSpec {
     let mut all = json!({"title": "Prueba", "period": "thisMonth"});
@@ -179,6 +179,8 @@ fn an_agent_arranges_what_the_app_arranged() {
     }
     assert!(save_dashboard_layout(&s.db, "{").is_err());
     assert_eq!(dashboard_places(&s.db).unwrap(), after);
+    save_dashboard_layout(&s.db, "null").unwrap();
+    assert!(dashboard(&s.db, today(), this_month(today())).unwrap().layout.is_none());
 }
 
 #[test]

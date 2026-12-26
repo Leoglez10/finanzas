@@ -19,11 +19,12 @@ Branch: feat/widgets · Delivery: ask-on-risk · Runner: `cargo test -p finanzas
 
 ## Tasks
 
-- T1 [S1 S2] inline: core definitions, validation, storage and data. Risk: item 1 (migration).
-- T2 [S1 S5] inline: MCP tools `get_dashboard`, `save_widget`, `delete_widget`, `arrange_dashboard`; notice and skill.
-- T3 [S2 S3 S4] inline: app commands, drawing, editor, layout in the database. Risk: item 1 (layout takeover).
+- [x] T1 [S1 S2] inline: core definitions, validation, storage and data. Risk: item 1 (migration). c0e23f8
+- [x] T2 [S1 S5] inline: MCP tools `get_dashboard`, `save_widget`, `delete_widget`, `arrange_dashboard`; notice and skill. 3e520f0
+- [x] T3 [S2 S3 S4] inline: app commands, drawing, editor, layout in the database. Risk: item 1 (layout takeover).
 
 ## Log
 
 - L1 (2026-12-26) User: "y en un futuro poder agregar una implementaciom de que si le pides al agente de que creame un widget de esto y esto pueda hacerlo nativamente con la app, un widget con muchisimas, demasiadas maneras de personalizar todo lo de la app a tu medida. todo con componentes nuestros de la app. como segunda etapa del desarrollo". Then: "la segunda etapa hazla de una vez".
 - L2 Stage 1 (free grid) committed as f45490e. Another session works on feat/tab-views; the user wants one joint release.
+- L3 Checks: `cargo test --workspace` ok; `pnpm check` 0 errors; `pnpm test` 96 pass; QA in the real app without failures: widgets, widgets-propios, reportes, responsive, detalles, rendimiento (drag p95 19 ms). A real MCP process made a widget while the app was open: it appeared, and the notice led to it.

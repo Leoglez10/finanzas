@@ -2,7 +2,7 @@
   import * as api from "../lib/api";
   import { entryMark, opens, showEntry, showUpcoming } from "../lib/details";
   import { app, go, updateSettings } from "../lib/app.svelte";
-  import { openAccount, openEntry, openSchedule, openWish } from "../lib/dialogs.svelte";
+  import { openAccount, openEntry, openSchedule, openWidget, openWish } from "../lib/dialogs.svelte";
   import { money, monthKey, monthTitle, monthShort, shiftMonth, change, categoryColor, parseDay, daysBetween, dayNumber, dayMonth, monthDate, isoDay, monthSpan } from "../lib/format";
   import Icon from "../components/Icon.svelte";
   import Merchant from "../components/Merchant.svelte";
@@ -11,7 +11,9 @@
   import Money from "../components/Money.svelte";
   import MonthPicker from "../components/MonthPicker.svelte";
   import { NARROW, SIZE_NAMES, WIDE, merge, move, narrowed, readLayout, reading, resize, settle, step, toggle, widgetDef, type Layout, type Slot } from "../lib/dashboard";
-  import { tick } from "svelte";
+  import { ownDef } from "../lib/widgets";
+  import WidgetView from "../components/WidgetView.svelte";
+  import { tick, untrack } from "svelte";
   import { cubicOut } from "svelte/easing";
   import { slide as grow } from "svelte/transition";
   import { kindOf, planText } from "../lib/goals";
@@ -34,12 +36,41 @@
   let data = $state<{ overview: api.Overview; upcoming: api.UpcomingItem[]; wishes: api.WishView[]; reserved: number; debts: api.DebtsView } | null>(null);
   let error = $state("");
 
-  // Widget layout: cell, size and visibility, saved per profile. "Personalizar" lets you drag, resize, hide and add widgets.
+  // Widget layout: cell, size and visibility, saved in the profile's database. "Personalizar" lets you drag, resize, hide and add widgets.
   let editing = $state(false);
-  let storeKey = $derived(`finanzas.dashboard.${app.profiles.active}`);
   let layout = $state.raw<Layout>(readLayout(null));
-  $effect(() => { layout = readLayout(localStorage.getItem(storeKey)); });
-  const save = (next: Layout) => { layout = next; localStorage.setItem(storeKey, JSON.stringify(next)); };
+  /** Widgets made by the user or an agent; null until the arrangement is read. */
+  let own = $state.raw<api.WidgetView[] | null>(null);
+  let defs = $derived((own ?? []).map(v => ownDef(v.id, v.spec)));
+  const defOf = (id: string) => defs.find(d => d.id === id) ?? widgetDef(id);
+  // Saves go one after another, and an arrangement read before the latest one is dropped.
+  let saving: Promise<unknown> = Promise.resolve(), saves = 0;
+  const save = (next: Layout) => { layout = next; saves++; saving = saving.then(() => api.saveDashboardLayout(JSON.stringify(next))).catch(e => error = String(e)); };
+  $effect(() => {
+    void app.version; void app.profiles.active;
+    // Never under a widget being dragged: it is read again when it lands.
+    if (active) return;
+    const first = isoDay(monthDate(start)), end = isoDay(new Date(Math.floor(month / 100), month % 100, 0));
+    let live = true, asked = 0;
+    void saving.then(() => { asked = saves; return api.dashboard(first, end); }).then(d => {
+      if (!live) return;
+      own = d.widgets;
+      if (asked !== saves) return;
+      // Up to 0.19 it lived in this window's storage: take it over once.
+      const key = `finanzas.dashboard.${d.profile}`, old = localStorage.getItem(key);
+      layout = readLayout(d.layout ?? old, d.widgets.map(v => ownDef(v.id, v.spec)));
+      if (old && !d.layout) { save(layout); saving = saving.then(() => api.dashboard(first, end)).then(now => { if (now.layout) localStorage.removeItem(key); }).catch(() => {}); }
+    }).catch(e => { if (live) { own ??= []; error = String(e); } });
+    return () => { live = false; };
+  });
+  // resumen?widget=12 shows that widget (the notice of what an agent did links here), once.
+  let found = $state<string | null>(null);
+  $effect(() => {
+    const id = `w${new URLSearchParams(app.route.split("?")[1] ?? "").get("widget")}`;
+    if (!data || !own?.some(v => `w${v.id}` === id)) return;
+    untrack(() => { go("resumen"); found = id; void reveal(id); setTimeout(() => found = null, 1600); });
+  });
+  const editWidget = (id: string) => { const v = own?.find(o => `w${o.id}` === id); openWidget(v?.id ?? null, v?.spec ?? null, isoDay(monthDate(start)), isoDay(new Date(Math.floor(month / 100), month % 100, 0))); };
   let gridEl = $state<HTMLDivElement>();
   let gridWidth = $state(0);
   /** The columns follow the space the grid really has, sidebar open or not. */
@@ -56,12 +87,12 @@
   const commit = (next: Slot[]) => save(cols === WIDE ? { ...layout, wide: merge(all, next) } : { ...layout, narrow: merge(all, next) });
   const widgetEl = (id: string) => gridEl?.querySelector<HTMLElement>(`[data-widget="${id}"]`);
   const reveal = async (id: string) => { await tick(); widgetEl(id)?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" }); };
-  function hide(id: string) { save(toggle(layout, id)); status = `${widgetDef(id).title} oculto`; }
-  function add(id: string) { save(toggle(layout, id)); status = `${widgetDef(id).title} agregado`; void reveal(id); }
+  function hide(id: string) { save(toggle(layout, id)); status = `${defOf(id).title} oculto`; }
+  function add(id: string) { save(toggle(layout, id)); status = `${defOf(id).title} agregado`; void reveal(id); }
   function setSize(id: string, w: number, h: number) {
-    commit(resize(placed, id, w, h, cols));
+    commit(resize(placed, id, w, h, cols, defOf(id).min));
     const s = placed.find(p => p.id === id)!;
-    status = `${widgetDef(id).title}: ${s.w} de ancho, ${s.h} de alto`;
+    status = `${defOf(id).title}: ${s.w} de ancho, ${s.h} de alto`;
   }
   // Edit mode lists hidden widgets after the visible ones; otherwise they are not drawn.
   // People coming from an earlier version: offer the Deudas page once, only when they have something that looks like a debt.
@@ -126,7 +157,7 @@
       attempt(move(base, id, Math.round((left - m.left) / m.cw), Math.round((top - m.top) / m.ch), columns));
     }, async kept => {
       const slot = (kept && trying || base).find(s => s.id === id)!;
-      if (kept && trying) { commit(trying); status = `${widgetDef(id).title}: columna ${slot.x + 1}, fila ${slot.y + 1}`; }
+      if (kept && trying) { commit(trying); status = `${defOf(id).title}: columna ${slot.x + 1}, fila ${slot.y + 1}`; }
       trying = null;
       const m = measures();
       if (floatEl && !reduceMotion) {
@@ -147,7 +178,7 @@
     follow(e, () => { active = id; widgetEl(id)!.append(outline); }, (x, y) => {
       const m = measures(), now = (trying ?? base).find(s => s.id === id)!;
       const w = x + dx - m.left - slot.x * m.cw, h = y + dy - m.top - now.y * m.ch;
-      attempt(resize(base, id, Math.min(columns - slot.x, Math.round((w + GAP) / m.cw)), Math.round((h + GAP) / m.ch), columns));
+      attempt(resize(base, id, Math.min(columns - slot.x, Math.round((w + GAP) / m.cw)), Math.round((h + GAP) / m.ch), columns, defOf(id).min));
       const next = (trying ?? base).find(s => s.id === id)!;
       outline.style.width = `${Math.max(60, w)}px`; outline.style.height = `${Math.max(60, h)}px`;
       outline.dataset.label = `${next.w} × ${next.h}`;
@@ -172,7 +203,7 @@
       if (next === placed) return;
       commit(next);
       const now = next.find(p => p.id === id)!;
-      status = `${widgetDef(id).title}: columna ${now.x + 1}, fila ${now.y + 1}`;
+      status = `${defOf(id).title}: columna ${now.x + 1}, fila ${now.y + 1}`;
     }
     // Moving the node in the page drops its focus in WebKit.
     await reveal(id);
@@ -223,7 +254,7 @@
 </Topbar>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
-{#if o && data}
+{#if o && data && own}
   {#if !o.firstRun.hasAccount || !o.firstRun.hasCategorizedIncome || !o.firstRun.hasBudget}
     <article class="card">
       <div class="card-h"><h2>Primeros pasos</h2></div>
@@ -250,22 +281,22 @@
   {#if editing}
     <div class="dash-tray" role="region" aria-label="Personalizar resumen" transition:grow={{ duration: reduceMotion ? 0 : SLIDE_MS }}>
       <p class="muted" id="dash-help">Arrastra un widget para moverlo. Cambia su tamaño desde la esquina o con S, M, L y XL. Con el teclado: flechas para mover, Mayús + flechas para el tamaño y Supr para ocultar.</p>
-      <button class="btn sm ghost" onclick={() => { save(readLayout(null)); status = "Resumen restablecido"; }}>Restablecer</button>
-      {#if hidden.length}
-        <div class="gallery" role="group" aria-label="Agregar widgets">
-          {#each hidden as s (s.id)}<button class="btn sm" aria-label="Agregar {widgetDef(s.id).title}" onclick={() => add(s.id)}><Icon name="plus" />{widgetDef(s.id).title}</button>{/each}
-        </div>
-      {/if}
+      <button class="btn sm ghost" onclick={() => { save(readLayout(null, defs)); status = "Resumen restablecido"; }}>Restablecer</button>
+      <div class="gallery" role="group" aria-label="Agregar widgets">
+        <button class="btn sm primary" onclick={() => editWidget("")}><Icon name="plus" />Crear widget</button>
+        {#each hidden as s (s.id)}<button class="btn sm" aria-label="Agregar {defOf(s.id).title}" onclick={() => add(s.id)}><Icon name="plus" />{defOf(s.id).title}</button>{/each}
+      </div>
     </div>
   {/if}
   <p class="sr" role="status">{status}</p>
   <div class="dash" class:editing class:moving={active !== null} bind:this={gridEl} bind:clientWidth={gridWidth} style="--cols:{cols};--row:{ROW}px;--gap:{GAP}px">
     {#each shown as s (s.id)}
-      {@const def = widgetDef(s.id)}
-      <div class="w" style:grid-area="{s.y + 1} / {s.x + 1} / span {s.h} / span {s.w}" class:dragging={ghost?.id === s.id} class:sizing={active === s.id && !ghost} data-widget={s.id} animate:slide>
+      {@const def = defOf(s.id)}
+      <div class="w" style:grid-area="{s.y + 1} / {s.x + 1} / span {s.h} / span {s.w}" class:found={found === s.id} class:dragging={ghost?.id === s.id} class:sizing={active === s.id && !ghost} data-widget={s.id} animate:slide>
         <div class="body" inert={editing}>{@render widget(s.id)}</div>
         {#if editing}
           <button class="handle" aria-label="Mover {def.title}" aria-describedby="dash-help" onpointerdown={e => startDrag(e, s.id)} onkeydown={e => onKey(e, s.id)}></button>
+          {#if s.id.startsWith("w")}<button class="btn icon sm remove change" aria-label="Editar {def.title}" title="Editar" onclick={() => editWidget(s.id)}><Icon name="edit" /></button>{/if}
           <button class="btn icon sm remove" aria-label="Ocultar {def.title}" title="Ocultar" onclick={() => hide(s.id)}><Icon name="x" /></button>
           <div class="seg sizes" role="group" aria-label="Tamaño de {def.title}">
             {#each def.sizes as [w, h], i (i)}
@@ -284,7 +315,9 @@
 
 {#snippet widget(id: string)}
   {#if o && data}
-    {#if id === "hero"}
+    {@const mine = own?.find(v => `w${v.id}` === id)}
+    {#if mine}<WidgetView spec={mine.spec} data={mine.data} error={mine.error} />
+    {:else if id === "hero"}
     <article class="card hero">
       <p class="label">{free >= 0 ? "Te sobra" : "Te falta"} {span === 1 ? "este mes" : "en el periodo"}</p>
       <Money cents={free} />
@@ -497,6 +530,8 @@
   .handle:hover { border-color: var(--brand); }
   .handle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   .remove { position: absolute; top: -9px; right: -9px; z-index: 4; min-height: 26px; width: 26px !important; border-radius: 50%; box-shadow: var(--shadow-float); }
+  .change { right: 24px; }
+  .w.found::after { content: ""; position: absolute; inset: -3px; z-index: 3; border: 2px solid var(--brand); border-radius: var(--r-panel); pointer-events: none; }
   .sizes { position: absolute; left: 6px; bottom: 6px; z-index: 3; box-shadow: var(--shadow-float); opacity: 0; transition: opacity .12s; }
   .sizes button { min-width: 25px; padding: 3px 4px; font-size: var(--text-sm); }
   .sizes button[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); }

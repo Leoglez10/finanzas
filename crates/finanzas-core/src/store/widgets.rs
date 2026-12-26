@@ -21,6 +21,7 @@ impl Store {
         self.conn.query_row("SELECT value FROM settings WHERE key=?1", [DASHBOARD], |r| r.get(0)).optional()
     }
     pub(crate) fn put_dashboard_layout(&self, layout: &str) -> Result<()> {
+        if layout == "null" { self.conn.execute("DELETE FROM settings WHERE key=?1", [DASHBOARD])?; return Ok(()); }
         self.conn.execute("INSERT INTO settings(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![DASHBOARD, layout])?;
         Ok(())
     }

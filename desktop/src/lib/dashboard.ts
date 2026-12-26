@@ -1,5 +1,5 @@
 // Resumen widgets on a grid: each one keeps its own cell (x, y) and size (w, h), in columns and rows.
-// Widgets fall up until they touch another, so there are never empty rows. Saved per profile in localStorage.
+// Widgets fall up until they touch another, so there are never empty rows. Saved in the profile's database, where agents can change it too.
 
 export type Size = [w: number, h: number];
 export interface WidgetDef { id: string; title: string; size: Size; /** The S, M, L and XL buttons. */ sizes: Size[]; min: Size; hidden?: boolean }
@@ -99,10 +99,10 @@ export function step(base: Slot[], id: string, dx: number, dy: number, cols: num
 }
 
 /** A new size. It keeps its place, moving left only when it would not fit; the ones in the way go below. */
-export function resize(base: Slot[], id: string, w: number, h: number, cols: number): Slot[] {
+export function resize(base: Slot[], id: string, w: number, h: number, cols: number, min = widgetDef(id).min): Slot[] {
   const s = base.find(o => o.id === id);
   if (!s) return base;
-  const [minW, minH] = widgetDef(id).min;
+  const [minW, minH] = min;
   const width = clamp(w, minW, cols);
   const next = { ...s, w: width, h: clamp(h, minH, MAX_ROWS), x: Math.min(s.x, cols - width) };
   return settle(reading(settle(reading(base.filter(o => o.id !== id)), [next])));
@@ -129,30 +129,32 @@ export function narrowed(wide: Slot[]): Slot[] {
   return [...full, ...pack(order.filter(s => s.hidden), NARROW).map(s => ({ ...s, y: s.y + bottom }))];
 }
 
-function cleaned(saved: unknown, cols: number): Slot[] {
+function cleaned(saved: unknown, cols: number, defs: WidgetDef[]): Slot[] {
   const seen = new Set<string>();
   const int = (v: unknown, min: number, max: number, otherwise: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? v as number : otherwise;
   const kept: Slot[] = [];
   for (const s of Array.isArray(saved) ? saved : []) {
-    const def = WIDGETS.find(w => w.id === s?.id);
+    const def = defs.find(w => w.id === s?.id);
     if (!def || seen.has(def.id)) continue;
     seen.add(def.id);
     const w = int(s.w, def.min[0], cols, Math.min(def.size[0], cols));
     kept.push({ id: def.id, hidden: !!s.hidden, w, h: int(s.h, def.min[1], MAX_ROWS, def.size[1]), x: int(s.x, 0, cols - w, 0), y: int(s.y, 0, 999, 999) });
   }
   // Widgets added in later versions go at the bottom.
-  const missing = WIDGETS.filter(w => !seen.has(w.id)).map(d => ({ id: d.id, hidden: !!d.hidden, x: 0, y: 0, w: Math.min(d.size[0], cols), h: d.size[1] }));
+  const missing = defs.filter(w => !seen.has(w.id)).map(d => ({ id: d.id, hidden: !!d.hidden, x: 0, y: 0, w: Math.min(d.size[0], cols), h: d.size[1] }));
   const bottom = Math.max(0, ...kept.filter(s => s.y < 999).map(s => s.y + s.h));
   return [...kept, ...pack(missing, cols).map(s => ({ ...s, y: s.y + bottom }))];
 }
 
-/** A saved layout, cleaned up. Up to 0.19 it was a list of { id, hidden, span } in order. */
-export function readLayout(saved: string | null): Layout {
+/** A saved layout, cleaned up; `own` are the widgets the user or an agent made. It is a plain list in order when an agent
+ *  arranged it ({ id, hidden, w, h }) or when it comes from 0.19 or earlier ({ id, hidden, span }). */
+export function readLayout(saved: string | null, own: WidgetDef[] = []): Layout {
+  const defs = [...WIDGETS, ...own];
   let v: any = null;
   try { v = JSON.parse(saved ?? "null"); } catch { /* default */ }
   if (Array.isArray(v)) {
-    const slots = cleaned(v.map(s => s && { id: s.id, hidden: s.hidden, w: s.span }), WIDE);
+    const slots = cleaned(v.map(s => s && { id: s.id, hidden: s.hidden, w: s.w ?? s.span, h: s.h }), WIDE, defs);
     return { wide: pack(slots.sort((a, b) => +a.hidden - +b.hidden), WIDE), narrow: null };
   }
-  return { wide: cleaned(v?.wide, WIDE), narrow: Array.isArray(v?.narrow) ? cleaned(v.narrow, NARROW) : null };
+  return { wide: cleaned(v?.wide, WIDE, defs), narrow: Array.isArray(v?.narrow) ? cleaned(v.narrow, NARROW, defs) : null };
 }

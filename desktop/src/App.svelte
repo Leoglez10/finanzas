@@ -38,6 +38,7 @@
   import AccountStyleDialog from "./components/AccountStyleDialog.svelte";
   import AgentNotice from "./components/AgentNotice.svelte";
   import LogoDialog from "./components/LogoDialog.svelte";
+  import WidgetDialog from "./components/WidgetDialog.svelte";
   import InstallmentDialog from "./components/InstallmentDialog.svelte";
 
   // The quick-capture window loads this same page at #quick and shows only that.
@@ -149,6 +150,7 @@
   <CardDialog />
   <AccountStyleDialog />
   <LogoDialog />
+  <WidgetDialog />
   <InstallmentDialog />
   {#if dropping}<div class="drop"><div><Icon name="upload" />Suelta tu CSV, Excel o PDF para importarlo<small style="font-weight:400;font-size: var(--text-md);opacity:.85">Verás una vista previa antes de guardar</small></div></div>{/if}
   <AgentNotice />

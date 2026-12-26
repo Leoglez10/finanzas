@@ -1,8 +1,9 @@
 // Which dialog is open and with what. Dialog components watch this and call showModal().
 import type { EntryRow, ScheduleView, Wish, WishItem } from "./api";
+import type { Mark, Shop } from "./marks";
 
 export type EntryKind = "gasto" | "ingreso" | "transferencia";
-export interface EntryDraft { cents?: number | null; payee?: string; categoryId?: number | null; accountId?: number | null; toId?: number; date?: Date }
+export interface EntryDraft { cents?: number | null; payee?: string; categoryId?: number | null; accountId?: number | null; toId?: number; date?: Date; product?: string; shop?: Shop | null }
 export const entryDialog = $state({ open: false, kind: "gasto" as EntryKind, row: null as EntryRow | null, draft: null as EntryDraft | null });
 
 export function openEntry(kind: EntryKind, row: EntryRow | null = null, draft: EntryDraft | null = null) {
@@ -31,9 +32,9 @@ export const installmentDialog = $state({ open: false, accountId: 0, plan: null 
 export function openInstallment(accountId: number, plan: Installment | null = null) { Object.assign(installmentDialog, { open: true, accountId, plan }); }
 export const accountStyleDialog = $state({ open: false, accountId: 0 });
 export function openAccountStyle(accountId: number) { Object.assign(accountStyleDialog, { open: true, accountId }); }
-/** One thing shown to be read, not edited. `mark` is an icon name, or the name itself gives its initials; empty facts are left out. */
+/** One thing shown to be read, not edited. Empty facts are left out. */
 export interface Detail {
-  name: string; mark?: string; color: string; cents: number; signed?: boolean;
+  name: string; mark: Mark; cents: number; signed?: boolean;
   chip?: { text: string; tone?: "warn" | "bad" | "ok" } | null;
   facts: [string, string | false | null | undefined][];
   /** Every way out of it: the first ones are plain, `primary` stands out. */
@@ -41,3 +42,5 @@ export interface Detail {
 }
 export const detailDialog = $state({ open: false, detail: null as Detail | null });
 export function openDetail(detail: Detail) { Object.assign(detailDialog, { open: true, detail }); }
+export const logoDialog = $state({ open: false, mark: null as Mark | null });
+export function openLogo(mark: Mark) { Object.assign(logoDialog, { open: true, mark }); }

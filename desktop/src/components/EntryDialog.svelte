@@ -5,15 +5,18 @@
   import { app, refresh } from "../lib/app.svelte";
   import { entryDialog } from "../lib/dialogs.svelte";
   import { isoDay, money, parseDay } from "../lib/format";
+  import { markOf, SHOPS, type Shop } from "../lib/marks";
   import { parseCents } from "../lib/quick-parse";
   import { remember } from "../lib/undo.svelte";
   import DatePicker from "./DatePicker.svelte";
   import Icon from "./Icon.svelte";
+  import Merchant from "./Merchant.svelte";
 
   let dialog: HTMLDialogElement;
   let kind = $state<"gasto" | "ingreso" | "transferencia">("gasto");
   let toId = $state(0);
   let amount = $state(""), payee = $state(""), notes = $state(""), date = $state("");
+  let product = $state(""), shop = $state<Shop | null>(null);
   let accountId = $state(0), categoryId = $state<number | null>(null);
   let groups = $state<api.CategoryGroup[]>([]), payees = $state<string[]>([]);
   let error = $state(""), saving = $state(false);
@@ -29,6 +32,7 @@
     amount = row ? (Math.abs(row.amount) / 100).toFixed(2) : draft?.cents ? (draft.cents / 100).toFixed(2) : "";
     payee = row?.payeeName ?? draft?.payee ?? "";
     notes = row?.notes ?? "";
+    product = row?.product ?? draft?.product ?? ""; shop = row?.shop ?? draft?.shop ?? null;
     date = row?.date ?? isoDay(draft?.date ?? app.today);
     accountId = row?.accountId ?? draft?.accountId ?? app.accounts.find(a => !a.closed)?.id ?? 0;
     categoryId = row?.categoryId ?? draft?.categoryId ?? null;
@@ -94,7 +98,7 @@
     if (!cents || cents < 0) { error = "Escribe un monto mayor a cero, por ejemplo 1,250.50"; return; }
     if (!accountId) { error = "Primero crea una cuenta"; return; }
     if (kind === "transferencia") { await saveTransfer(cents); return; }
-    const input: api.EntryInput = { date, amount: kind === "gasto" ? -cents : cents, accountId, payee: payee.trim(), categoryId, notes: notes.trim() };
+    const input: api.EntryInput = { date, amount: kind === "gasto" ? -cents : cents, accountId, payee: payee.trim(), categoryId, notes: notes.trim(), product: product.trim(), shop };
     const [tagKind, tagId] = tag.split(":"), tagNum = Number(tagId);
     const itemGoal = tagKind === "i" ? goals.find(g => g.items.some(i => i.id === tagNum))?.wish.id ?? null : null;
     const wishId = tagKind === "w" ? tagNum : itemGoal, itemId = tagKind === "i" ? tagNum : null;
@@ -167,6 +171,13 @@
           </select></label>
       </div>
       {/if}
+      {#if kind === "gasto" || (kind === "ingreso" && (product || shop))}
+        <label class="field"><span>Producto <span class="opt">· opcional</span></span><input class="input" bind:value={product} placeholder="¿Qué compraste?" autocomplete="off" /></label>
+        <fieldset class="shops"><legend>Tienda</legend>
+          <label><input type="radio" bind:group={shop} value={null} /><Merchant mark={markOf({ name: payee })} />Automática</label>
+          {#each Object.entries(SHOPS) as [id, s] (id)}<label><input type="radio" bind:group={shop} value={id} /><Merchant mark={s.mark} />{s.label}</label>{/each}
+        </fieldset>
+      {/if}
       <datalist id="payee-list">{#each payees as p (p)}<option value={p}></option>{/each}</datalist>
       {#if goals.length && kind !== "transferencia"}
         <label class="field"><span>Meta <span class="opt">· opcional, para un viaje o un plan</span></span><select class="input" bind:value={tag}>
@@ -186,3 +197,12 @@
       <button class="btn primary" value="save" disabled={saving}>{entryDialog.row ? "Guardar" : "Agregar"} {kind}</button></div>
   </form>
 </dialog>
+
+<style>
+  .shops { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2); border: 0; padding: 0; margin: 0; }
+  .shops legend { padding: 0; margin-bottom: 6px; font-size: var(--text-md); font-weight: 600; }
+  .shops label { position: relative; display: flex; align-items: center; gap: var(--space-2); padding: 6px 8px; border: 1.5px solid var(--border); border-radius: var(--r-panel); cursor: pointer; font-size: var(--text-md); }
+  .shops input { position: absolute; opacity: 0; pointer-events: none; }
+  .shops label:has(input:checked) { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, transparent); font-weight: 600; }
+  .shops label:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
+</style>

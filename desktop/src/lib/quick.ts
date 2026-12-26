@@ -24,5 +24,5 @@ export async function saveDraft(d: QuickDraft, ctx: QuickContext) {
   const accountId = d.accountId ?? ctx.accounts[0]?.id;
   if (!accountId) throw new Error("Primero crea una cuenta");
   if (!d.cents) throw new Error("Agrega un monto, por ejemplo 120");
-  return api.addEntry({ date: isoDay(d.date), amount: signed(d), accountId, payee: d.payee, categoryId: d.categoryId, notes: "" });
+  return api.addEntry({ date: isoDay(d.date), amount: signed(d), accountId, payee: d.payee, categoryId: d.categoryId, notes: "", product: "", shop: null });
 }

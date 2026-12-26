@@ -98,7 +98,7 @@
     saving = true; error = "";
     try {
       rememberLayout();
-      const ids = await api.importEntries(chosen.map(r => ({ date: r.date!, amount: r.cents!, accountId, payee: r.payee, categoryId: r.categoryId, notes: r.raw && r.raw !== r.payee ? `Importado: ${r.raw}` : "Importado" })));
+      const ids = await api.importEntries(chosen.map(r => ({ date: r.date!, amount: r.cents!, accountId, payee: r.payee, categoryId: r.categoryId, notes: r.raw && r.raw !== r.payee ? `Importado: ${r.raw}` : "Importado", product: "", shop: null })));
       remember(`Importaste ${ids.length} movimiento${ids.length === 1 ? "" : "s"}`, async () => { for (const id of ids) await api.deleteEntry(id); await refresh(); });
       dialog.close();
       await refresh();

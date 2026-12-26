@@ -3,11 +3,13 @@
   import { app, refresh } from "../lib/app.svelte";
   import { dueChip, every, inDays, late, longDate, opens, recording, repeats } from "../lib/details";
   import { openDetail, openSchedule } from "../lib/dialogs.svelte";
-  import { categoryColor, dayMonth, daysBetween, initials, money, parseDay } from "../lib/format";
+  import { dayMonth, daysBetween, money, parseDay } from "../lib/format";
   import { openPayment, pay, rememberPosted } from "../lib/payments.svelte";
   import { toast } from "../lib/undo.svelte";
   import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
   import Icon from "../components/Icon.svelte";
+  import Merchant from "../components/Merchant.svelte";
+  import { markOf } from "../lib/marks";
   import Kpi from "../components/Kpi.svelte";
   import Topbar from "../components/Topbar.svelte";
 
@@ -57,7 +59,7 @@
     const own = views.find(v => v.schedule.id === s.scheduleId)?.schedule;
     const shared = s.memberId === null ? null : (await familyOf(s, s.memberId))?.subscription;
     openDetail({
-      name: s.name, color: categoryColor(s.scheduleId), cents: s.amount, chip: dueChip(s.nextDate, app.today, "Se cobra"),
+      name: s.name, mark: markOf({ name: s.name, fallback: "repeat" }), cents: s.amount, chip: dueChip(s.nextDate, app.today, "Se cobra"),
       facts: [
         [left(s) < 0 ? "Se debía pagar" : "Próximo cobro", s.nextDate && longDate(s.nextDate, app.today)],
         ["Se cobra", shared?.frequency ? every(shared.frequency) : repeats(own?.recurrence)],
@@ -91,7 +93,7 @@
       {#each subs as s (s.scheduleId)}
         {@const n = left(s)}
         <li class="row" use:opens={() => open(s)}>
-          <span class="merchant" style="--c:{categoryColor(s.scheduleId)}" aria-hidden="true">{initials(s.name)}</span>
+          <Merchant mark={markOf({ name: s.name, fallback: "repeat" })} />
           <div class="grow">
             <p class="title"><button type="button" class="edit-name" title="Ver la suscripción" aria-haspopup="dialog">{s.name}</button>
               {#if s.previous !== null && s.amount > s.previous}<span class="chip warn">Subió de {money(s.previous)}</span>{/if}</p>

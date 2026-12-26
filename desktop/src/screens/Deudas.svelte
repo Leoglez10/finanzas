@@ -28,7 +28,7 @@
 
   function show(d: api.DebtView, p: api.InstallmentView) {
     const i = p.installment;
-    openDetail({ name: i.name, mark: "cal", color: "var(--brand)", cents: p.remaining, chip: p.left ? { text: `Faltan ${p.left} de ${i.months}` } : { text: "Pagada", tone: "ok" }, facts: [
+    openDetail({ name: i.name, mark: { icon: "cal" }, cents: p.remaining, chip: p.left ? { text: `Faltan ${p.left} de ${i.months}` } : { text: "Pagada", tone: "ok" }, facts: [
       ["Pagas al mes", money(p.monthly)], ["Costó", money(i.total)], ["Tarjeta", d.name], ["Compraste el", longDate(i.startDate, app.today)],
       ["Intereses", i.annualRate ? `${i.annualRate / 100}% anual` : "Sin intereses"],
     ], actions: [{ label: "Editar", icon: "edit", run: () => openInstallment(d.accountId, i) }] });

@@ -3,11 +3,13 @@
   import { app, go, refresh } from "../lib/app.svelte";
   import { openSchedule } from "../lib/dialogs.svelte";
   import { showMenu } from "../lib/contextmenu";
-  import { categoryColor, daysBetween, dayMonth, dayNumber, money, monthKey, parseDay } from "../lib/format";
+  import { daysBetween, dayMonth, dayNumber, money, monthKey, parseDay } from "../lib/format";
   import { opens, showSchedule, showUpcoming } from "../lib/details";
   import { openPayment, pay } from "../lib/payments.svelte";
   import { remember, toast } from "../lib/undo.svelte";
   import Icon from "../components/Icon.svelte";
+  import Merchant from "../components/Merchant.svelte";
+  import { markOf } from "../lib/marks";
   import Kpi from "../components/Kpi.svelte";
   import Topbar from "../components/Topbar.svelte";
 
@@ -121,7 +123,7 @@
   <div class="list">
     {#each schedules as v (v.schedule.id)}
       <div class="row" role="group" aria-label={v.schedule.name} use:opens={() => showSchedule(v, app.today)} oncontextmenu={e => showMenu(e, [["Editar…", () => openSchedule(v)], null, ["Eliminar", () => remove(v)]])}>
-        <span class="merchant" style="--c:{categoryColor(v.schedule.categoryId)}"><Icon name="repeat" /></span>
+        <Merchant mark={markOf({ name: v.schedule.name, fallback: "repeat" })} />
         <div class="grow"><p class="title"><button class="edit-name" title="Ver el pago programado" aria-haspopup="dialog">{v.schedule.name}</button></p><p class="meta">{v.label}{#if v.account && v.schedule.accountId !== null}{" · "}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${v.schedule.accountId}`)}>{v.account}</button>{/if}</p></div>
         <b class="num" class:pos={v.schedule.amount > 0}>{money(v.schedule.amount, true)}</b>
         <button class="btn icon sm ghost" aria-label="Editar {v.schedule.name}" onclick={() => openSchedule(v)}><Icon name="edit" /></button>

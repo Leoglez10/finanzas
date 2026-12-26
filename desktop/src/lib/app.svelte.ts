@@ -1,5 +1,6 @@
 // App-wide state: route, accounts, settings and the data version every screen reloads on.
 import * as api from "./api";
+import { norm } from "./quick-parse";
 import { checkUpdates } from "./updates.svelte";
 
 export const app = $state({
@@ -9,6 +10,7 @@ export const app = $state({
   accounts: [] as api.AccountOverview[],
   cards: [] as api.DebtView[], // accounts set up as credit cards, so any screen can open their data
   debit: {} as Record<number, string>,
+  logos: {} as Record<string, string>,
   overdue: 0,
   profiles: { active: "personal", list: [] } as api.Profiles,
   settings: null as api.Settings | null,
@@ -26,7 +28,8 @@ export function applyAppearance(settings: api.Settings) {
 }
 
 async function refreshAccounts() {
-  const [accounts, upcoming, profiles, debts, debit] = await Promise.all([api.accountsOverview(), api.upcoming(), api.profiles(), api.debts(), api.debitCards()]);
+  const [accounts, upcoming, profiles, debts, debit, logos] = await Promise.all([api.accountsOverview(), api.upcoming(), api.profiles(), api.debts(), api.debitCards(), api.logos()]);
+  app.logos = Object.fromEntries(Object.entries(logos).map(([name, image]) => [norm(name), image]));
   app.debit = debit;
   app.cards = debts.debts.filter(d => d.isCard);
   const suffixes = new Map(app.cards.map(card => [card.accountId, card.terms?.lastFour]));

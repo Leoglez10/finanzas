@@ -259,7 +259,9 @@ button.chip { cursor: pointer; }
 .date { width: 46px; height: 50px; border-radius: var(--r-panel); display: grid; place-items: center; align-content: center; background: var(--surface-2); flex: none; line-height: 1.05; }
 .date b { font-size: var(--text-lg); } .date small { font-size: var(--text-sm); color: var(--muted); }
 .date.over { background: var(--expense-soft); color: var(--expense); } .date.over small { color: inherit; }
-.merchant { width: 28px; height: 28px; border-radius: var(--r-control); display: grid; place-items: center; font-weight: 700; font-size: var(--text-sm); color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); flex: none; }
+/* No tinted square behind the icon: color belongs to real logos and to the category dot. */
+.merchant { width: 28px; height: 28px; border-radius: var(--r-control); display: grid; place-items: center; color: var(--c, var(--muted)); flex: none; }
+.merchant svg.i { width: 20px; height: 20px; }
 
 /* Ledger */
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
@@ -276,6 +278,8 @@ td[data-edit] { cursor: text; }
 td[data-edit]:hover { box-shadow: inset 0 0 0 1px var(--border); border-radius: var(--r-control); }
 td .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 td .who b { font-weight: 600; display: block; }
+td .who .what { min-width: 0; }
+td .who small { display: block; color: var(--muted); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34ch; }
 td.amt { font-family: var(--font-mono); letter-spacing: -.03em; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row-actions { display: inline-flex; gap: 2px; opacity: 0; }
 tr.tx:hover .row-actions, tr.tx:focus-within .row-actions { opacity: 1; }

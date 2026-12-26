@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { detailDialog as state, type Detail } from "../lib/dialogs.svelte";
-  import { initials, money, moneyParts } from "../lib/format";
+  import { detailDialog as state, openLogo, type Detail } from "../lib/dialogs.svelte";
+  import { money, moneyParts } from "../lib/format";
+  import { app } from "../lib/app.svelte";
+  import { logoOf } from "../lib/marks";
   import Icon from "./Icon.svelte";
+  import Merchant from "./Merchant.svelte";
 
   let dialog: HTMLDialogElement;
   $effect(() => { if (state.open && !dialog.open) dialog.showModal(); });
@@ -13,19 +16,20 @@
 
 <dialog class="detail" bind:this={dialog} aria-labelledby="detail-title" onclose={() => state.open = false} onclick={e => { if (e.target === dialog) dialog.close(); }}>
   {#if d}
-    <div class="dlg-h"><span class="merchant" style="--c:{d.color}" aria-hidden="true">{#if d.mark}<Icon name={d.mark} />{:else}{initials(d.name)}{/if}</span><h2 id="detail-title">{d.name}</h2>
+    <div class="dlg-h"><Merchant mark={d.mark} /><h2 id="detail-title">{d.name}</h2>
       <button class="btn icon ghost" type="button" aria-label="Cerrar" onclick={() => dialog.close()}><Icon name="x" /></button></div>
     <div class="dlg-b">
       <div class="lead"><p class="money" class:pos={d.signed && d.cents > 0} aria-label={money(d.cents, d.signed)}>{d.signed && d.cents > 0 ? "+" : ""}{parts.whole}<small>.{parts.decimals}</small></p>
         {#if d.chip}<span class="chip {d.chip.tone ?? ''}">{d.chip.text}</span>{/if}</div>
       <dl>{#each d.facts.filter(f => f[1]) as [name, value] (name)}<div><dt>{name}</dt><dd>{value}</dd></div>{/each}</dl>
     </div>
-    <div class="dlg-f">{#each d.actions as a (a.label)}<button class="btn" class:primary={a.primary} type="button" onclick={() => act(a)}><Icon name={a.icon} />{a.label}</button>{/each}</div>
+    <div class="dlg-f">{#if d.mark.name}<button class="btn ghost image" type="button" onclick={() => { dialog.close(); openLogo(d!.mark); }}><Icon name="upload" />{logoOf(app.logos, d.mark.name) ? "Cambiar imagen" : "Poner imagen"}</button>{/if}{#each d.actions as a (a.label)}<button class="btn" class:primary={a.primary} type="button" onclick={() => act(a)}><Icon name={a.icon} />{a.label}</button>{/each}</div>
   {/if}
 </dialog>
 
 <style>
   .detail { width: min(420px, calc(100vw - 32px)); }
+  .image { margin-right: auto; }
   h2 { min-width: 0; overflow-wrap: anywhere; }
   .lead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
   .money { font-size: var(--text-xl); font-weight: 600; }

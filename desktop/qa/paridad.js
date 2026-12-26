@@ -11,9 +11,9 @@
   try {
     await wait(1200);
     location.hash = 'ajustes/agentes';
-    await ok(() => document.querySelectorAll('.card pre').length === 3, () => `3 agents not connected, each with a config (${document.querySelectorAll('.card pre').length})`);
-    await ok(() => [...document.querySelectorAll('.card pre')].every(p => p.textContent.includes('finanzas-mcp')), () => 'configs point at finanzas-mcp next to the app');
-    await ok(() => $('.card').textContent.includes('Claude') && $('.card').textContent.includes('Codex') && $('.card').textContent.includes('OpenCode'), () => 'Claude, Codex and OpenCode are listed');
+    await ok(() => document.querySelectorAll('.card pre').length >= 3, () => 'every agent shows its setup');
+    await ok(() => [...document.querySelectorAll('.card details pre:first-of-type')].every(p => p.textContent.includes('finanzas-mcp')), () => 'configs point at finanzas-mcp next to the app');
+    await ok(() => $('#main').textContent.includes('Claude') && $('#main').textContent.includes('Codex') && $('#main').textContent.includes('OpenCode'), () => 'Claude, Codex and OpenCode are listed');
     location.hash = 'ajustes/datos';
     await ok(() => [...document.querySelectorAll('.card pre')].some(p => p.textContent.trim().endsWith('finanzas.db')), () => `database location shown: ${[...document.querySelectorAll('.card pre')].map(p => p.textContent.trim()).join(' ')}`);
 

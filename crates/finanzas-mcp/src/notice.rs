@@ -21,6 +21,11 @@ pub fn change(tool: &str, args: &Value, result: &Value, profile: &str) -> Option
             let count = args.get("transactions").and_then(Value::as_array).map_or(0, Vec::len);
             return made(format!("{count} movimiento{}", if count == 1 { "" } else { "s" }), None, "movimientos".into());
         }
+        "save_widget" | "delete_widget" => {
+            let number = text(result, "id").and_then(|id| id.strip_prefix("Widget/p").map(str::to_owned)).filter(|_| !deleted);
+            return made(text(result, "title").map_or("widget".into(), |t| format!("{t} (widget)")), None, number.map_or("resumen".into(), |n| format!("resumen?widget={n}")));
+        }
+        "arrange_dashboard" => return made("acomodo de Resumen".into(), None, "resumen".into()),
         "save_transfer" => return made("transferencia".into(), args.get("amount").and_then(Value::as_f64), "movimientos".into()),
         _ => {}
     }
@@ -49,6 +54,9 @@ mod tests {
         assert_eq!(of("delete_transaction", json!({"id":"LedgerEntry/p1"}), json!({})), Some((s("Eliminado: movimiento"), None, s("movimientos"))));
         assert_eq!(of("save_family_subscription", json!({"name":"HBO"}), json!({})), Some((s("Nuevo: HBO (suscripción)"), None, s("suscripciones"))));
         assert_eq!(of("save_schedule", json!({"id":"Schedule/p1","name":"Renta"}), json!({})), Some((s("Actualizado: Renta (pago programado)"), None, s("proximos"))));
+        assert_eq!(of("save_widget", json!({}), json!({"id":"Widget/p3","title":"Comida"})), Some((s("Nuevo: Comida (widget)"), None, s("resumen?widget=3"))));
+        assert_eq!(of("delete_widget", json!({"id":"Widget/p3"}), json!({"id":"Widget/p3","title":"Comida"})), Some((s("Eliminado: Comida (widget)"), None, s("resumen"))));
+        assert_eq!(of("arrange_dashboard", json!({}), json!([])), Some((s("Actualizado: acomodo de Resumen"), None, s("resumen"))));
         assert_eq!(of("get_transactions", json!({}), json!({})), None);
         assert_eq!(of("nope", json!({}), json!({})), None);
     }

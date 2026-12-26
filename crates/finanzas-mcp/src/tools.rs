@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use finanzas_core::{service, store::{EntryFilter, Store}};
+use finanzas_core::{service, settings::Settings, store::{EntryFilter, Store}, Shop};
 use serde_json::{json, Value};
 use crate::args::Args;
 
@@ -20,14 +20,16 @@ pub fn specs() -> Vec<ToolSpec> {
     let date = json!({"type":"string","description":"YYYY-MM-DD"});
     let month = json!({"type":"string","description":"YYYY-MM"});
     let amount = json!({"type":"number","description":"Decimal currency units, max 2 decimals; negative = outflow"});
+    let product = json!({"type":"string","description":"What was bought, short and readable (Philips OneBlade, 2 cuchillas), not the full listing title. Not for services or transfers"});
+    let shop = json!({"type":["string","null"],"enum":["amazon","mercadolibre","online","physical",null],"description":"Where it was bought: amazon, mercadolibre, online (any other website or app) or physical (in person). Omitted or null: recognized from the payee name when it is Amazon or Mercado Libre"});
     let mut tools = vec![
         spec("list_accounts", "List all accounts with id, name, off-budget/closed flags, current balance and look (icon, color, hasImage).", json!({}), &[], true, false),
-        spec("get_transactions", "Get transactions in a date range (newest first), optionally for one account and/or category. Amounts: negative = outflow.", json!({"accountId":{"type":"string","description":"Account id; all accounts if omitted"},"startDate":date,"endDate":date,"categoryId":{"type":"string","description":"Only transactions in this category"},"limit":{"type":"integer","minimum":1,"maximum":1000,"description":"Max rows (default 100, max 1000)"}}), &["startDate","endDate"], true, false),
+        spec("get_transactions", "Get transactions in a date range (newest first), optionally for one account and/or category, or matching a text. Amounts: negative = outflow.", json!({"accountId":{"type":"string","description":"Account id; all accounts if omitted"},"startDate":date,"endDate":date,"categoryId":{"type":"string","description":"Only transactions in this category"},"search":{"type":"string","description":"Text in the payee, product, category or notes; ignores case and accents"},"limit":{"type":"integer","minimum":1,"maximum":1000,"description":"Max rows (default 100, max 1000)"}}), &["startDate","endDate"], true, false),
         spec("list_categories", "List category groups with their categories (ids, hidden and income flags).", json!({}), &[], true, false),
-        spec("get_budget_month", "Envelope budget for a month: money left to budget, income, and per category the assigned, spent and available amounts.", json!({"month":month}), &["month"], true, false),
+        spec("get_budget_month", "Envelope budget for a month: money left to budget, income, uncategorizedIncome (money in without a category, not counted as income), and per category the assigned, spent and available amounts.", json!({"month":month}), &["month"], true, false),
         spec("spending_by_category", "Total outflows per category in a date range, largest first. Inflows are excluded, and so are off-budget accounts unless includeOffBudget is true.", json!({"startDate":date,"endDate":date,"includeOffBudget":{"type":"boolean","description":"Also count off-budget accounts (default false)"}}), &["startDate","endDate"], true, false),
-        spec("add_transaction", "Add a transaction to an account. The payee is given by name: an existing payee is reused (case-insensitive), otherwise it is created. Without categoryId, the category last used with that payee is applied. Cleared by default. Returns the transaction.", json!({"accountId":{"type":"string","description":"Account id (see list_accounts)"},"date":date,"amount":amount,"payee":{"type":"string","description":"Payee name"},"categoryId":{"type":"string","description":"Category id (see list_categories)"},"notes":{"type":"string"},"cleared":{"type":"boolean","description":"Mark as cleared (default true)"}}), &["accountId","date","amount"], false, false),
-        spec("update_transaction", "Change fields of an existing transaction; only the fields given are changed, at least one is required. The payee is given by name (reused case-insensitively, created if new).", json!({"id":{"type":"string","description":"Transaction id (see get_transactions)"},"date":date,"amount":amount,"payee":{"type":"string","description":"Payee name (non-empty)"},"categoryId":{"type":"string","description":"Category id"},"notes":{"type":"string","description":"Empty string clears the notes"},"cleared":{"type":"boolean"}}), &["id"], false, false),
+        spec("add_transaction", "Add a transaction to an account. The payee is given by name: an existing payee is reused (case-insensitive), otherwise it is created. Without categoryId, the category last used with that payee is applied. For a purchase, give the store as payee, and product and shop. Cleared by default. Returns the transaction.", json!({"accountId":{"type":"string","description":"Account id (see list_accounts)"},"date":date,"amount":amount,"payee":{"type":"string","description":"Payee name"},"categoryId":{"type":"string","description":"Category id (see list_categories)"},"product":product.clone(),"shop":shop.clone(),"notes":{"type":"string","description":"Anything else worth remembering"},"cleared":{"type":"boolean","description":"Mark as cleared (default true)"}}), &["accountId","date","amount"], false, false),
+        spec("update_transaction", "Change fields of an existing transaction; only the fields given are changed, at least one is required. The payee is given by name (reused case-insensitively, created if new).", json!({"id":{"type":"string","description":"Transaction id (see get_transactions)"},"date":date,"amount":amount,"payee":{"type":"string","description":"Payee name (non-empty)"},"accountId":{"type":"string","description":"Move it to this account"},"categoryId":{"type":["string","null"],"description":"Category id; null leaves it without category"},"product":{"type":"string","description":"What was bought; empty string clears it"},"shop":shop.clone(),"notes":{"type":"string","description":"Empty string clears the notes"},"cleared":{"type":"boolean"}}), &["id"], false, false),
         spec("delete_transaction", "Permanently delete a transaction by id. Returns the deleted transaction.", json!({"id":{"type":"string","description":"Transaction id (see get_transactions)"}}), &["id"], false, true),
         spec("set_budget_amount", "Set the amount assigned to an expense category for a month. Income categories cannot be budgeted. Returns the resulting assigned amount.", json!({"month":month,"categoryId":{"type":"string","description":"Expense category id (see list_categories)"},"amount":{"type":"number","minimum":0,"description":"Decimal currency units, 0 or more, max 2 decimals"}}), &["month","categoryId","amount"], false, false),
         spec("list_schedules", "List scheduled payments with id, name, payee, account, amount, frequency, interval, next date, completed and auto-post flags.", json!({}), &[], true, false),
@@ -54,7 +56,7 @@ pub fn specs() -> Vec<ToolSpec> {
         spec("complete_wish", "Complete a goal: records its expense on the account (one per unpaid line item, or one for the price) and archives it as an achievement. All or nothing. Returns the goal and the new transactions.", json!({"id":{"type":"string","description":"Wish id"},"accountId":{"type":"string","description":"Account that pays"}}), &["id","accountId"], false, false),
         spec("tag_transaction", "Tag a transaction with a goal and optionally one of its line items, to compare spent with planned; wishId null removes the tag. Returns the transaction.", json!({"id":{"type":"string","description":"Transaction id"},"wishId":{"type":["string","null"]},"itemId":{"type":["string","null"],"description":"WishItem id of that goal"}}), &["id"], false, false),
         spec("get_overview", "Summary like the app's Resumen for the `months` months ending at `month` (default the current month): totalBalance (money on hand, without cajitas or debts), setAside (net moved into cajitas), income, expenses, savings rate compared with the same number of months before, spending per category and budget progress.", json!({"month":month.clone(),"months":{"type":"integer","minimum":1,"maximum":24,"description":"Months in the period (default 1)"}}), &[], true, false),
-        spec("add_transactions", "Add up to 500 transactions at once, all or none (like the app's CSV import). Each item takes the add_transaction fields. Returns how many were added and the transactions.", json!({"transactions":{"type":"array","minItems":1,"maxItems":500,"items":{"type":"object","properties":{"accountId":{"type":"string"},"date":date.clone(),"amount":amount.clone(),"payee":{"type":"string"},"categoryId":{"type":"string"},"notes":{"type":"string"},"cleared":{"type":"boolean"}},"required":["accountId","date","amount"]}}}), &["transactions"], false, false),
+        spec("add_transactions", "Add up to 500 transactions at once, all or none (like the app's CSV import). Each item takes the add_transaction fields. Returns how many were added and the transactions.", json!({"transactions":{"type":"array","minItems":1,"maxItems":500,"items":{"type":"object","properties":{"accountId":{"type":"string"},"date":date.clone(),"amount":amount.clone(),"payee":{"type":"string"},"categoryId":{"type":"string"},"product":product.clone(),"shop":shop.clone(),"notes":{"type":"string"},"cleared":{"type":"boolean"}},"required":["accountId","date","amount"]}}}), &["transactions"], false, false),
         spec("list_family", "List family members with their external cards, subscriptions, charges, what each one owes you and what other members cover for them. In shares, memberId null is you and what is not listed belongs to whoever pays. Amounts are positive.", json!({}), &[], true, false),
         spec("save_family_subscription", "Create a family member's subscription, or replace one when id is supplied (omitted optional fields go back to their defaults). Paid with exactly one of accountId (own account) or cardId (the member's external card). A stopped subscription stays stopped. When their card or cash pays, shares and categoryId say whose it is; omitted, the current ones stay. Returns the subscription.", json!({"shares":extra::shares_schema(),"categoryId":{"type":["string","null"],"description":"Category of your part"},"memberId":{"type":"string","description":"FamilyMember id (see list_family)"},"id":{"type":"string","description":"Schedule id to replace"},"name":{"type":"string"},"amount":{"type":"number","description":"Positive decimal currency units, max 2 decimals"},"accountId":{"type":"string"},"cardId":{"type":"string"},"frequency":{"type":"string","enum":["daily","weekly","monthly","yearly"],"description":"Default monthly"},"start":{"type":"string","description":"YYYY-MM-DD first occurrence"},"autoPost":{"type":"boolean","description":"Record it automatically when due (default false)"}}), &["memberId","name","amount","start"], false, false),
         spec("delete_family_subscription", "Permanently delete a family member's subscription. Charges it already recorded stay. Returns the deleted subscription.", json!({"memberId":{"type":"string"},"id":{"type":"string","description":"Schedule id"}}), &["memberId","id"], false, true),
@@ -80,7 +82,7 @@ fn required_id(a: &Args<'_>, key: &str, entity: &str) -> Result<i64, ToolError> 
     a.id(key, entity)?.ok_or_else(|| ToolError(format!("{key}: required")))
 }
 fn entry_json(r: finanzas_core::store::EntryRow) -> Value {
-    json!({"id":id("LedgerEntry",r.id),"date":r.date.to_string(),"amount":dec(r.amount),"accountId":oid("Account",r.account_id),"account":r.account_name,"transferAccountId":oid("Account",r.transfer_account_id),"transferAccount":r.transfer_account,"payee":r.payee_name,"categoryId":oid("Category",r.category_id),"category":r.category_name,"notes":r.notes,"cleared":r.cleared,"scheduleId":oid("Schedule",r.schedule_id),"wishId":oid("Wish",r.wish_id),"wishItemId":oid("WishItem",r.wish_item_id)})
+    json!({"id":id("LedgerEntry",r.id),"date":r.date.to_string(),"amount":dec(r.amount),"accountId":oid("Account",r.account_id),"account":r.account_name,"transferAccountId":oid("Account",r.transfer_account_id),"transferAccount":r.transfer_account,"payee":r.payee_name,"categoryId":oid("Category",r.category_id),"category":r.category_name,"product":r.product,"shop":r.shown_shop,"notes":r.notes,"cleared":r.cleared,"scheduleId":oid("Schedule",r.schedule_id),"wishId":oid("Wish",r.wish_id),"wishItemId":oid("WishItem",r.wish_item_id)})
 }
 fn existing_account(a: &Args<'_>, store: &Store) -> Result<Option<i64>, ToolError> {
     let account = a.id("accountId", "Account")?;
@@ -115,6 +117,9 @@ fn kind(a: &Args) -> Result<service::WishKind, ToolError> {
             .ok_or_else(|| ToolError("kind: expected compra, viaje, experiencia or fondo".into())),
     }
 }
+fn shop(a: &Args) -> Result<Option<Shop>, ToolError> {
+    a.optional_string("shop")?.map(|s| Shop::parse(s).ok_or_else(|| ToolError(format!("shop: expected one of {}", Shop::NAMES.join(", "))))).transpose()
+}
 fn new_entry(a: &Args, store: &Store) -> Result<service::NewEntry, ToolError> {
     let account = required_id(a,"accountId","Account")?;
     if store.get_account(account).map_err(err)?.is_none() { return Err(ToolError("accountId: not found".into())); }
@@ -124,7 +129,7 @@ fn new_entry(a: &Args, store: &Store) -> Result<service::NewEntry, ToolError> {
     let amount = a.cents("amount")?;
     let notes = a.optional_string("notes")?.unwrap_or("").to_owned();
     let cleared = a.bool("cleared")?.unwrap_or(true);
-    Ok(service::NewEntry { date,amount,account_id:account,payee,category_id,notes,cleared })
+    Ok(service::NewEntry { date,amount,account_id:account,payee,category_id,notes,cleared,product:a.optional_string("product")?.unwrap_or("").to_owned(),shop:shop(a)? })
 }
 fn schedule_json(v: service::ScheduleView) -> Value {
     json!({"id":id("Schedule",v.schedule.id),"name":v.schedule.name,"amount":dec(v.schedule.amount),"payee":v.payee,"accountId":oid("Account",v.schedule.account_id),"account":v.account,"categoryId":oid("Category",v.schedule.category_id),"frequency":v.schedule.recurrence.as_ref().map(|r| r.frequency),"interval":v.schedule.recurrence.as_ref().map(|r| r.interval).unwrap_or(1),"nextDate":v.next_date.map(|d| d.to_string()),"completed":v.schedule.completed,"once":v.schedule.recurrence.as_ref().is_some_and(|r| r.is_once()),"autoPost":v.schedule.auto_post})
@@ -143,16 +148,15 @@ fn look(a: &Args) -> Result<Look, ToolError> {
             Some(_) => Err(ToolError(format!("{key}: expected one of {}", allowed.join(", ")))),
         }
     };
-    let image = match a.optional_string("imagePath")? {
-        None => None,
-        Some(path) => {
-            let meta = std::fs::metadata(path).map_err(|_| ToolError("imagePath: file not found".into()))?;
-            if meta.len() > 512 * 1024 { return Err(ToolError("imagePath: image is larger than 512 KB".into())); }
-            Some(std::fs::read(path).map_err(|e| ToolError(format!("imagePath: {e}")))?)
-        }
-    };
+    let image = a.optional_string("imagePath")?.map(read_image).transpose()?;
     if image.is_some() && a.bool("removeImage")? == Some(true) { return Err(ToolError("Pass imagePath or removeImage, not both".into())); }
     Ok((pick("icon", &service::ACCOUNT_ICONS)?, pick("color", &service::ACCOUNT_COLORS)?, image))
+}
+/// An image file on this computer; its size is checked before it is read.
+fn read_image(path: &str) -> Result<Vec<u8>, ToolError> {
+    let meta = std::fs::metadata(path).map_err(|_| ToolError("imagePath: file not found".into()))?;
+    if meta.len() > 512 * 1024 { return Err(ToolError("imagePath: image is larger than 512 KB".into())); }
+    std::fs::read(path).map_err(|e| ToolError(format!("imagePath: {e}")))
 }
 fn apply_look(store: &Store, account: i64, a: &Args, (icon, color, image): Look) -> Result<(), ToolError> {
     if icon.is_some() || color.is_some() {
@@ -284,8 +288,8 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
             let category = a.id("categoryId", "Category")?;
             if let Some(n) = category { if store.get_category(n).map_err(err)?.is_none() { return Err(ToolError("categoryId: not found".into())); } }
             let limit = a.int("limit",100,1,1000)? as usize;
-            let (rows,total) = store.entries(&EntryFilter { account_id:account,category_id:category,start:Some(start),end:Some(end),limit:Some(limit),..Default::default() }).map_err(err)?;
-            json!({"total":total,"truncated":total>limit,"transactions":rows.into_iter().map(|r| json!({"id":id("LedgerEntry",r.id),"date":r.date.to_string(),"amount":dec(r.amount),"accountId":oid("Account",r.account_id),"account":r.account_name,"transferAccountId":oid("Account",r.transfer_account_id),"transferAccount":r.transfer_account,"payee":r.payee_name,"categoryId":oid("Category",r.category_id),"category":r.category_name,"notes":r.notes,"cleared":r.cleared,"scheduleId":oid("Schedule",r.schedule_id),"wishId":oid("Wish",r.wish_id),"wishItemId":oid("WishItem",r.wish_item_id)})).collect::<Vec<_>>()})
+            let (rows,total) = store.entries(&EntryFilter { account_id:account,category_id:category,start:Some(start),end:Some(end),search:a.optional_string("search")?.map(str::to_owned),limit:Some(limit) }).map_err(err)?;
+            json!({"total":total,"truncated":total>limit,"transactions":rows.into_iter().map(entry_json).collect::<Vec<_>>()})
         }
         "list_categories" => {
             let categories = store.list_categories().map_err(err)?;
@@ -296,7 +300,7 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
             let mut view = service::budget_month(store,month).map_err(err)?;
             let groups = store.list_category_groups().map_err(err)?;
             view.groups.sort_by_key(|group| groups.iter().position(|g| g.id == group.id).unwrap_or(usize::MAX));
-            json!({"month":format!("{:04}-{:02}",month/100,month%100),"toBudget":dec(view.to_budget),"income":dec(view.income),"budgeted":dec(view.assigned),"groups":view.groups.into_iter().map(|g| json!({"id":id("CategoryGroup",g.id),"name":g.name,"isIncome":g.is_income,"categories":g.categories.into_iter().map(|c| json!({"id":id("Category",c.id),"name":c.name,"budgeted":dec(c.budgeted),"spent":dec(c.activity),"available":dec(c.available)})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
+            json!({"month":format!("{:04}-{:02}",month/100,month%100),"toBudget":dec(view.to_budget),"income":dec(view.income),"uncategorizedIncome":dec(view.uncategorized_income),"budgeted":dec(view.assigned),"groups":view.groups.into_iter().map(|g| json!({"id":id("CategoryGroup",g.id),"name":g.name,"isIncome":g.is_income,"categories":g.categories.into_iter().map(|c| json!({"id":id("Category",c.id),"name":c.name,"budgeted":dec(c.budgeted),"spent":dec(c.activity),"available":dec(c.available)})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
         }
         "spending_by_category" => {
             let (start,end) = a.range()?;
@@ -491,22 +495,26 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
         }
         "get_upcoming" => {
             let days = a.int("days",30,0,365)?;
-            json!(service::upcoming(store,today,days).map_err(err)?.into_iter().map(|v| json!({"scheduleId":id("Schedule",v.schedule_id),"name":v.name,"date":v.date.to_string(),"amount":dec(v.amount),"accountId":oid("Account",v.account_id),"account":v.account,"overdue":v.overdue,"projectedBalance":v.projected_balance.map(dec)})).collect::<Vec<_>>())
+            json!(service::upcoming(store,today,days).map_err(err)?.into_iter().map(|v| json!({"scheduleId":id("Schedule",v.schedule_id),"name":v.name,"date":v.date.to_string(),"amount":dec(v.amount),"accountId":oid("Account",v.account_id),"account":v.account,"autoPost":v.auto_post,"overdue":v.overdue,"projectedBalance":v.projected_balance.map(dec)})).collect::<Vec<_>>())
         }
         "add_transaction" => entry_json(service::add_entry(store, new_entry(&a, store)?).map_err(err)?),
         "update_transaction" => {
             let n = required_id(&a,"id","LedgerEntry")?;
             if store.get_entry(n).map_err(err)?.is_none() { return Err(ToolError("id: not found".into())); }
-            let fields = ["date","amount","payee","categoryId","notes","cleared"];
-            if !fields.iter().any(|k| args.get(k).is_some()) { return Err(ToolError("Provide at least one field to change (date, amount, payee, categoryId, notes, cleared)".into())); }
+            let fields = ["date","amount","payee","accountId","categoryId","product","shop","notes","cleared"];
+            if !fields.iter().any(|k| args.get(k).is_some()) { return Err(ToolError("Provide at least one field to change (date, amount, payee, accountId, categoryId, product, shop, notes, cleared)".into())); }
             let payee = a.optional_string("payee")?.map(str::to_owned);
             if payee.as_ref().is_some_and(|s| s.trim().is_empty()) { return Err(ToolError("Payee must not be empty".into())); }
             let date = if args.get("date").is_some() { Some(a.date("date")?) } else { None };
             let amount = if args.get("amount").is_some() { Some(a.cents("amount")?) } else { None };
-            let category_id = category(&a,store)?.map(Some);
+            // null takes the category away; omitted keeps it.
+            let category_id = if args.get("categoryId").is_some() { Some(category(&a,store)?) } else { None };
+            let account_id = existing_account(&a,store)?;
+            let product = a.optional_string("product")?.map(str::to_owned);
+            let shop = if args.get("shop").is_some() { Some(shop(&a)?) } else { None };
             let notes = a.optional_string("notes")?.map(str::to_owned);
             let cleared = a.bool("cleared")?;
-            entry_json(service::update_entry(store,n,service::EntryChanges {date,amount,payee,category_id,notes,cleared,..Default::default()}).map_err(err)?)
+            entry_json(service::update_entry(store,n,service::EntryChanges {date,amount,account_id,payee,category_id,notes,cleared,product,shop}).map_err(err)?)
         }
         "delete_transaction" => {
             let n = required_id(&a,"id","LedgerEntry")?;
@@ -533,4 +541,18 @@ pub fn call(store: &mut Store, name: &str, args: &Value, today: NaiveDate) -> Re
         }
         _ => extra::call(store, name, &a, today)?,
     })
+}
+
+/// What the user lets agents do, from Ajustes › Agentes IA. Reading is always allowed.
+pub fn allowed(name: &str, args: &Value, settings: &Settings) -> Result<(), ToolError> {
+    // An unknown tool gets its own error from `call`.
+    if specs().iter().find(|s| s.name == name).is_none_or(|s| s.read_only) { return Ok(()); }
+    let refuse = |what: &str, switch: &str| Err(ToolError(format!(
+        "The user does not allow agents to {what}. Tell them it is turned on in Finanzas, Ajustes, Agentes IA, \"{switch}\"; do not look for another way to do it")));
+    let manages = name == "update_settings" || name.ends_with("_profile");
+    let deletes = name.starts_with("delete_") || args.get("remove").and_then(Value::as_bool) == Some(true);
+    if deletes && !settings.agents_delete { return refuse("delete data", "Eliminar"); }
+    if manages && !settings.agents_manage { return refuse("change settings or profiles", "Cambiar ajustes y perfiles"); }
+    if !manages && !deletes && !settings.agents_write { return refuse("record or edit data", "Registrar y editar"); }
+    Ok(())
 }

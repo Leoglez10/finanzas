@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Mutex};
 
-use finanzas_core::store::Store;
+use finanzas_core::{settings, store::Store};
 use finanzas_mcp::tools;
 use rmcp::{
     model::{CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool, ToolAnnotations},
@@ -18,7 +18,10 @@ impl ServerHandler for Finanzas {
             .with_instructions("Personal finances of the user (Finanzas app). Amounts are decimal currency units; negative = outflow. \
 To add a bank or card the user names: create_account, then set_account_style with icon bank (card for credit cards), the color closest \
 to the bank's brand and, when you can, its logo downloaded to a local file passed as imagePath; for a credit card also set_card_terms. \
-Purchases in months go to save_installment after recording the full purchase with add_transaction.")
+Purchases in months go to save_installment after recording the full purchase with add_transaction. \
+For a purchase, payee is the store (Amazon), product what was bought in a few words, shop where (amazon, mercadolibre, online or physical), \
+categoryId follows the product and not the store, and notes only something else worth remembering. Look for the same amount around that \
+date first, so nothing is recorded twice. If the paying account is not known, ask.")
     }
 
     async fn list_tools(&self, _: Option<PaginatedRequestParams>, _: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {
@@ -32,7 +35,10 @@ Purchases in months go to save_installment after recording the full purchase wit
 
     async fn call_tool(&self, request: CallToolRequestParams, _: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
         let args = Value::Object(request.arguments.unwrap_or_default());
-        let result = tools::profile(&args).and_then(|profile| {
+        // Read on every call, so a switch turned off in the app applies at once. Unreadable settings are refused, not guessed.
+        let settings = settings::default_path().ok_or_else(|| "Unable to determine settings path".to_owned()).and_then(|p| settings::load(&p))
+            .map_err(|e| tools::ToolError(format!("settings.json: {e}")));
+        let result = settings.and_then(|s| tools::allowed(&request.name, &args, &s)).and_then(|()| tools::profile(&args)).and_then(|profile| {
             let mut stores = self.stores.lock().map_err(|e| tools::ToolError(e.to_string()))?;
             // Profiles are created, renamed and deleted in the app; only an existing one is opened.
             let path = Store::profile_path(&profile).filter(|path| profile == "personal" || path.exists());

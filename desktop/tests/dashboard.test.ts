@@ -1,54 +1,99 @@
 // Run: pnpm --dir desktop test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { WIDGETS, readLayout, placeAt, toggle, resize } from "../src/lib/dashboard.ts";
+import { MAX_ROWS, NARROW, WIDE, WIDGETS, merge, move, narrowed, readLayout, reading, resize, settle, step, toggle, type Slot } from "../src/lib/dashboard.ts";
 
-const ids = (l: { id: string }[]) => l.map(w => w.id);
+const shown = (slots: Slot[]) => slots.filter(s => !s.hidden);
+const base = () => settle(reading(shown(readLayout(null).wide)));
+const cell = (slots: Slot[], id: string) => { const s = slots.find(o => o.id === id)!; return [s.x, s.y, s.w, s.h]; };
+const byId = (slots: Slot[]) => [...slots].sort((a, b) => a.id.localeCompare(b.id));
+function sound(slots: Slot[], cols: number, what: string) {
+  for (const a of slots) {
+    assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= cols, `${what}: ${a.id} is inside the grid`);
+    for (const b of slots) assert.ok(a === b || a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h, `${what}: ${a.id} overlaps ${b.id}`);
+  }
+}
 
-test("nothing saved: every widget, visible, in the default order", () => {
-  const layout = readLayout(null);
-  assert.deepEqual(ids(layout), WIDGETS.map(w => w.id));
-  assert.ok(layout.every(w => !w.hidden));
+test("nothing saved or broken JSON: the default arrangement", () => {
+  for (const saved of [null, "{nope", "7", "null", "[null]"]) {
+    const { wide, narrow } = readLayout(saved);
+    assert.equal(wide.length, WIDGETS.length);
+    assert.equal(narrow, null);
+    sound(shown(wide), WIDE, "default");
+  }
+  assert.deepEqual([cell(base(), "hero"), cell(base(), "pagos"), cell(base(), "kpis")], [[0, 0, 4, 2], [4, 0, 2, 2], [0, 2, 6, 1]]);
 });
 
-test("a saved layout keeps its order, drops unknown ids and appends new widgets", () => {
-  const layout = readLayout(JSON.stringify([{ id: "chart", hidden: true }, { id: "gone", hidden: false }, { id: "hero", hidden: false }]));
-  assert.deepEqual(ids(layout).slice(0, 2), ["chart", "hero"]);
-  assert.equal(layout[0].hidden, true);
-  assert.equal(layout.length, WIDGETS.length);
-  assert.ok(!ids(layout).includes("gone"));
+test("a layout from 0.19 keeps its order, widths and hidden widgets", () => {
+  const { wide } = readLayout(JSON.stringify([{ id: "chart", hidden: false, span: 2 }, { id: "gone", hidden: false }, { id: "hero", hidden: false, span: 4 }, { id: "kpis", hidden: true, span: 6 }]));
+  assert.deepEqual([cell(wide, "chart"), cell(wide, "hero")], [[0, 0, 2, 3], [2, 0, 4, 2]]);
+  assert.equal(wide.find(s => s.id === "kpis")!.hidden, true);
+  assert.equal(wide.length, WIDGETS.length);
+  sound(settle(reading(shown(wide))), WIDE, "migrated");
 });
 
-test("broken JSON falls back to the default", () => {
-  assert.deepEqual(ids(readLayout("{nope")), WIDGETS.map(w => w.id));
+test("a saved layout round-trips; bad values are fixed", () => {
+  const layout = { wide: merge(readLayout(null).wide, move(base(), "chart", 0, 0, WIDE)), narrow: null };
+  assert.deepEqual(readLayout(JSON.stringify(layout)), layout);
+  const { wide } = readLayout(JSON.stringify({ wide: [{ id: "hero", x: 5, y: -3, w: 99, h: 0 }] }));
+  sound(settle(reading(shown(wide))), WIDE, "repaired");
 });
 
-test("placeAt drops a widget before or after another, or at the end", () => {
-  const base = readLayout(null);
-  const [a, b, c] = ids(base);
-  assert.deepEqual(ids(placeAt(base, a, c, false)).slice(0, 3), [b, a, c]);
-  assert.deepEqual(ids(placeAt(base, a, c, true)).slice(0, 3), [b, c, a]);
-  assert.deepEqual(ids(placeAt(base, c, a, false)).slice(0, 3), [c, a, b]);
-  assert.equal(ids(placeAt(base, a, null, true)).at(-1), a);
-  assert.equal(placeAt(base, a, b, false), base, "same place: no new layout");
+test("every widget reaches every cell without overlaps, and going back undoes it", () => {
+  for (const cols of [WIDE, NARROW]) {
+    const start = cols === WIDE ? base() : settle(reading(shown(narrowed(readLayout(null).wide))));
+    for (const s of start) {
+      const columns = new Set<number>();
+      for (let x = 0; x <= cols - s.w; x++) for (let y = 0; y <= 20; y++) {
+        const next = move(start, s.id, x, y, cols);
+        sound(next, cols, `${s.id} to ${x},${y}`);
+        assert.equal(next.length, start.length);
+        columns.add(cell(next, s.id)[0]);
+      }
+      assert.equal(columns.size, cols - s.w + 1, `${s.id} reaches every column`);
+      assert.deepEqual(byId(move(start, s.id, s.x, s.y, cols)), byId(start), `${s.id} back in place`);
+      assert.equal(cell(move(start, s.id, s.x, 0, cols), s.id)[1], 0, `${s.id} reaches the top`);
+    }
+  }
 });
 
-test("toggle hides and shows one widget", () => {
-  const base = readLayout(null);
-  const hidden = toggle(base, "kpis");
-  assert.equal(hidden.find(w => w.id === "kpis")!.hidden, true);
-  assert.equal(toggle(hidden, "kpis").find(w => w.id === "kpis")!.hidden, false);
+test("neighbors in a row trade places and nothing else moves", () => {
+  const next = move(base(), "hero", 1, 0, WIDE);
+  assert.deepEqual([cell(next, "hero"), cell(next, "pagos"), cell(next, "kpis")], [[2, 0, 4, 2], [0, 0, 2, 2], [0, 2, 6, 1]]);
+  const back = move(next, "hero", 0, 0, WIDE);
+  assert.deepEqual([cell(back, "hero"), cell(back, "pagos")], [[0, 0, 4, 2], [4, 0, 2, 2]]);
 });
 
-test("each widget starts at its default width; saved widths are kept, bad ones fixed", () => {
-  assert.deepEqual(readLayout(null).map(s => s.span), WIDGETS.map(w => w.span));
-  const saved = readLayout(JSON.stringify([{ id: "chart", hidden: false, span: 6 }, { id: "hero", hidden: false, span: 99 }, { id: "kpis", hidden: false }]));
-  assert.deepEqual(saved.slice(0, 3).map(s => s.span), [6, WIDGETS.find(w => w.id === "hero")!.span, WIDGETS.find(w => w.id === "kpis")!.span]);
+test("the arrow keys move past the widget in the way", () => {
+  assert.deepEqual(cell(step(base(), "hero", 1, 0, WIDE), "hero"), [2, 0, 4, 2]);
+  assert.deepEqual(cell(step(base(), "hero", 0, 1, WIDE), "kpis").slice(0, 2), [0, 2], "pagos still holds the strip");
+  const start = base();
+  assert.equal(step(start, "hero", 0, -1, WIDE), start, "already at the top");
 });
 
-test("resize sets a width between 2 and 6 columns", () => {
-  const base = readLayout(null);
-  assert.equal(resize(base, "chart", 5).find(s => s.id === "chart")!.span, 5);
-  assert.equal(resize(base, "chart", 1).find(s => s.id === "chart")!.span, 2);
-  assert.equal(resize(base, "chart", 9).find(s => s.id === "chart")!.span, 6);
+test("resize stays between the minimum and the grid, and pushes others away", () => {
+  for (const s of base()) for (let w = 0; w <= 8; w++) for (let h = 0; h <= 8; h++) {
+    const next = resize(base(), s.id, w, h, WIDE), [, , nw, nh] = cell(next, s.id);
+    sound(next, WIDE, `${s.id} ${w}x${h}`);
+    const [minW, minH] = WIDGETS.find(d => d.id === s.id)!.min;
+    assert.ok(nw >= minW && nw <= WIDE && nh >= minH && nh <= MAX_ROWS);
+  }
+  assert.deepEqual(cell(resize(base(), "pagos", 6, 2, WIDE), "pagos"), [0, 0, 6, 2], "moves left to fit");
+});
+
+test("hiding and showing again returns a widget to its place, in both widths", () => {
+  const start = { wide: readLayout(null).wide, narrow: narrowed(readLayout(null).wide) };
+  const off = toggle(start, "kpis");
+  assert.ok(off.wide.find(s => s.id === "kpis")!.hidden && off.narrow!.find(s => s.id === "kpis")!.hidden);
+  assert.deepEqual(toggle(off, "kpis"), start);
+});
+
+test("every size button gives a size the widget accepts", () => {
+  for (const d of WIDGETS) for (const [w, h] of [...d.sizes, d.size]) assert.ok(w >= d.min[0] && w <= WIDE && h >= d.min[1] && h <= MAX_ROWS, d.id);
+});
+
+test("the narrow arrangement leaves no widget beside an empty half", () => {
+  const slots = shown(narrowed(readLayout(null).wide));
+  sound(slots, NARROW, "narrow");
+  assert.deepEqual(cell(slots, "pagos"), [0, 2, 4, 2]);
 });

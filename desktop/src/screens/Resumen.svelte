@@ -10,8 +10,10 @@
   import Kpi from "../components/Kpi.svelte";
   import Money from "../components/Money.svelte";
   import MonthPicker from "../components/MonthPicker.svelte";
-  import { WIDGETS, readLayout, placeAt, toggle, resize, type Slot } from "../lib/dashboard";
-  import { flip } from "svelte/animate";
+  import { NARROW, SIZE_NAMES, WIDE, merge, move, narrowed, readLayout, reading, resize, settle, step, toggle, widgetDef, type Layout, type Slot } from "../lib/dashboard";
+  import { tick } from "svelte";
+  import { cubicOut } from "svelte/easing";
+  import { slide as grow } from "svelte/transition";
   import { kindOf, planText } from "../lib/goals";
   import { debtCandidates } from "../lib/debts";
   import Topbar from "../components/Topbar.svelte";
@@ -32,14 +34,35 @@
   let data = $state<{ overview: api.Overview; upcoming: api.UpcomingItem[]; wishes: api.WishView[]; reserved: number; debts: api.DebtsView } | null>(null);
   let error = $state("");
 
-  // Widget layout: order and visibility, saved per profile. "Personalizar" turns on drag handles and hide buttons.
+  // Widget layout: cell, size and visibility, saved per profile. "Personalizar" lets you drag, resize, hide and add widgets.
   let editing = $state(false);
   let storeKey = $derived(`finanzas.dashboard.${app.profiles.active}`);
-  let layout = $state<Slot[]>(readLayout(null));
+  let layout = $state.raw<Layout>(readLayout(null));
   $effect(() => { layout = readLayout(localStorage.getItem(storeKey)); });
-  const save = (next: Slot[]) => { layout = next; localStorage.setItem(storeKey, JSON.stringify(next)); };
-  /** Hiding sends a widget to the end, where edit mode shows it greyed out. */
-  const hide = (id: string) => save(placeAt(toggle(layout, id), id, null, true));
+  const save = (next: Layout) => { layout = next; localStorage.setItem(storeKey, JSON.stringify(next)); };
+  let gridEl = $state<HTMLDivElement>();
+  let gridWidth = $state(0);
+  /** The columns follow the space the grid really has, sidebar open or not. */
+  let cols = $derived(gridWidth && gridWidth < 780 ? NARROW : WIDE);
+  let all = $derived(cols === WIDE ? layout.wide : layout.narrow ?? narrowed(layout.wide));
+  const usable = (s: Slot) => s.id !== "deudas" || !!app.settings?.debts_page;
+  let placed = $derived(settle(reading(all.filter(s => !s.hidden && usable(s)))));
+  // While dragging or resizing, the arrangement being tried; it is saved on release.
+  let trying = $state.raw<Slot[] | null>(null);
+  // In reading order, so Tab goes through the widgets as they look.
+  let shown = $derived(reading(trying ?? placed));
+  let hidden = $derived(all.filter(s => s.hidden && usable(s)));
+  let status = $state("");
+  const commit = (next: Slot[]) => save(cols === WIDE ? { ...layout, wide: merge(all, next) } : { ...layout, narrow: merge(all, next) });
+  const widgetEl = (id: string) => gridEl?.querySelector<HTMLElement>(`[data-widget="${id}"]`);
+  const reveal = async (id: string) => { await tick(); widgetEl(id)?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" }); };
+  function hide(id: string) { save(toggle(layout, id)); status = `${widgetDef(id).title} oculto`; }
+  function add(id: string) { save(toggle(layout, id)); status = `${widgetDef(id).title} agregado`; void reveal(id); }
+  function setSize(id: string, w: number, h: number) {
+    commit(resize(placed, id, w, h, cols));
+    const s = placed.find(p => p.id === id)!;
+    status = `${widgetDef(id).title}: ${s.w} de ancho, ${s.h} de alto`;
+  }
   // Edit mode lists hidden widgets after the visible ones; otherwise they are not drawn.
   // People coming from an earlier version: offer the Deudas page once, only when they have something that looks like a debt.
   const DEBTS_OFFER = "finanzas.offer.deudas";
@@ -47,82 +70,113 @@
   let debtOffer = $derived(!offerDismissed && app.settings && !app.settings.debts_page ? debtCandidates(app.accounts) : []);
   const dismissOffer = () => { localStorage.setItem(DEBTS_OFFER, "1"); offerDismissed = true; };
   async function enableDebts() { dismissOffer(); await updateSettings({ debts_page: true }); go("deudas"); }
-  let available = $derived(layout.filter(s => s.id !== "deudas" || app.settings?.debts_page));
-  let shown = $derived([...available.filter(s => !s.hidden), ...(editing ? available.filter(s => s.hidden) : [])]);
-  const widgetTitle = (id: string) => WIDGETS.find(w => w.id === id)?.title ?? id;
-  let dragId = $state<string | null>(null);
-  // While dragging, a copy of the widget floats under the pointer; its slot in the grid stays as a dashed gap.
+  let active = $state<string | null>(null);
+  // While dragging, a copy of the widget floats under the pointer; its place in the grid stays as a dashed gap.
   // Its position is written straight to the element once per frame, outside Svelte's reactivity.
-  let ghost = $state<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
+  let ghost = $state.raw<{ id: string; x: number; y: number; w: number; h: number } | null>(null);
   let floatEl = $state<HTMLDivElement>();
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const widgetOf = (e: PointerEvent) => (e.currentTarget as HTMLElement).closest(".w") as HTMLElement;
-  /** Follows the pointer until it is released, then saves the layout. */
-  function track(onMove: (ev: PointerEvent) => void, onEnd = () => {}) {
-    const end = () => { removeEventListener("pointermove", onMove); onEnd(); save(layout); };
-    addEventListener("pointermove", onMove);
-    addEventListener("pointerup", end, { once: true });
+  const SLIDE_MS = 180, ROW = 100, GAP = 16;
+  /** The others slide to their new place. Only the position moves: scaling them, as `flip` does, would stretch the text. */
+  const slide = (_: Element, { from, to }: { from: DOMRect; to: DOMRect }) =>
+    ({ duration: reduceMotion ? 0 : SLIDE_MS, easing: cubicOut, css: (_t: number, u: number) => `transform: translate(${u * (from.left - to.left)}px, ${u * (from.top - to.top)}px)` });
+  /** Grid measures now: the grid's corner on screen (it moves when the page scrolls) and the pitch of a cell. */
+  const measures = () => { const r = gridEl!.getBoundingClientRect(); return { left: r.left, top: r.top, cw: (r.width + GAP) / cols, ch: ROW + GAP }; };
+  const same = (a: Slot[], b: Slot[]) => a.every(s => { const o = b.find(p => p.id === s.id); return o && o.x === s.x && o.y === s.y && o.w === s.w && o.h === s.h; });
+  const attempt = (next: Slot[]) => { if (!same(next, trying ?? placed)) trying = next; };
+
+  /** Follows one pointer, a step per frame, scrolling the page near its edges. Starts after 4 px so a click does nothing. */
+  function follow(e: PointerEvent, start: () => void, onFrame: (x: number, y: number) => void, onEnd: (kept: boolean) => void) {
+    if (e.button !== 0 || active) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+    const scroller = gridEl!.closest<HTMLElement>(".main");
+    let x = e.clientX, y = e.clientY, started = false, frame = 0, last = 0;
+    const stop = new AbortController(), on = { signal: stop.signal };
+    const loop = (now: number) => {
+      const dt = Math.min(32, now - (last || now)); last = now;
+      if (scroller) {
+        const r = scroller.getBoundingClientRect(), EDGE = 70;
+        const push = y < r.top + EDGE ? y - r.top - EDGE : y > r.bottom - EDGE ? y - r.bottom + EDGE : 0;
+        if (push) scroller.scrollTop += Math.max(-1, Math.min(1, push / EDGE)) * dt * 1.1;
+      }
+      onFrame(x, y);
+      frame = requestAnimationFrame(loop);
+    };
+    const end = (kept: boolean) => { stop.abort(); cancelAnimationFrame(frame); if (started) { if (kept) onFrame(x, y); onEnd(kept); } };
+    addEventListener("pointermove", ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      x = ev.clientX; y = ev.clientY;
+      if (!started && Math.hypot(x - e.clientX, y - e.clientY) > 4) { started = true; start(); frame = requestAnimationFrame(loop); }
+    }, on);
+    addEventListener("pointerup", ev => { if (ev.pointerId === e.pointerId) end(true); }, on);
+    addEventListener("pointercancel", ev => { if (ev.pointerId === e.pointerId) end(false); }, on);
+    addEventListener("blur", () => end(false), on);
+    addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); end(false); } }, { ...on, capture: true });
   }
-  // Pointer-based drag (Tauri takes HTML drag-and-drop for file drops): the widget moves live to wherever the pointer is.
+
+  // Pointer-based drag (Tauri takes HTML drag-and-drop for file drops). Every step is worked out from the arrangement
+  // at the start, so passing over a widget and coming back leaves it where it was.
   function startDrag(e: PointerEvent, id: string) {
-    e.preventDefault();
-    const r = widgetOf(e).getBoundingClientRect();
-    dragId = id;
-    const dx = e.clientX - r.left, dy = e.clientY - r.top;
-    ghost = { id, x: r.left, y: r.top, w: r.width, h: r.height };
-    const grid = widgetOf(e).parentElement!;
-    let settleUntil = 0, frame = 0;
-    track(ev => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (floatEl) floatEl.style.translate = `${ev.clientX - dx}px ${ev.clientY - dy}px`;
-        // While the others slide (animate:flip) their boxes are mid-move; wait so the drop spot does not flicker.
-        if (performance.now() < settleUntil) return;
-        const next = dropSpot(grid, id, ev.clientX, ev.clientY);
-        if (next !== layout) { layout = next; settleUntil = performance.now() + FLIP_MS + 30; }
-      });
-    }, () => { cancelAnimationFrame(frame); dragId = null; ghost = null; });
-  }
-  const FLIP_MS = 220;
-  /** The layout with `id` dropped next to the widget nearest the pointer: before it when the pointer is on its
-   *  left (or above it), after it otherwise, and at the end when the pointer is below every widget. */
-  function dropSpot(grid: HTMLElement, id: string, x: number, y: number): Slot[] {
-    const boxes = [...grid.querySelectorAll<HTMLElement>("[data-widget]:not(.off)")].filter(el => el.dataset.widget !== id).map(el => ({ id: el.dataset.widget!, r: el.getBoundingClientRect() }));
-    if (!boxes.length) return layout;
-    if (y > Math.max(...boxes.map(b => b.r.bottom))) return placeAt(layout, id, null, true);
-    const gapTo = (r: DOMRect) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
-    const near = boxes.reduce((a, b) => gapTo(b.r) < gapTo(a.r) ? b : a);
-    const inRow = y >= near.r.top && y <= near.r.bottom;
-    return placeAt(layout, id, near.id, inRow ? x > near.r.left + near.r.width / 2 : y > near.r.top + near.r.height / 2);
-  }
-  // The corner grip snaps the width to whole columns of the 6-column grid. While dragging only an outline of the new
-  // width is drawn (written straight to the DOM); the grid reflows once, on release, instead of at every column.
-  function startResize(e: PointerEvent, id: string) {
-    e.preventDefault();
-    const cell = widgetOf(e);
-    const left = cell.getBoundingClientRect().left;
-    const grid = cell.parentElement!;
-    const gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
-    const column = (grid.clientWidth + gap) / 6;
-    const start = layout.find(s => s.id === id)!.span;
-    let span = start, frame = 0;
-    const outline = Object.assign(document.createElement("div"), { className: "size-preview" });
-    const draw = () => { outline.style.width = `${span * column - gap}px`; outline.dataset.label = `${span} de 6 columnas`; };
-    draw();
-    cell.append(outline);
-    dragId = id;
-    track(ev => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const next = Math.max(2, Math.min(6, Math.round((ev.clientX - left + gap) / column)));
-        if (next !== span) { span = next; draw(); }
-      });
-    }, () => {
-      cancelAnimationFrame(frame);
-      outline.remove();
-      dragId = null;
-      if (span !== start) layout = resize(layout, id, span);
+    const r = widgetEl(id)!.getBoundingClientRect();
+    const dx = e.clientX - r.left, dy = e.clientY - r.top, base = placed, columns = cols;
+    follow(e, () => { active = id; ghost = { id, x: r.left, y: r.top, w: r.width, h: r.height }; }, (x, y) => {
+      const left = x - dx, top = y - dy, m = measures();
+      if (floatEl) floatEl.style.translate = `${left}px ${top}px`;
+      attempt(move(base, id, Math.round((left - m.left) / m.cw), Math.round((top - m.top) / m.ch), columns));
+    }, async kept => {
+      const slot = (kept && trying || base).find(s => s.id === id)!;
+      if (kept && trying) { commit(trying); status = `${widgetDef(id).title}: columna ${slot.x + 1}, fila ${slot.y + 1}`; }
+      trying = null;
+      const m = measures();
+      if (floatEl && !reduceMotion) {
+        await floatEl.animate({ translate: `${m.left + slot.x * m.cw}px ${m.top + slot.y * m.ch}px`, rotate: "0deg", scale: 1 }, { duration: SLIDE_MS, easing: "cubic-bezier(.2,.8,.2,1)", fill: "forwards" }).finished.catch(() => {});
+      }
+      ghost = null; active = null;
     });
+  }
+
+  // The corner changes width and height at once. The widget takes each whole size as the pointer reaches it and an
+  // outline follows the pointer in between.
+  function startResize(e: PointerEvent, id: string) {
+    const base = placed, columns = cols, slot = base.find(s => s.id === id)!;
+    const r = widgetEl(id)!.getBoundingClientRect();
+    const dx = r.right - e.clientX, dy = r.bottom - e.clientY;
+    const outline = document.createElement("div");
+    outline.className = "size-preview";
+    follow(e, () => { active = id; widgetEl(id)!.append(outline); }, (x, y) => {
+      const m = measures(), now = (trying ?? base).find(s => s.id === id)!;
+      const w = x + dx - m.left - slot.x * m.cw, h = y + dy - m.top - now.y * m.ch;
+      attempt(resize(base, id, Math.min(columns - slot.x, Math.round((w + GAP) / m.cw)), Math.round((h + GAP) / m.ch), columns));
+      const next = (trying ?? base).find(s => s.id === id)!;
+      outline.style.width = `${Math.max(60, w)}px`; outline.style.height = `${Math.max(60, h)}px`;
+      outline.dataset.label = `${next.w} × ${next.h}`;
+    }, kept => {
+      outline.remove();
+      if (kept && trying) commit(trying);
+      trying = null; active = null;
+    });
+  }
+
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  async function onKey(e: KeyboardEvent, id: string) {
+    if (e.metaKey || e.ctrlKey || e.altKey || active) return;
+    if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); hide(id); return; }
+    const arrow = ARROWS[e.key];
+    if (!arrow) return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement, s = placed.find(p => p.id === id)!;
+    if (e.shiftKey) setSize(id, s.w + arrow[0], s.h + arrow[1]);
+    else {
+      const next = step(placed, id, arrow[0], arrow[1], cols);
+      if (next === placed) return;
+      commit(next);
+      const now = next.find(p => p.id === id)!;
+      status = `${widgetDef(id).title}: columna ${now.x + 1}, fila ${now.y + 1}`;
+    }
+    // Moving the node in the page drops its focus in WebKit.
+    await reveal(id);
+    handle.focus({ preventScroll: true });
   }
 
   $effect(() => {
@@ -194,31 +248,37 @@
     </article>
   {/if}
   {#if editing}
-    <div class="dash-tray" role="region" aria-label="Personalizar resumen">
-      <span class="muted">Arrastra con <Icon name="list" /> para mover · <Icon name="x" /> para ocultar · los ocultos quedan abajo en gris.</span>
-      <button class="btn sm ghost" style="margin-left:auto" onclick={() => save(readLayout(null))}>Restablecer</button>
+    <div class="dash-tray" role="region" aria-label="Personalizar resumen" transition:grow={{ duration: reduceMotion ? 0 : SLIDE_MS }}>
+      <p class="muted" id="dash-help">Arrastra un widget para moverlo. Cambia su tamaño desde la esquina o con S, M, L y XL. Con el teclado: flechas para mover, Mayús + flechas para el tamaño y Supr para ocultar.</p>
+      <button class="btn sm ghost" onclick={() => { save(readLayout(null)); status = "Resumen restablecido"; }}>Restablecer</button>
+      {#if hidden.length}
+        <div class="gallery" role="group" aria-label="Agregar widgets">
+          {#each hidden as s (s.id)}<button class="btn sm" aria-label="Agregar {widgetDef(s.id).title}" onclick={() => add(s.id)}><Icon name="plus" />{widgetDef(s.id).title}</button>{/each}
+        </div>
+      {/if}
     </div>
   {/if}
-  <div class="dash" class:editing class:moving={dragId !== null}>
+  <p class="sr" role="status">{status}</p>
+  <div class="dash" class:editing class:moving={active !== null} bind:this={gridEl} bind:clientWidth={gridWidth} style="--cols:{cols};--row:{ROW}px;--gap:{GAP}px">
     {#each shown as s (s.id)}
-      <div class="w" class:off={s.hidden} style:grid-column="span {s.span}" class:dragging={ghost?.id === s.id} class:sizing={dragId === s.id && !ghost} data-widget={s.id} animate:flip={{ duration: reduceMotion ? 0 : FLIP_MS }}>
-        {#if s.hidden}
-          <div class="w-tools"><button class="btn sm" aria-label="Mostrar {widgetTitle(s.id)}" onclick={() => save(toggle(layout, s.id))}><Icon name="plus" />Mostrar</button></div>
-        {:else if editing}
-          <div class="w-tools">
-            <button class="btn icon sm handle" aria-label="Mover {widgetTitle(s.id)}" onpointerdown={e => startDrag(e, s.id)}><Icon name="list" /></button>
-            <button class="btn icon sm" aria-label="Hacer más angosto {widgetTitle(s.id)}" disabled={s.span <= 2} onclick={() => save(resize(layout, s.id, s.span - 1))}><Icon name="minus" /></button>
-            <button class="btn icon sm" aria-label="Hacer más ancho {widgetTitle(s.id)}" disabled={s.span >= 6} onclick={() => save(resize(layout, s.id, s.span + 1))}><Icon name="plus" /></button>
-            <button class="btn icon sm" aria-label="Ocultar {widgetTitle(s.id)}" onclick={() => hide(s.id)}><Icon name="x" /></button>
+      {@const def = widgetDef(s.id)}
+      <div class="w" style:grid-area="{s.y + 1} / {s.x + 1} / span {s.h} / span {s.w}" class:dragging={ghost?.id === s.id} class:sizing={active === s.id && !ghost} data-widget={s.id} animate:slide>
+        <div class="body" inert={editing}>{@render widget(s.id)}</div>
+        {#if editing}
+          <button class="handle" aria-label="Mover {def.title}" aria-describedby="dash-help" onpointerdown={e => startDrag(e, s.id)} onkeydown={e => onKey(e, s.id)}></button>
+          <button class="btn icon sm remove" aria-label="Ocultar {def.title}" title="Ocultar" onclick={() => hide(s.id)}><Icon name="x" /></button>
+          <div class="seg sizes" role="group" aria-label="Tamaño de {def.title}">
+            {#each def.sizes as [w, h], i (i)}
+              <button aria-pressed={s.w === Math.min(w, cols) && s.h === h} title="{Math.min(w, cols)} × {h}" onclick={() => setSize(s.id, w, h)}>{SIZE_NAMES[i]}</button>
+            {/each}
           </div>
           <span class="grip" aria-hidden="true" title="Arrastra para cambiar el tamaño" onpointerdown={e => startResize(e, s.id)}></span>
         {/if}
-        {@render widget(s.id)}
       </div>
     {/each}
   </div>
   {#if ghost}
-    <div bind:this={floatEl} class="floating" aria-hidden="true" style="width:{ghost.w}px;height:{ghost.h}px;translate:{ghost.x}px {ghost.y}px">{@render widget(ghost.id)}</div>
+    <div bind:this={floatEl} class="floating" aria-hidden="true" inert style="width:{ghost.w}px;height:{ghost.h}px;translate:{ghost.x}px {ghost.y}px"><div class="body">{@render widget(ghost.id)}</div></div>
   {/if}
 {/if}
 
@@ -244,7 +304,7 @@
     <article class="card">
       <div class="card-h"><h2>Pagos por hacer</h2><button class="link" onclick={() => go("proximos")}>Ver todos</button></div>
       <div class="list">
-        {#each data.upcoming.slice(0, 3) as u (u.scheduleId + u.date)}
+        {#each data.upcoming.slice(0, 12) as u (u.scheduleId + u.date)}
           {@const d = parseDay(u.date)}{@const days = daysBetween(app.today, d)}
           <div class="row" use:opens={() => showPayment(u)}>
             <div class="date" class:over={u.overdue}><b>{dayNumber(d)}</b><small>{dayMonth(d)}</small></div>
@@ -262,11 +322,19 @@
     <Kpi tone="bad" label="Gastos" cents={spent} note={change(o.expensesChange, shiftMonth(month, -1), against)} onclick={() => go(`movimientos?${periodQuery}&tipo=gastos`)} hint="Ver los gastos de este periodo" />
     <Kpi tone="violet" label="Apartado en deseos" cents={data.reserved} onclick={() => go("deseos")} hint="Ver deseos y metas" />
   </section>
+    {:else if id === "saldo"}
+      <section class="kpis single"><Kpi label="Saldo en cuentas" cents={o.totalBalance} onclick={() => go("movimientos")} hint="Ver movimientos" /></section>
+    {:else if id === "ingresos"}
+      <section class="kpis single"><Kpi tone="ok" label="Ingresos" cents={income} note={change(o.incomeChange, shiftMonth(month, -1), against)} onclick={() => go(`movimientos?${periodQuery}&tipo=ingresos`)} hint="Ver los ingresos de este periodo" /></section>
+    {:else if id === "gastos"}
+      <section class="kpis single"><Kpi tone="bad" label="Gastos" cents={spent} note={change(o.expensesChange, shiftMonth(month, -1), against)} onclick={() => go(`movimientos?${periodQuery}&tipo=gastos`)} hint="Ver los gastos de este periodo" /></section>
+    {:else if id === "apartado"}
+      <section class="kpis single"><Kpi tone="violet" label="Apartado en deseos" cents={data.reserved} onclick={() => go("deseos")} hint="Ver deseos y metas" /></section>
     {:else if id === "gasto"}
     <article class="card">
       <div class="card-h"><h2>¿En qué se va el dinero?</h2><button class="link" onclick={() => go(`movimientos?${periodQuery}`)}>Movimientos</button></div>
       {#if o.spending.length}
-        <div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap">
+        <div class="spend">
           <div class="donut" style="background:conic-gradient({stops})" role="img" aria-label="Gasto por categoría"><div><span><b class="num">{money(o.spendingTotal)}</b><small>gastado</small></span></div></div>
           <div class="cats">
             {#each o.spending as c (c.categoryId)}
@@ -281,7 +349,7 @@
     {:else if id === "chart"}
     <article class="card">
       <div class="card-h"><h2>Ingresos vs gastos</h2>
-        <div class="seg" style="margin-left:auto" role="group" aria-label="Rango">
+        <div class="seg range" style="margin-left:auto" role="group" aria-label="Rango">
           <button aria-pressed={range === 6} onclick={() => range = 6}>6 meses</button><button aria-pressed={range === 12} onclick={() => range = 12}>12 meses</button>
         </div>
       </div>
@@ -295,7 +363,7 @@
           </button>
         {/each}
       </div>
-      <div style="display:flex;justify-content:space-between;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)"><span class="muted">Ahorro promedio al mes</span><b class="num" class:pos={average >= 0} class:neg={average < 0}>{money(Math.round(average))}</b></div>
+      <div class="average"><span class="muted">Ahorro promedio al mes</span><b class="num" class:pos={average >= 0} class:neg={average < 0}>{money(Math.round(average))}</b></div>
     </article>
     {:else if id === "presupuesto"}
       <article class="card">
@@ -342,7 +410,7 @@
         {#if data.debts.debts.length}
           <p style="margin:0 0 8px"><span class="muted">Debes</span> <b class="num" style="font-size: var(--text-lg)">{money(data.debts.total)}</b>{#if data.debts.monthlyInstallments}<span class="muted"> · {money(data.debts.monthlyInstallments)} al mes a meses</span>{/if}</p>
           <div class="list">
-            {#each data.debts.debts.slice(0, 4) as d (d.accountId)}
+            {#each data.debts.debts as d (d.accountId)}
               {@const pct = Math.min(100, Math.round((d.utilization ?? 0) * 100))}
               <div class="row" style="display:grid;gap:6px">
                 <div style="display:flex;justify-content:space-between;gap:8px"><b>{d.name}</b><span class="num">{money(d.debt)}</span></div>
@@ -359,7 +427,7 @@
       <article class="card">
         <div class="card-h"><h2>Deseos y metas</h2><button class="link" onclick={() => go("deseos")}>Ver todos</button></div>
         <div class="list">
-          {#each data.wishes.slice(0, 5) as { wish, plan, items } (wish.id)}
+          {#each data.wishes as { wish, plan, items } (wish.id)}
             {@const share = wish.price > 0 ? Math.min(100, wish.reserved / wish.price * 100) : 0}
             <div class="row" style="display:grid;gap:6px">
               <div style="display:flex;justify-content:space-between;gap:8px"><b style="display:inline-flex;align-items:center;gap:6px"><Icon name={kindOf(wish.kind).icon} /><button class="edit-name" title="Editar meta" onclick={() => openWish(wish, items)}>{wish.name}</button></b><span class="muted num">{money(wish.reserved)} de {money(wish.price)}</span></div>
@@ -377,30 +445,79 @@
   .offer { display: flex; align-items: center; gap: 12px; }
   .offer .title { margin: 0; }
   .offer .meta { margin: 2px 0 0; }
-  .dash { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px; grid-auto-flow: row dense; }
-  .w { position: relative; min-width: 0; contain: layout style; }
-  .moving :global(*) { transition: none !important; }
-  .w > :global(.card) { height: 100%; }
-  @media (width < 1000px) { .w { grid-column: span 6 !important; } }
-  .editing .w { outline: 2px dashed var(--border); outline-offset: 4px; border-radius: var(--r-panel); }
-  .editing .w > :not(.w-tools, .grip) { pointer-events: none; }
-  .moving { user-select: none; cursor: grabbing; }
-  .w.off > :not(.w-tools) { filter: grayscale(1); opacity: .4; }
-  .w.dragging { outline: 2px dashed var(--brand); background: var(--brand-soft); }
-  .w.dragging > :not(.w-tools, .grip) { opacity: 0; }
-  .w.sizing { outline-color: var(--brand); z-index: 5; }
-  .w :global(.size-preview) { position: absolute; left: 0; top: 0; bottom: 0; z-index: 3; pointer-events: none; border: 2px dashed var(--brand); border-radius: var(--r-panel); background: color-mix(in srgb, var(--brand) 10%, transparent); }
+
+  .dash { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: var(--row); gap: var(--gap); }
+  .w { position: relative; min-width: 0; min-height: 0; }
+  .w:hover { z-index: 1; } /* a chart tooltip goes over the widget next to it */
+  /* Each widget lays itself out from its own size, never from the window's. */
+  .body { height: 100%; container: widget / size; }
+  .body > :global(.card) { height: 100%; display: flex; flex-direction: column; }
+  .body :global(.card-h) { flex: none; }
+  .body :global(.card-h h2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .body :global(.card-h .link) { flex: none; }
+  .body :global(.list), .spend { flex: 1; min-height: 0; overflow-y: auto; align-content: start; scrollbar-width: thin; }
+
+  .body :global(.hero) { justify-content: center; }
+  .body :global(.hero .money) { font-size: clamp(24px, min(12cqi, 22cqh), 72px); line-height: 1.25; white-space: nowrap; }
+  .body .flow { flex: none; }
+  .body .legend { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+  @container widget (height < 150px) { .hero .note, .hero .flow { display: none; } }
+  @container widget (height < 210px) { .hero .legend { display: none; } }
+  @container widget (width < 560px) and (height < 300px) { .hero .legend { display: none; } }
+  @container widget (width < 420px) and (height < 420px) { .hero .legend { display: none; } }
+
+  .body .kpis { height: 100%; grid-template-columns: 1fr 1fr; overflow-y: auto; }
+  .body .kpis :global(.kpi) { align-content: center; }
+  .body .kpis :global(.kpi p) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .body .kpis :global(.money) { font-size: clamp(15px, 6.2cqi, 24px); }
+  @container widget (width >= 540px) { .body .kpis:not(.single) :global(.kpi) { align-content: start; } .body .kpis { grid-template-columns: repeat(4, 1fr); } .body .kpis :global(.money) { font-size: clamp(16px, 2.9cqi, 28px); } }
+  @container widget (width < 540px) and (height < 280px) { .kpis :global(.note) { display: none; } }
+  @container widget (height < 150px) { .body .kpis :global(.kpi) { padding-block: 12px 4px; gap: 0; } .body .kpis :global(.money) { line-height: 1.3; } }
+  .body .kpis.single { grid-template-columns: 1fr; }
+  .body .kpis.single :global(.kpi) { padding-block: 6px; }
+  .body .kpis.single :global(.money) { font-size: clamp(15px, min(12.5cqi, 24cqh), 48px); }
+  @container widget (width >= 200px) { .kpis.single :global(.note) { display: block; } }
+
+  .spend { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; justify-content: center; }
+  @container widget (width < 400px) and (height < 400px) { .spend .donut { display: none; } }
+
+  .body .chart { flex: 1; min-height: 0; height: auto; }
+  .body .chart .col { min-width: 0; }
+  .body .chart .pair { min-height: 0; justify-content: center; width: 100%; }
+  .body .chart .pair span { flex: 0 1 14px; }
+  .body .chart.dense { gap: 2px; }
+  .body .chart.dense .pair { gap: 2px; }
+  .body .chart.dense .pair span { flex-basis: 8px; }
+  .average { flex: none; display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+  @container widget (height < 260px) { .average { display: none; } }
+  @container widget (width < 360px) { .range { display: none; } }
+
+  /* Editing: entering it moves nothing in the grid, the controls sit on top of each widget. */
+  .handle { position: absolute; inset: 0; z-index: 2; padding: 0; border: 1px dashed color-mix(in srgb, var(--brand) 45%, var(--border)); border-radius: var(--r-panel); background: none; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+  .handle:hover { border-color: var(--brand); }
+  .handle:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .remove { position: absolute; top: -9px; right: -9px; z-index: 4; min-height: 26px; width: 26px !important; border-radius: 50%; box-shadow: var(--shadow-float); }
+  .sizes { position: absolute; left: 6px; bottom: 6px; z-index: 3; box-shadow: var(--shadow-float); opacity: 0; transition: opacity .12s; }
+  .sizes button { min-width: 25px; padding: 3px 4px; font-size: var(--text-sm); }
+  .sizes button[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); }
+  .w:is(:hover, :focus-within) .sizes { opacity: 1; }
+  @media (hover: none) { .sizes { opacity: 1; } }
+  .grip { position: absolute; right: 0; bottom: 0; z-index: 4; width: 26px; height: 26px; cursor: nwse-resize; touch-action: none; }
+  .grip::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 12px; height: 12px; border-right: 3px solid var(--brand); border-bottom: 3px solid var(--brand); border-radius: 0 0 var(--r-control) 0; }
+
+  .moving, .moving * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+  .moving:has(.sizing), .moving:has(.sizing) * { cursor: nwse-resize !important; }
+  .moving :is(.sizes, .remove) { visibility: hidden; }
+  .w.dragging { border: 2px dashed var(--brand); border-radius: var(--r-panel); background: var(--brand-soft); }
+  .w.dragging > * { opacity: 0; }
+  .w.sizing { z-index: 5; }
+  .w :global(.size-preview) { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; border: 2px solid var(--brand); border-radius: var(--r-panel); background: color-mix(in srgb, var(--brand) 8%, transparent); }
   .w :global(.size-preview)::after { content: attr(data-label); position: absolute; right: 10px; bottom: 10px; padding: 3px 8px; border-radius: var(--r-control); background: var(--brand); color: var(--brand-ink); font-size: var(--text-sm); font-weight: 600; }
-  .grip { position: absolute; right: 6px; bottom: 6px; z-index: 2; width: 16px; height: 16px; border-right: 3px solid var(--brand); border-bottom: 3px solid var(--brand); border-radius: 0 0 var(--r-control) 0; cursor: ew-resize; touch-action: none; }
-  .floating { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; will-change: translate; rotate: 1.5deg; scale: 1.03; border-radius: var(--r-panel); background: var(--canvas); box-shadow: var(--shadow-float); animation: lift .18s ease-out; }
-  .floating > :global(*) { height: 100%; }
-  @keyframes lift { from { rotate: 0deg; scale: 1; } }
-  @media (prefers-reduced-motion: reduce) { .floating { animation: none; rotate: none; scale: none; } }
-  /* The tools float on the widget's top edge, so they never cover its title or links. */
-  .w-tools { position: absolute; top: -17px; right: 14px; z-index: 4; display: flex; gap: 2px; padding: 2px; border-radius: var(--r-panel); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-float); }
-  .w-tools .btn { border: 0; background: none; box-shadow: none; color: var(--text, inherit); }
-  .editing { row-gap: 34px; padding-top: 14px; }
-  .handle { cursor: grab; touch-action: none; }
-  .dash-tray { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: var(--r-panel); background: var(--surface); }
-  .dash-tray .muted { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-md); }
+  .floating { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; will-change: translate; scale: 1.02; border-radius: var(--r-panel); box-shadow: var(--shadow-float); animation: lift .15s ease-out; }
+  @keyframes lift { from { scale: 1; box-shadow: none; } }
+  @media (prefers-reduced-motion: reduce) { .floating { animation: none; scale: none; } .sizes { transition: none; } }
+
+  .dash-tray { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); }
+  .dash-tray p { margin: 0; font-size: var(--text-md); }
+  .gallery { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

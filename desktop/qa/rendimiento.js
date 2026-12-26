@@ -41,8 +41,8 @@
     stats('arrastrar', drag);
     await wait(500);
 
-    // Resize: grab a half-width widget's corner and sweep its width between 2 and 6 columns, twice.
-    const grip = [...document.querySelectorAll('.dash .w:not(.off)')].find(w => w.style.gridColumn.includes('3'))?.querySelector('.grip');
+    // Resize: grab a half-width widget's corner and sweep its width across the grid, twice.
+    const grip = [...document.querySelectorAll('.dash .w:not(.off)')].find(w => w.style.gridArea.endsWith('span 3'))?.querySelector('.grip');
     if (!grip) { say(false, 'no hay widget de 3 columnas para cambiar de tamaño'); return inv('qa_log', { line: 'DONE' }); }
     const w = grip.closest('.w').getBoundingClientRect(), g0 = grip.getBoundingClientRect();
     fire('pointerdown', grip, g0.left + 4, g0.top + 4);

@@ -1,47 +1,158 @@
-// Which Resumen widgets show, in what order and how wide. Saved per profile in localStorage as [{ id, hidden, span }].
+// Resumen widgets on a grid: each one keeps its own cell (x, y) and size (w, h), in columns and rows.
+// Widgets fall up until they touch another, so there are never empty rows. Saved per profile in localStorage.
 
-export interface WidgetDef { id: string; title: string; span: number }
-/** `span` is the width in columns of a 6-column grid, 2 to 6. */
-export interface Slot { id: string; hidden: boolean; span: number }
+export type Size = [w: number, h: number];
+export interface WidgetDef { id: string; title: string; size: Size; /** The S, M, L and XL buttons. */ sizes: Size[]; min: Size; hidden?: boolean }
+export interface Slot { id: string; hidden: boolean; x: number; y: number; w: number; h: number }
+/** `narrow` is null until the user arranges the narrow window; meanwhile it is worked out from `wide`. */
+export interface Layout { wide: Slot[]; narrow: Slot[] | null }
+
+export const WIDE = 6, NARROW = 4, MAX_ROWS = 6;
+export const SIZE_NAMES = ["S", "M", "L", "XL"];
+
+const list = (id: string, title: string, size: Size = [3, 3]): WidgetDef => ({ id, title, size, sizes: [[2, 2], [3, 3], [4, 4], [6, 4]], min: [2, 2] });
+const figure = (id: string, title: string): WidgetDef => ({ id, title, size: [2, 1], sizes: [[1, 1], [2, 1], [2, 2], [3, 2]], min: [1, 1], hidden: true });
 
 export const WIDGETS: WidgetDef[] = [
-  { id: "hero", title: "Te sobra / te falta", span: 4 },
-  { id: "pagos", title: "Pagos por hacer", span: 2 },
-  { id: "kpis", title: "Indicadores", span: 6 },
-  { id: "gasto", title: "¿En qué se va el dinero?", span: 3 },
-  { id: "chart", title: "Ingresos vs gastos", span: 3 },
-  { id: "presupuesto", title: "Presupuesto", span: 3 },
-  { id: "recientes", title: "Últimos movimientos", span: 3 },
-  { id: "cuentas", title: "Saldo por cuenta", span: 3 },
-  { id: "deseos", title: "Deseos y metas", span: 3 },
+  { id: "hero", title: "Te sobra / te falta", size: [4, 2], sizes: [[2, 1], [2, 2], [4, 2], [6, 3]], min: [2, 1] },
+  list("pagos", "Pagos por hacer", [2, 2]),
+  { id: "kpis", title: "Indicadores", size: [6, 1], sizes: [[2, 2], [3, 2], [4, 1], [6, 1]], min: [2, 1] },
+  list("gasto", "¿En qué se va el dinero?"),
+  list("chart", "Ingresos vs gastos"),
+  list("presupuesto", "Presupuesto"),
+  list("recientes", "Últimos movimientos"),
+  list("cuentas", "Saldo por cuenta"),
+  list("deseos", "Deseos y metas"),
   // Shown only while the Deudas page is on in Ajustes.
-  { id: "deudas", title: "Deudas", span: 3 },
+  list("deudas", "Deudas"),
+  // One figure each, for small spots. Off until added: the Indicadores strip already shows them.
+  figure("saldo", "Saldo en cuentas"),
+  figure("ingresos", "Ingresos"),
+  figure("gastos", "Gastos"),
+  figure("apartado", "Apartado en deseos"),
 ];
+export const widgetDef = (id: string) => WIDGETS.find(w => w.id === id)!;
 
-const MIN = 2, MAX = 6;
+const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+const hits = (a: Slot, b: Slot) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const sameColumns = (a: Slot, b: Slot) => a.x < b.x + b.w && b.x < a.x + a.w;
+/** Top to bottom, left to right. */
+export const reading = (slots: Slot[]) => [...slots].sort((a, b) => a.y - b.y || a.x - b.x);
+export const rowsOf = (slots: Slot[]) => Math.max(0, ...slots.map(s => s.y + s.h));
 
-/** A saved layout, cleaned up: unknown ids dropped, widgets added in later versions appended visible. */
-export function readLayout(saved: string | null): Slot[] {
-  let list: Slot[] = [];
-  try { const v = JSON.parse(saved ?? "[]"); if (Array.isArray(v)) list = v; } catch { /* default */ }
-  const known = new Set(WIDGETS.map(w => w.id));
-  const span = (id: string, saved?: unknown) => Number.isInteger(saved) && (saved as number) >= MIN && (saved as number) <= MAX ? saved as number : WIDGETS.find(w => w.id === id)!.span;
-  const kept = list.filter((s, i) => s && known.has(s.id) && list.findIndex(x => x?.id === s.id) === i).map(s => ({ id: s.id, hidden: !!s.hidden, span: span(s.id, s.span) }));
-  return [...kept, ...WIDGETS.filter(w => !kept.some(s => s.id === w.id)).map(w => ({ id: w.id, hidden: false, span: w.span }))];
+/** Places the slots one by one: each keeps its columns, moves down off the ones already placed, then falls up. */
+export function settle(order: Slot[], pinned: Slot[] = []): Slot[] {
+  const placed = [...pinned];
+  for (const s of order) {
+    const at = (y: number) => ({ ...s, y });
+    const free = (y: number) => !placed.some(p => hits(p, at(y)));
+    let y = s.y;
+    while (!free(y)) y++;
+    while (y > 0 && free(y - 1)) y--;
+    placed.push(at(y));
+  }
+  return placed;
 }
 
-/** Puts `id` right before or after `target` (at the end when `target` is null). Returns the same layout when nothing moves. */
-export function placeAt(layout: Slot[], id: string, target: string | null, after: boolean): Slot[] {
-  const moving = layout.find(s => s.id === id);
-  if (!moving || target === id) return layout;
-  const rest = layout.filter(s => s.id !== id);
-  const at = target === null ? rest.length : rest.findIndex(s => s.id === target) + (after ? 1 : 0);
-  if (at < 0 || (target !== null && !rest.some(s => s.id === target))) return layout;
-  const next = [...rest.slice(0, at), moving, ...rest.slice(at)];
-  return next.every((s, i) => s === layout[i]) ? layout : next;
+/** Fills the grid in order, each slot in the first hole where it fits. */
+export function pack(slots: Slot[], cols: number): Slot[] {
+  const placed: Slot[] = [];
+  for (const s of slots) {
+    const w = Math.min(s.w, cols);
+    for (let cell = 0; ; cell++) {
+      const next = { ...s, w, x: cell % cols, y: Math.floor(cell / cols) };
+      if (next.x + w <= cols && !placed.some(p => hits(p, next))) { placed.push(next); break; }
+    }
+  }
+  return placed;
 }
 
-export const toggle = (layout: Slot[], id: string): Slot[] => layout.map(s => s.id === id ? { ...s, hidden: !s.hidden } : s);
+/** `id` dropped at a cell. The rest make room from where they were in `base`, so dragging back undoes everything. */
+export function move(base: Slot[], id: string, x: number, y: number, cols: number): Slot[] {
+  const from = base.find(s => s.id === id);
+  if (!from) return base;
+  const to = { ...from, x: clamp(x, 0, cols - from.w), y: clamp(y, 0, rowsOf(base)) };
+  let others = reading(base.filter(s => s.id !== id));
+  // Sideways over a neighbor of the same row: they trade places once half of it is covered.
+  const right = to.x > from.x;
+  const swap = to.y === from.y && to.x !== from.x && others.find(o => o.y === from.y && o.x > from.x === right
+    && Math.min(to.x + to.w, o.x + o.w) - Math.max(to.x, o.x) >= o.w / 2);
+  if (swap) {
+    to.x = right ? swap.x + swap.w - to.w : swap.x;
+    others = others.map(o => o === swap ? { ...o, x: right ? from.x : from.x + from.w - o.w } : o);
+  }
+  // Which widgets of its columns stay above it: moving down, the ones whose middle its bottom edge has passed.
+  const above = (o: Slot) => sameColumns(o, to) && (to.y > from.y && o.y >= from.y + from.h ? to.y + to.h >= o.y + o.h / 2 : to.y > o.y + o.h / 2);
+  const at = others.findLastIndex(above) + 1;
+  return settle([...others.slice(0, at), to, ...others.slice(at)]);
+}
 
-export const resize = (layout: Slot[], id: string, span: number): Slot[] =>
-  layout.map(s => s.id === id ? { ...s, span: Math.max(MIN, Math.min(MAX, Math.round(span))) } : s);
+/** One step with the arrow keys: the nearest cell in that direction that changes something. */
+export function step(base: Slot[], id: string, dx: number, dy: number, cols: number): Slot[] {
+  const s = base.find(o => o.id === id)!;
+  for (let i = 1; i <= Math.max(cols, rowsOf(base)); i++) {
+    const next = move(base, id, s.x + dx * i, s.y + dy * i, cols);
+    const now = next.find(o => o.id === id)!;
+    if (dx ? (now.x - s.x) * dx > 0 : (now.y - s.y) * dy > 0) return next;
+  }
+  return base;
+}
+
+/** A new size. It keeps its place, moving left only when it would not fit; the ones in the way go below. */
+export function resize(base: Slot[], id: string, w: number, h: number, cols: number): Slot[] {
+  const s = base.find(o => o.id === id);
+  if (!s) return base;
+  const [minW, minH] = widgetDef(id).min;
+  const width = clamp(w, minW, cols);
+  const next = { ...s, w: width, h: clamp(h, minH, MAX_ROWS), x: Math.min(s.x, cols - width) };
+  return settle(reading(settle(reading(base.filter(o => o.id !== id)), [next])));
+}
+
+/** `next` holds only the slots on screen; the rest of `all` stays as it was. */
+export const merge = (all: Slot[], next: Slot[]): Slot[] => all.map(s => next.find(n => n.id === s.id) ?? s);
+
+export function toggle(layout: Layout, id: string): Layout {
+  const flip = (slots: Slot[]) => slots.map(s => s.id === id ? { ...s, hidden: !s.hidden } : s);
+  return { wide: flip(layout.wide), narrow: layout.narrow && flip(layout.narrow) };
+}
+
+/** The wide arrangement refitted to the narrow grid: same order, thirds and halves become halves, the rest full width.
+ *  A widget left with an empty side takes the whole row. */
+export function narrowed(wide: Slot[]): Slot[] {
+  const order = reading(wide).map(s => ({ ...s, w: s.w === 1 ? 1 : s.w <= 3 ? 2 : NARROW }));
+  const shown = pack(order.filter(s => !s.hidden), NARROW);
+  const full = shown.map(s => {
+    const row = { ...s, x: 0, w: NARROW };
+    return s.w === 2 && !shown.some(o => o !== s && hits(o, row)) ? row : s;
+  });
+  const bottom = rowsOf(full);
+  return [...full, ...pack(order.filter(s => s.hidden), NARROW).map(s => ({ ...s, y: s.y + bottom }))];
+}
+
+function cleaned(saved: unknown, cols: number): Slot[] {
+  const seen = new Set<string>();
+  const int = (v: unknown, min: number, max: number, otherwise: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max ? v as number : otherwise;
+  const kept: Slot[] = [];
+  for (const s of Array.isArray(saved) ? saved : []) {
+    const def = WIDGETS.find(w => w.id === s?.id);
+    if (!def || seen.has(def.id)) continue;
+    seen.add(def.id);
+    const w = int(s.w, def.min[0], cols, Math.min(def.size[0], cols));
+    kept.push({ id: def.id, hidden: !!s.hidden, w, h: int(s.h, def.min[1], MAX_ROWS, def.size[1]), x: int(s.x, 0, cols - w, 0), y: int(s.y, 0, 999, 999) });
+  }
+  // Widgets added in later versions go at the bottom.
+  const missing = WIDGETS.filter(w => !seen.has(w.id)).map(d => ({ id: d.id, hidden: !!d.hidden, x: 0, y: 0, w: Math.min(d.size[0], cols), h: d.size[1] }));
+  const bottom = Math.max(0, ...kept.filter(s => s.y < 999).map(s => s.y + s.h));
+  return [...kept, ...pack(missing, cols).map(s => ({ ...s, y: s.y + bottom }))];
+}
+
+/** A saved layout, cleaned up. Up to 0.19 it was a list of { id, hidden, span } in order. */
+export function readLayout(saved: string | null): Layout {
+  let v: any = null;
+  try { v = JSON.parse(saved ?? "null"); } catch { /* default */ }
+  if (Array.isArray(v)) {
+    const slots = cleaned(v.map(s => s && { id: s.id, hidden: s.hidden, w: s.span }), WIDE);
+    return { wide: pack(slots.sort((a, b) => +a.hidden - +b.hidden), WIDE), narrow: null };
+  }
+  return { wide: cleaned(v?.wide, WIDE), narrow: Array.isArray(v?.narrow) ? cleaned(v.narrow, NARROW) : null };
+}

@@ -10,6 +10,7 @@ pub struct ToolError(pub String);
 pub struct ToolSpec { pub name: &'static str, pub description: &'static str, pub input_schema: Value, pub read_only: bool, pub destructive: bool }
 mod extra;
 mod prefs;
+mod widgets;
 fn schema(properties: Value, required: &[&str]) -> Value { json!({"type":"object","properties":properties,"required":required}) }
 fn spec(name: &'static str, description: &'static str, properties: Value, required: &[&str], read_only: bool, destructive: bool) -> ToolSpec {
     let mut properties = properties;
@@ -64,6 +65,7 @@ pub fn specs() -> Vec<ToolSpec> {
     ];
     tools.extend(extra::specs());
     tools.extend(prefs::specs());
+    tools.extend(widgets::specs());
     tools
 }
 /// The `perfil` argument, `personal` when omitted.

@@ -11,6 +11,8 @@ mod records;
 mod entries;
 pub use entries::{EntryFilter, EntryRow};
 mod payees;
+pub(crate) use payees::normalize;
+mod widgets;
 mod schema;
 mod swiftdata;
 mod actual;

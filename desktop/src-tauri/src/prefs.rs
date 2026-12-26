@@ -35,7 +35,7 @@ impl AppState {
     fn reload(&self, settings: &mut Settings) {
         if let Some(Ok(disk)) = self.settings_path.as_deref().map(crate::settings::load) { *settings = disk; }
     }
-    fn active(&self) -> Result<String, String> { self.profile.lock().map(|p| p.clone()).map_err(|e| e.to_string()) }
+    pub(crate) fn active(&self) -> Result<String, String> { self.profile.lock().map(|p| p.clone()).map_err(|e| e.to_string()) }
 }
 
 #[tauri::command(async)]

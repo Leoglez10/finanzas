@@ -44,7 +44,8 @@ to the bank's brand and, when you can, its logo downloaded to a local file passe
 Purchases in months go to save_installment after recording the full purchase with add_transaction. \
 For a purchase, payee is the store (Amazon), product what was bought in a few words, shop where (amazon, mercadolibre, online or physical), \
 categoryId follows the product and not the store, and notes only something else worth remembering. Look for the same amount around that \
-date first, so nothing is recorded twice. If the paying account is not known, ask.")
+date first, so nothing is recorded twice. If the paying account is not known, ask. \
+When the user wants to see something on the home screen, make it there with save_widget instead of only answering.")
     }
 
     async fn list_tools(&self, _: Option<PaginatedRequestParams>, context: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {

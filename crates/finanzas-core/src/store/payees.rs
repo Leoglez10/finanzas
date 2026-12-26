@@ -2,7 +2,7 @@ use super::Store;
 use crate::models::{Id, Payee};
 use rusqlite::{OptionalExtension, Result};
 
-pub(super) fn normalize(text: &str) -> String {
+pub(crate) fn normalize(text: &str) -> String {
     text.trim().to_lowercase().chars().map(|c| match c {
         'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' | 'ü' => 'u', 'ñ' => 'n',
         _ => c,

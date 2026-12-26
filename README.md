@@ -292,6 +292,7 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `get_calendar` | Card cuts and due days, loan payments, scheduled movements and what family members pay in a month |
 | `list_logos` / `set_logo` | Image of a merchant or subscription, from an https link or a local file (SVG preferred) |
 | `export_csv` | All movements as CSV |
+| `get_dashboard` / `save_widget` / `delete_widget` / `arrange_dashboard` | Resumen: make widgets from a definition (source, filters, grouping, component, goal, look), delete them, and reorder, resize or hide any |
 
 ## Import
 

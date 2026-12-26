@@ -7,6 +7,7 @@
   import { opens, showSchedule, showUpcoming } from "../lib/details";
   import { openPayment, pay } from "../lib/payments.svelte";
   import { remember, toast } from "../lib/undo.svelte";
+  import { off } from "../lib/views.svelte";
   import Icon from "../components/Icon.svelte";
   import Merchant from "../components/Merchant.svelte";
   import { markOf } from "../lib/marks";
@@ -84,7 +85,7 @@
       <p class="title"><button class="edit-name" title="Ver el pago" aria-haspopup="dialog">{u.name}</button></p>
       <p class="meta">{#if u.accountId !== null}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${u.accountId}`)}>{u.account}</button>{:else}Sin cuenta{/if} · {#if u.overdue}<span class="chip bad">Vencido hace {-n} d</span>{:else if n === 0}<span class="chip warn">Hoy</span>{:else}en {n} días{/if}{#if u.autoPost}{" · se registra solo"}{/if}</p>
     </div>
-    <div style="display:grid;justify-items:end;gap:2px">
+    <div class="sum" style="display:grid;justify-items:end;gap:2px">
       <b class="num" class:pos={u.amount > 0}>{money(u.amount, true)}</b>
       {#if u.projectedBalance !== null}<small class="muted num" class:neg={u.projectedBalance < 0}>Saldo: {money(u.projectedBalance)}</small>{/if}
     </div>
@@ -108,17 +109,19 @@
 </Topbar>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
-<section class="kpis">
+<section class="kpis" hidden={off("totales")}>
   <Kpi tone="bad" label="Vencido" cents={-sum(overdue.filter(u => u.amount < 0))} note="{overdue.length} pago{overdue.length === 1 ? '' : 's'}"
     onclick={overdue.length ? () => scrollTo("vencidos") : undefined} hint="Ver los pagos vencidos" />
   <Kpi tone="warn" label="Por pagar en 30 días" cents={-sum(items.filter(u => u.amount < 0))} onclick={() => scrollTo("esta-semana")} hint="Ver lo que viene" />
   <Kpi tone="ok" label="Saldo proyectado a fin de mes" cents={endOfMonth} />
 </section>
-{#if overdue.length}{@render section("Vencidos", overdue, "")}{/if}
-{@render section("Esta semana", week, "Nada esta semana.")}
-{@render section("Más adelante", later, "Nada más en los próximos 30 días.")}
+<div class="layout">
+  {#if overdue.length}{@render section("Vencidos", overdue, "")}{/if}
+  {@render section("Esta semana", week, "Nada esta semana.")}
+  {@render section("Más adelante", later, "Nada más en los próximos 30 días.")}
+</div>
 
-<article class="card">
+<article class="card" hidden={off("programados")}>
   <div class="card-h"><h2>Pagos programados</h2>{#if app.settings?.enabled}<span class="chip brand"><Icon name="bell" />Te pregunto desde {app.settings.days} días antes</span>{/if}</div>
   <div class="list">
     {#each schedules as v (v.schedule.id)}

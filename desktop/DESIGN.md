@@ -35,6 +35,16 @@ are migrated screen by screen (see `odd/tasks/redesign-no-slop.md`).
 - Amounts and small numeric captions use `--font-mono` with tabular numbers.
 - Sentence case everywhere. No ALL-CAPS tracked labels.
 
+## Views
+
+- Every tab except Resumen (it has its own widget editor) offers three layouts through
+  the Vista button. They are declared in `src/lib/views.ts` and arranged in
+  `src/styles/views.css`; the first one is the original and stays the default.
+- A view rearranges the same markup, so every control keeps working in all of them.
+  A new section the user may want to hide gets an entry in `sections` and `hidden={off("id")}`.
+- Lay out by the space available (`minmax(min(100%, …))`, flex-wrap, `@container`), not by
+  the window. `qa/vistas.js` walks every view and fails when something spills sideways.
+
 ## Banned
 
 - Glass / `backdrop-filter` blur.

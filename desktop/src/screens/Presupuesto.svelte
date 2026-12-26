@@ -3,6 +3,7 @@
   import { app, go, refresh } from "../lib/app.svelte";
   import { categoryColor, money, monthKey, monthTitle, shiftMonth, monthDate } from "../lib/format";
   import { remember, toast } from "../lib/undo.svelte";
+  import { off, viewIs } from "../lib/views.svelte";
   import Icon from "../components/Icon.svelte";
   import Money from "../components/Money.svelte";
   import Topbar from "../components/Topbar.svelte";
@@ -25,6 +26,9 @@
   let incomeGroups = $derived(view?.groups.filter(g => g.isIncome && visible(g).length) ?? []);
   let rows = $derived(expenseGroups.flatMap(visible));
   let spent = $derived(sum(rows, spentOn));
+  // "Por gasto" drops the groups: one list, what took the most money first.
+  let shown = $derived(viewIs("gasto") && rows.length
+    ? [{ id: 0, name: "De mayor a menor gasto", categories: rows.toSorted((a, b) => spentOn(b) - spentOn(a) || b.budgeted - a.budgeted) }] : expenseGroups);
   let uncovered = $derived(rows.filter(c => c.available < 0).map(c => ({ id: c.id, before: c.budgeted, after: c.budgeted - c.available })));
   let missing = $derived(sum(rows, c => Math.max(0, -c.available)));
   // How much of this month's money already has a category.
@@ -90,7 +94,7 @@
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if view}
-  <article class="card hero">
+  <article class="card hero" hidden={off("totales")}>
     <div class="top">
       <div>
         <p class="label">{view.toBudget >= 0 ? "Disponible para asignar" : "Asignaste de más"}</p>
@@ -111,12 +115,12 @@
     {/if}
   </article>
 
-  <article class="card">
+  <article class="card budget">
     <div class="card-h"><h2>Categorías</h2><p class="muted hint">También puedes escribir <b>+100</b>, <b>-50</b> o <b>550*2</b>. Enter guarda y pasa a la siguiente.</p></div>
     <div class="budget-row head"><span>Categoría</span><span class="hide-narrow">Progreso</span><span class="r">Asignado</span><span class="r hide-narrow">Gastado</span><span class="r">Disponible</span></div>
-    {#each expenseGroups as g (g.id)}
+    {#each shown as g (g.id)}
       {@const list = visible(g)}
-      <div class="budget-row group"><span>{g.name}</span><span class="hide-narrow"></span><span class="r num">{money(sum(list, c => c.budgeted))}</span><span class="r num hide-narrow">{money(sum(list, spentOn))}</span><span class="r num">{money(sum(list, c => c.available))}</span></div>
+      <div class="budget-row group"><span>{g.name}</span><span class="hide-narrow progress-gap"></span><span class="r num" data-label="Asignado">{money(sum(list, c => c.budgeted))}</span><span class="r num hide-narrow" data-label="Gastado">{money(sum(list, spentOn))}</span><span class="r num" data-label="Disponible">{money(sum(list, c => c.available))}</span></div>
       {#each list as c (c.id)}
         <div class="budget-row" class:idle={idle(c)} style="--c:{categoryColor(c.id)}">
           <span class="name"><i></i><button class="text-link" title="Ver sus movimientos de este mes" onclick={() => go(`movimientos?mes=${month}&categoria=${c.id}`)}>{c.name}</button></span>
@@ -127,11 +131,11 @@
               <span class="state"><span class="chip {tone}">{label}</span>{#if c.available < 0}<button class="link" aria-label="Cubrir {money(-c.available)} de {c.name}" onclick={() => apply([{ id: c.id, before: c.budgeted, after: c.budgeted - c.available }], `${c.name}: cubriste ${money(-c.available)}`)}>Cubrir {money(-c.available)}</button>{/if}</span>
             {/if}
           </span>
-          {#key c.budgeted}
+          <div data-label="Asignado">{#key c.budgeted}
             <input class="input num" value={shownIn(c)} placeholder="0.00" inputmode="decimal" aria-label="Asignado a {c.name}" onfocus={e => e.currentTarget.select()} onkeydown={e => keys(e, c)} onchange={e => assign(c, e.currentTarget)} />
-          {/key}
-          <span class="num r hide-narrow" class:muted={!c.activity}>{money(spentOn(c))}</span>
-          <b class="num r" class:neg={c.available < 0} class:pos={c.available > 0} class:muted={!c.available}>{money(c.available)}</b>
+          {/key}</div>
+          <span class="num r hide-narrow" data-label="Gastado" class:muted={!c.activity}>{money(spentOn(c))}</span>
+          <b class="num r" data-label="Disponible" class:neg={c.available < 0} class:pos={c.available > 0} class:muted={!c.available}>{money(c.available)}</b>
         </div>
       {/each}
     {:else}
@@ -140,7 +144,7 @@
   </article>
 
   {#if incomeGroups.length || view.uncategorizedIncome}
-    <article class="card">
+    <article class="card" hidden={off("ingresos")}>
       <div class="card-h"><h2>Ingresos</h2><b class="num pos total">{money(view.income)}</b></div>
       <div class="list">
         {#each incomeGroups.flatMap(visible).filter(c => c.activity) as c (c.id)}

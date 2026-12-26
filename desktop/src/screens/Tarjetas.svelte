@@ -9,6 +9,7 @@
   import { duplicateCard, validateFamilyAlias } from "../lib/family";
   import { money } from "../lib/format";
   import { remember, toast } from "../lib/undo.svelte";
+  import { off } from "../lib/views.svelte";
   import AccountBadge from "../components/AccountBadge.svelte";
   import Icon from "../components/Icon.svelte";
   import Merchant from "../components/Merchant.svelte";
@@ -179,6 +180,7 @@
 {:else if !card}
   <article class="card"><p class="muted">Aún no hay tarjetas. Agrega una tuya o la de un familiar para ver qué se cobra en ella.</p></article>
 {:else}
+  <div class="layout"><div class="part slim">
   {#if plastics.length}
     <ul class="deck" aria-label="Tarjetas">
       {#each plastics as item (item.key)}
@@ -219,6 +221,7 @@
     </p>
   {/if}
 
+  </div><div class="part wide">
   <header class="detail-h">
     <h2>{cardLabel(card.name, card.lastFour)}</h2>
     {#if card.account}
@@ -262,11 +265,12 @@
     </section>
   {/snippet}
 
-  {@render section("Suscripciones", "repeat", subscriptions, "Ninguna suscripción se cobra aquí.")}
-  {#if plans.length}
+  {#if !off("suscripciones")}{@render section("Suscripciones", "repeat", subscriptions, "Ninguna suscripción se cobra aquí.")}{/if}
+  {#if plans.length && !off("meses")}
     {@render section("Compras a meses", "cal", plans.map(p => ({ id: p.installment.id, name: p.installment.name, meta: `Faltan ${p.left} de ${p.installment.months}`, amount: p.monthly })), "")}
   {/if}
-  {@render section("Cargos", "card", charges, "Todavía no hay cargos aquí.")}
+  {#if !off("cargos")}{@render section("Cargos", "card", charges, "Todavía no hay cargos aquí.")}{/if}
+  </div></div>
 {/if}
 
 <dialog bind:this={dialog} aria-labelledby="card-form-title" onclose={closed}>
@@ -300,6 +304,12 @@
   .leather::after { content: ""; position: absolute; right: -1px; top: 50%; translate: 0 -50%; width: 26px; height: 34px; border-radius: 12px 0 0 12px; background: radial-gradient(circle at 45% 50%, var(--surface) 0 5px, var(--c) 6px); }
   .plastic[aria-pressed="true"], .leather[aria-pressed="true"] { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
   .plastic:focus-visible, .leather:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  /* Lista and Lado a lado: each card is one line, so many fit without scrolling. */
+  :global(:is([data-view="lista"], [data-view="lado"])) .deck { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  :global(:is([data-view="lista"], [data-view="lado"])) :is(.plastic, .leather) { aspect-ratio: auto; flex-flow: row wrap; align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-3); border-radius: var(--r-control); }
+  :global(:is([data-view="lista"], [data-view="lado"])) .leather:is(::before, ::after) { content: none; }
+  :global(:is([data-view="lista"], [data-view="lado"])) .top { flex: 1 1 200px; flex-direction: row-reverse; justify-content: flex-end; align-items: center; }
+  :global(:is([data-view="lista"], [data-view="lado"])) :is(.digits, .cash) { font-size: var(--text-md); }
   .cash { font-size: var(--text-xl); }
   .hint { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; }
   .group { font-size: var(--text-md); color: var(--muted); margin: 0 4px -8px; }

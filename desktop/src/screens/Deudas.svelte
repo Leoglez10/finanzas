@@ -8,6 +8,7 @@
   import { cardLabel } from "../lib/card-number";
   import { money, parseDay } from "../lib/format";
   import { remember, toast } from "../lib/undo.svelte";
+  import { off, viewIs } from "../lib/views.svelte";
   import Icon from "../components/Icon.svelte";
   import AccountBadge from "../components/AccountBadge.svelte";
   import Kpi from "../components/Kpi.svelte";
@@ -52,7 +53,7 @@
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if view}
-  <section class="kpis">
+  <section class="kpis" hidden={off("totales")}>
     <Kpi tone="bad" label="Debes en total" cents={view.total} note="{view.debts.length} deuda{view.debts.length === 1 ? '' : 's'}" />
     {#if withStatement}<Kpi tone="warn" label="Para no pagar intereses" cents={toPay} note="Suma de este corte" />
     {:else}<Kpi tone="warn" label="Para no pagar intereses" value="—" note="Agrega el día de corte de una tarjeta para verlo" />{/if}
@@ -61,7 +62,7 @@
   </section>
 
   {#if tips.length}
-    <article class="card">
+    <article class="card" hidden={off("consejos")}>
       <div class="card-h"><h2>Qué te recomiendo</h2></div>
       <ul class="tips">{#each tips as t, i (i)}<li><span class="chip {t.tone}"><Icon name={t.tone === "bad" ? "alert" : t.tone === "ok" ? "check" : "bolt"} /></span>{t.text}</li>{/each}</ul>
     </article>
@@ -71,8 +72,30 @@
     <article class="card"><p class="muted">No tienes deudas. Si tienes una tarjeta de crédito, agrégala para llevar su límite, cortes y compras a meses.</p></article>
   {/if}
 
-  {#if cards.length}
+  {#if viewIs("tabla") && view.debts.length}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrollable region must be keyboard-focusable to scroll) -->
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Comparar deudas">
+      <table class="debts">
+        <thead><tr><th>Deuda</th><th class="r">Debes</th><th class="r">Límite</th><th class="r">Usado</th><th class="r">Sin intereses paga</th><th class="r">Mínimo</th><th>Pagar antes del</th><th><span class="sr">Acciones</span></th></tr></thead>
+        <tbody>
+          {#each [...cards, ...(off("otras") ? [] : others)].sort((a, b) => b.debt - a.debt) as d (d.accountId)}
+            <tr>
+              <td><button class="name" onclick={() => go(`cuenta-${d.accountId}`)}><AccountBadge account={look(d.accountId)} size={22} />{cardLabel(d.name, d.terms?.lastFour)}</button></td>
+              <td class="r amt">{money(d.debt)}</td>
+              <td class="r amt">{d.terms?.creditLimit ? money(d.terms.creditLimit) : "–"}</td>
+              <td class="r amt">{d.utilization !== null && d.terms?.creditLimit ? `${Math.round(d.utilization * 100)}%` : "–"}</td>
+              <td class="r amt">{d.toAvoidInterest !== null ? money(d.toAvoidInterest) : "–"}</td>
+              <td class="r amt">{d.minimum !== null ? money(d.minimum) : "–"}</td>
+              <td>{#if d.dueDate}<span class="chip" class:bad={d.overdue}>{date(d.dueDate)}</span>{:else}–{/if}</td>
+              <td class="r"><button class="btn icon sm ghost" title="Tasa, corte, pago y límite" aria-label="Datos de {d.name}" onclick={() => openCard(d)}><Icon name="edit" /></button></td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {:else if cards.length}
     {@render group("Tarjetas de crédito", sum(cards))}
+    <div class="layout cards">
     {#each cards as d (d.accountId)}
       {@const pct = Math.min(100, Math.round((d.utilization ?? 0) * 100))}
       {@const displayName = cardLabel(d.name, d.terms?.lastFour)}
@@ -119,9 +142,10 @@
         </div>
       </article>
     {/each}
+    </div>
   {/if}
 
-  {#if others.length}
+  {#if others.length && !off("otras") && !viewIs("tabla")}
     {@render group("Otras deudas", sum(others))}
     <article class="card">
       <div class="list">
@@ -149,11 +173,16 @@
   .name { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
   .name:hover { color: var(--brand); }
   .name:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: var(--r-control); }
-  .debt { display: grid; gap: 10px; }
+  .debts :is(th, td) { white-space: nowrap; }
+  :global([data-view="cuadros"]) .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--tile), 300px)), 1fr)); gap: var(--space-4); align-items: start; }
+  :global([data-view="cuadros"]) .debt-h { flex-wrap: wrap; }
+  :global([data-view="cuadros"]) .plans .row { flex-wrap: wrap; }
+  :global([data-view="cuadros"]) .plans .row .grow { flex: 1 1 100%; }
+  .debt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .debt-h { display: flex; align-items: center; gap: 10px; }
   .debt-h .name { font-size: var(--text-lg); margin-right: auto; }
   .terms { margin: var(--space-1) 0 0; font-size: var(--text-sm); }
-  .terms .link { color: var(--muted); font-family: var(--font-mono); }
+  .terms .link { text-align: left; color: var(--muted); font-family: var(--font-mono); }
   .owed { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
   .owed b { font-size: var(--text-xl); }
   .small { font-size: var(--text-md); margin: 0; }
@@ -161,7 +190,7 @@
   .callout.bad { background: var(--expense-soft); color: var(--expense); }
   .callout.ok { background: var(--income-soft); color: var(--income); }
   .note { margin: 0; padding: 10px 12px; border-radius: var(--r-panel); background: var(--brand-soft); color: var(--brand); font-size: var(--text-md); }
-  .plans { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .plans { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; border-top: 1px solid var(--border); padding-top: 10px; }
   .plans-h { display: flex; justify-content: space-between; align-items: center; }
   .plans h3 { font-size: var(--text-md); margin: 0; }
 </style>

@@ -4,9 +4,10 @@
   import { app, refresh } from "../lib/app.svelte";
   import { openWish } from "../lib/dialogs.svelte";
   import { showMenu } from "../lib/contextmenu";
-  import { isoDay, money, parseDay } from "../lib/format";
+  import { money, monthKey, monthTitle, parseDay } from "../lib/format";
   import { parseCents } from "../lib/quick-parse";
   import { remember, toast } from "../lib/undo.svelte";
+  import { off, viewIs } from "../lib/views.svelte";
   import { kindOf, planText, runningTotal } from "../lib/goals";
   import Icon from "../components/Icon.svelte";
   import Kpi from "../components/Kpi.svelte";
@@ -25,6 +26,10 @@
   });
   let categoryName = (id: number | null) => groups.flatMap(g => g.categories).find(c => c.id === id)?.name ?? "Sin categoría";
   let active = $derived(views.filter(v => !v.wish.archived));
+  // "Por fecha": one block per month, the nearest first and the goals without a date at the end.
+  const monthOf = (v: api.WishView) => v.wish.targetDate ? monthTitle(monthKey(parseDay(v.wish.targetDate))) : "Sin fecha";
+  let blocks = $derived<[string, api.WishView[]][]>(viewIs("fecha")
+    ? [...Map.groupBy(views.toSorted((a, b) => (a.wish.targetDate ?? "9").localeCompare(b.wish.targetDate ?? "9")), monthOf)] : [["", views]]);
   const STATUS: Record<string, [string, string]> = {
     affordable: ["brand", "Cabe en tu presupuesto y saldo"],
     budget_shortfall: ["warn", "Falta presupuesto"],
@@ -86,7 +91,7 @@
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if !showArchived}
-  <section class="kpis">
+  <section class="kpis" hidden={off("totales")}>
     <Kpi tone="violet" label="Total de metas" cents={active.reduce((s, v) => s + v.wish.price, 0)} note="{active.length} meta{active.length === 1 ? '' : 's'}" />
     <Kpi label="Ya apartado" cents={active.reduce((s, v) => s + v.wish.reserved, 0)} />
     <Kpi label="Aparta este mes" cents={active.reduce((s, v) => s + (v.plan && !v.plan.overdue ? v.plan.monthly : 0), 0)} note="Según las fechas de tus metas" />
@@ -95,7 +100,9 @@
 {/if}
 
 <section class="wishes">
-  {#each views as v (v.wish.id)}
+  {#each blocks as [title, list] (title)}
+  {#if title}<h2 class="when">{title}</h2>{/if}
+  {#each list as v (v.wish.id)}
     {@const w = v.wish}{@const k = kindOf(w.kind)}{@const pct = Math.min(100, (w.reserved + w.paid) / w.price * 100)}{@const [tone, text] = verdict(v)}
     <article class="card wish" oncontextmenu={e => showMenu(e, [["Editar…", () => openWish(w, v.items)], null, !w.archived && ["Archivar", () => archive(w)]])}>
       <div class="wish-top"><div class="ic violet" title={k.label}><Icon name={k.icon} /></div>
@@ -152,12 +159,14 @@
       {/if}
     </article>
   {/each}
+  {/each}
   {#if !showArchived}
     <button class="card empty-add" onclick={() => openWish()}><Icon name="plus" /><b>Agregar una meta</b><span style="font-size: var(--text-md)">Una compra, un viaje, una experiencia o un fondo</span></button>
   {:else if !views.length}<p class="muted">No tienes metas archivadas.</p>{/if}
 </section>
 
 <style>
+  .when { grid-column: 1 / -1; font-size: var(--text-lg); }
   .plan { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--text-md); font-weight: 550; color: var(--brand); }
   .plan.late { color: var(--expense); }
   .items { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--text-md); }

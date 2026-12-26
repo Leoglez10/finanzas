@@ -12,6 +12,7 @@
   import { rangeOfParams, inRange, type Range } from "../lib/period";
   import { norm, parseCents } from "../lib/quick-parse";
   import { remember, toast } from "../lib/undo.svelte";
+  import { off, viewIs } from "../lib/views.svelte";
   import Icon from "../components/Icon.svelte";
   import Merchant from "../components/Merchant.svelte";
   import CategoryPicker from "../components/CategoryPicker.svelte";
@@ -60,7 +61,12 @@
       (!categoryFilter || r.categoryId === categoryFilter) &&
       (!q || norm([r.payeeName, r.product, r.categoryName, r.notes, r.accountName].join(" ")).includes(q)));
   });
-  let days = $derived(Map.groupBy(visible, r => r.date));
+  let byCategory = $derived(viewIs("categorias"));
+  const categoryOf = (r: api.EntryRow) => r.categoryName ?? (r.transferAccountId ? "Transferencias" : "Sin categoría");
+  // One block of rows per day, or per category with the largest totals first.
+  let blocks = $derived(byCategory
+    ? [...Map.groupBy(visible, categoryOf)].sort((a, b) => Math.abs(dayTotal(b[1])) - Math.abs(dayTotal(a[1])))
+    : [...Map.groupBy(visible, r => r.date)]);
   // Across all accounts a transfer is money that neither came in nor left.
   let moved = $derived(accountId ? visible : visible.filter(r => !r.transferAccountId));
   const label = (r: api.EntryRow) => r.transferAccount ? `${r.amount < 0 ? "A" : "De"} ${r.transferAccount}` : r.payeeName ?? "Sin comercio";
@@ -145,14 +151,14 @@
 </Topbar>
 {#if account && (accountKindOf === "loan" || accountKindOf === "investment")}<AssetPanel accountId={account.id} kind={accountKindOf} />{/if}
 
-<section class="kpis">
+<section class="kpis" hidden={off("totales")}>
   <Kpi label={account ? "Saldo de la cuenta" : "Saldo total"} cents={balance} onclick={() => kind = "todos"} hint="Ver todos los movimientos" />
   <Kpi tone="ok" label="Entradas" cents={inflow} onclick={() => kind = "ingresos"} hint="Ver solo las entradas" />
   <Kpi tone="bad" label="Salidas" cents={outflow} onclick={() => kind = "gastos"} hint="Ver solo las salidas" />
 </section>
 
 {#if pockets.length}
-  <article class="card" aria-label="Cajitas de esta cuenta">
+  <article class="card" aria-label="Cajitas de esta cuenta" hidden={off("cajitas")}>
     <div class="card-h"><h2>Guardado en cajitas · <span class="num">{money(pockets.reduce((s, p) => s + p.balance, 0))}</span></h2>
       <button class="link" onclick={() => go("apartados")}>Ver Apartados</button></div>
     <div class="list">
@@ -181,18 +187,18 @@
   <table>
     <caption id="ledger-cap" class="sr">Movimientos</caption>
     <thead><tr><th>Comercio</th><th>Categoría</th>{#if !accountId}<th class="hide-narrow">Cuenta</th>{/if}<th class="hide-narrow">Notas</th><th class="r">Monto</th><th class="r"><span class="sr">Acciones</span></th></tr></thead>
-    {#each days as [date, list] (date)}
+    {#each blocks as [key, list] (key)}
       <tbody>
-        <tr><th colspan={accountId ? 5 : 6} class="day" scope="rowgroup">{longDay(date)}<span class="num" class:pos={dayTotal(list) > 0}>{money(dayTotal(list), true)}</span></th></tr>
+        <tr><th colspan={accountId ? 5 : 6} class="day" scope="rowgroup">{byCategory ? `${key} · ${list.length}` : longDay(key)}<span class="num" class:pos={dayTotal(list) > 0}>{money(dayTotal(list), true)}</span></th></tr>
         {#each list as r (r.id)}
           <tr class="tx" use:opens={() => showEntry(r, app.today, r.wishId ? goalNames.get(r.wishId) : undefined)} oncontextmenu={e => showMenu(e, rowMenu(r))}>
-            <td><div class="who"><Merchant mark={entryMark(r)} /><div class="what"><b><button class="edit-name" title="Ver el movimiento" aria-haspopup="dialog">{label(r)}</button></b>{#if r.product}<small title={r.product}>{r.product}</small>{/if}</div>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
+            <td><div class="who"><Merchant mark={entryMark(r)} /><div class="what"><b><button class="edit-name" title="Ver el movimiento" aria-haspopup="dialog">{label(r)}</button></b>{#if r.product}<small title={r.product}>{r.product}</small>{/if}{#if byCategory}<small>{longDay(r.date)}</small>{/if}</div>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the cell is the edit control: Enter or double click) -->
             <td data-edit id="cell-{r.id}-category" tabindex="0" ondblclick={e => pickCategory(r, e.currentTarget)} onkeydown={e => cellKey(e, () => pickCategory(r, e.currentTarget))} title="Doble clic o Enter para cambiar">
               <span class="chip" style="--c:{categoryColor(r.categoryId)}"><span class="dot"></span>{r.categoryName ?? (r.transferAccountId ? "Transferencia" : "Sin categoría")}</span>
             </td>
             {#if !accountId}<td class="hide-narrow muted">{#if r.accountId !== null}<button class="text-link" title="Abrir la cuenta" onclick={() => go(`cuenta-${r.accountId}`)}>{r.accountName}</button>{/if}</td>{/if}
-            <td class="hide-narrow muted">{r.notes}</td>
+            <td class="hide-narrow muted note">{r.notes}</td>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the cell is the edit control: Enter or double click) -->
             <td class="r amt" class:pos={r.amount > 0} data-edit id="cell-{r.id}-amount" tabindex={isEditing(r.id, "amount") ? undefined : 0} ondblclick={() => startEdit(r.id, "amount")} onkeydown={e => cellKey(e, () => startEdit(r.id, "amount"))} title="Doble clic o Enter para editar">
               {#if editing?.id === r.id && editing?.field === "amount"}

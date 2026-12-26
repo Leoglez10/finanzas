@@ -46,6 +46,8 @@ Everything stays on your computer: no account, cloud or telemetry.
   or a hand-picked range): how much is left after scheduled payments and money set aside in cajitas (Gastado / Por pagar / Apartado / Libre), payments due,
   income and expenses against the same span before, spending by category and income vs expenses.
   **Personalizar** lets you drag widgets anywhere, resize them by column and hide them; the layout is saved per profile.
+  **Crear widget** makes your own, with a live preview: pick the data, filters, grouping, one of nine ways to draw it, a goal,
+  colors and size. Or ask your AI agent for it in your own words.
   Widgets include budget, recent movements, balance per account and goals. Every chart column and category opens its movements.
   A **Primeros pasos** checklist guides a new database.
 - **Movimientos** — all accounts or one, grouped by day, with search, type, category and period filters
@@ -292,6 +294,7 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `get_calendar` | Card cuts and due days, loan payments, scheduled movements and what family members pay in a month |
 | `list_logos` / `set_logo` | Image of a merchant or subscription, from an https link or a local file (SVG preferred) |
 | `export_csv` | All movements as CSV |
+| `get_dashboard` / `save_widget` / `delete_widget` / `arrange_dashboard` | Resumen: make widgets from a definition (source, filters, grouping, component, goal, look), delete them, and reorder, resize or hide any |
 
 ## Import
 

@@ -9,6 +9,7 @@
   import { app, refresh, start } from "./lib/app.svelte";
   import { COMMANDS, runCommand } from "./lib/commands.svelte";
   import { comboOf, isMac } from "./lib/keys";
+  import { currentPref } from "./lib/views.svelte";
   import { openEntry, openImport } from "./lib/dialogs.svelte";
   import ImportDialog from "./components/ImportDialog.svelte";
   import AccountDialog from "./components/AccountDialog.svelte";
@@ -38,6 +39,7 @@
   import AccountStyleDialog from "./components/AccountStyleDialog.svelte";
   import AgentNotice from "./components/AgentNotice.svelte";
   import LogoDialog from "./components/LogoDialog.svelte";
+  import WidgetDialog from "./components/WidgetDialog.svelte";
   import InstallmentDialog from "./components/InstallmentDialog.svelte";
 
   // The quick-capture window loads this same page at #quick and shows only that.
@@ -74,6 +76,7 @@
     return () => { removeEventListener("focus", back); offs.forEach(off => void off.then(f => f())); };
   });
   let screen = $derived(app.route.split(/[/?]/)[0]);
+  let pref = $derived(currentPref());
 
   // Menu accelerators do not reach Windows and Linux while the webview has focus, so Ctrl
   // shortcuts run from here there; on Mac the native menu owns them.
@@ -101,7 +104,7 @@
   <div class="app">
     <Sidebar />
     <main class="main" id="main" tabindex="-1">
-      <div class="page">
+      <div class="page" data-view={pref?.view} data-size={pref?.size} data-compact={pref?.compact || undefined}>
         {#if !app.version}
           <p class="muted">Cargando…</p>
         {:else if screen === "resumen"}
@@ -149,6 +152,7 @@
   <CardDialog />
   <AccountStyleDialog />
   <LogoDialog />
+  <WidgetDialog />
   <InstallmentDialog />
   {#if dropping}<div class="drop"><div><Icon name="upload" />Suelta tu CSV, Excel o PDF para importarlo<small style="font-weight:400;font-size: var(--text-md);opacity:.85">Verás una vista previa antes de guardar</small></div></div>{/if}
   <AgentNotice />

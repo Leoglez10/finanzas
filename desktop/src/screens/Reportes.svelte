@@ -3,6 +3,7 @@
   import { app, go } from "../lib/app.svelte";
   import { isoDay, money, parseDay } from "../lib/format";
   import { toast } from "../lib/undo.svelte";
+  import { off, viewIs } from "../lib/views.svelte";
   import Icon from "../components/Icon.svelte";
   import Kpi from "../components/Kpi.svelte";
   import NetWorthChart from "../components/NetWorthChart.svelte";
@@ -16,6 +17,9 @@
   });
   let top = $derived(Math.max(1, ...(data?.months ?? []).flatMap(m => [m.income, m.spending])));
   let categoryTop = $derived(Math.max(1, ...(data?.categories ?? []).map(c => c.current + c.covered)));
+  // "Comparar": what changed the most first.
+  let changes = $derived((data?.categories ?? []).map(c => ({ name: c.name, now: c.current + c.covered, before: c.previous + c.previousCovered }))
+    .sort((a, b) => Math.abs(b.now - b.before) - Math.abs(a.now - a.before)));
   let now = $derived(data?.months.at(-1));
   let anyCovered = $derived((data?.months ?? []).some(m => m.covered > 0));
 
@@ -53,18 +57,18 @@
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if data && now}
   {#if anyCovered}
-    <section class="kpis">
+    <section class="kpis" hidden={off("totales")}>
       <Kpi label="Lo que cuesta tu vida" cents={now.spending + now.covered} note="Con lo que te cubren" />
       <Kpi label="Sale de tu bolsillo" cents={now.spending} />
       <Kpi label={`Cubierto por ${data.coveredBy.length === 1 ? data.coveredBy[0].name : "tu familia"}`} cents={now.covered}
         note={data.coveredBy.length > 1 ? data.coveredBy.map(c => `${c.name} ${money(c.amount)}`).join(" · ") : ""} />
     </section>
   {/if}
-  <article class="card">
+  {#if !off("patrimonio")}<article class="card">
     <div class="card-h"><h2>Patrimonio</h2><b class="num end">{money(days.at(-1)?.netWorth ?? now.netWorth)}</b></div>
     {#if days.length > 1}<NetWorthChart {days} {marked} />{/if}
-  </article>
-  <article class="card compare">
+  </article>{/if}
+  <article class="card compare" hidden={off("meses")}>
     <div class="card-h"><h2>Mes contra mes</h2></div>
     <table>
       <thead><tr><th>Mes</th><th class="bars"><span class="key in">Entradas</span> <span class="key out">Salidas</span></th><th class="r">Entradas</th><th class="r">Salidas</th><th class="r">Te quedó</th>{#if anyCovered}<th class="r">Cubierto</th>{/if}<th class="r">Patrimonio</th></tr></thead>
@@ -92,15 +96,26 @@
       </tbody>
     </table>
   </article>
-  <article class="card">
+  <div class="layout">
+  <article class="card compare" hidden={off("categorias")}>
     <div class="card-h"><h2>Por categoría</h2></div>
-    {#each data.categories as c (c.name)}
+    {#if viewIs("comparar") && data.categories.length}
+      <table>
+        <thead><tr><th>Categoría</th><th class="r">Mes anterior</th><th class="r">Este mes</th><th class="r">Diferencia</th></tr></thead>
+        <tbody>
+          {#each changes as c (c.name)}
+            <tr><th scope="row" class="wrap">{c.name}</th>{@render amount(c.before)}{@render amount(c.now)}
+              <td class="r num" class:neg={c.now > c.before} class:pos={c.now < c.before} class:zero={c.now === c.before}>{c.now === c.before ? "–" : money(c.now - c.before, true)}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else}{#each data.categories as c (c.name)}
       <div class="item"><div class="line"><span>{c.name}</span><b class="num">{money(c.current + c.covered)}</b></div>
         <div class="bar"><span style="width:{(c.current + c.covered) / categoryTop * 100}%"></span></div>
         <small class="muted num">Mes anterior {money(c.previous + c.previousCovered)}{c.covered ? ` · Te cubrieron ${money(c.covered)}` : ""}</small></div>
-    {:else}<p class="muted">Sin gastos en estos dos meses.</p>{/each}
+    {:else}<p class="muted">Sin gastos en estos dos meses.</p>{/each}{/if}
   </article>
-  <article class="card">
+  <article class="card" hidden={off("comercios")}>
     <div class="card-h"><h2>Por comercio</h2></div>
     <ul class="list">
       {#each data.payees.slice(0, 15) as p (p.name)}
@@ -108,6 +123,7 @@
       {:else}<li class="muted">Sin gastos este mes.</li>{/each}
     </ul>
   </article>
+  </div>
 {/if}
 
 <style>
@@ -115,7 +131,9 @@
   .compare { container-type: inline-size; }
   th, td { text-align: left; padding: var(--space-2); font-weight: 500; white-space: nowrap; }
   thead th { font-size: var(--text-sm); color: var(--muted); }
+  input[type="month"] { width: auto; min-height: 36px; }
   .r { text-align: right; }
+  .wrap { white-space: normal; overflow-wrap: anywhere; }
   tbody th { border-bottom: 1px solid var(--border); }
   tbody tr:last-child > * { border-bottom: 0; }
   tr.open { cursor: pointer; }

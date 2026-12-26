@@ -3,14 +3,16 @@
   import * as api from "../lib/api";
   import { app } from "../lib/app.svelte";
   import { isoDay, money, parseDay } from "../lib/format";
+  import { off, viewIs } from "../lib/views.svelte";
   import Icon from "../components/Icon.svelte";
   import Topbar from "../components/Topbar.svelte";
 
   let first = $state(new Date(app.today.getFullYear(), app.today.getMonth(), 1));
-  let events = $state<api.CalendarEvent[]>([]), error = $state("");
+  let all = $state<api.CalendarEvent[]>([]), error = $state("");
+  let events = $derived(all.filter(e => !(e.kind === "posted" && off("registrados")) && !(e.kind === "family" && off("familia"))));
   $effect(() => {
     void app.version;
-    api.monthCalendar(isoDay(first)).then(e => { events = e; error = ""; }).catch(e => error = String(e));
+    api.monthCalendar(isoDay(first)).then(e => { all = e; error = ""; }).catch(e => error = String(e));
   });
   const KIND = { cut: "Corte", payment: "Pago", charge: "Cargo", income: "Ingreso", posted: "Registrado", family: "Lo paga tu familia" } as const;
   const label = (e: api.CalendarEvent) => e.payer ? `Lo paga ${e.payer}` : e.estimated ? "Pago · estimado, aún no llega el corte" : KIND[e.kind];
@@ -64,7 +66,8 @@
 </Topbar>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
-<section class="card">
+<div class="layout">
+<div class="part wide"><section class="card" hidden={viewIs("agenda")}>
   <div class="grid" aria-hidden="true">{#each ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as d (d)}<small class="muted">{d}</small>{/each}</div>
   <ol class="grid">
     {#each { length: blanks } as _}<li class="blank" aria-hidden="true"></li>{/each}
@@ -80,15 +83,25 @@
       </li>
     {/each}
   </ol>
-</section>
-<section class="card">
+</section></div>
+<div class="part slim">{#if viewIs("agenda")}<section class="card">
+  {#each byDay as [date, list] (date)}
+    <div class="agenda" class:past={date < isoDay(app.today)}>
+      <h2><time datetime={date}>{parseDay(date).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" })}</time>{#if date === isoDay(app.today)}<span class="chip brand">Hoy</span>{/if}</h2>
+      <ul class="list">
+        {#each list as e}<li class="row"><div class="grow"><p class="title full">{e.name}</p><p class="meta">{label(e)}</p></div>{#if e.amount !== null}<b class="num" class:muted={e.kind === "family"}>{money(e.amount)}</b>{/if}</li>{/each}
+      </ul>
+    </div>
+  {:else}<p class="muted">Nada programado este mes.</p>{/each}
+</section>{:else}<section class="card">
   <div class="card-h"><h2>Este mes</h2></div>
   <ul class="list">
     {#each events as e}
       <li class="row"><span class="num muted">{parseDay(e.date).getDate()}</span><div class="grow"><p class="title">{e.name}</p><p class="meta">{label(e)}</p></div>{#if e.amount !== null}<b class="num" class:muted={e.kind === "family"}>{money(e.amount)}</b>{/if}</li>
     {:else}<li class="muted">Nada programado este mes.</li>{/each}
   </ul>
-</section>
+</section>{/if}</div>
+</div>
 
 <div bind:this={pop} popover="manual" class="day-pop" role="tooltip" onmouseenter={() => clearTimeout(timer)} onmouseleave={leave}>
   <b>{dayTitle}</b>
@@ -112,6 +125,13 @@
   .day:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
   .day-pop { position: fixed; width: 300px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; padding: var(--space-3); }
   .row .title.full { white-space: normal; overflow-wrap: anywhere; }
+  .agenda { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-6); }
+  .agenda + .agenda { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+  .agenda h2 { flex: 0 1 190px; display: flex; gap: var(--space-2); font-size: var(--text-md); }
+  .agenda h2 time { display: inline-block; font-size: inherit; color: inherit; }
+  .agenda h2 time::first-letter { text-transform: uppercase; }
+  .agenda .list { flex: 1 1 300px; min-width: 0; }
+  .agenda.past h2 { color: var(--muted); }
   li.today { border-color: var(--brand); }
   time { font-size: var(--text-sm); color: var(--muted); display: block; }
   .event { display: block; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 3px solid var(--brand); padding-left: 4px; margin-top: 2px; }

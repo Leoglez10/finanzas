@@ -35,7 +35,7 @@ fn not_open(s: &Settings, slug: &str) -> Result<(), ToolError> {
     if s.profile == slug { Err(ToolError(format!("slug: the app opens {slug}; switch_profile to another one first"))) } else { Ok(()) }
 }
 
-pub(super) fn call(_: &mut Store, name: &str, a: &Args, _: NaiveDate) -> Result<Value, ToolError> {
+pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) -> Result<Value, ToolError> {
     Ok(match name {
         "get_settings" => settings_json(&load()?.1),
         "update_settings" => {
@@ -98,6 +98,6 @@ pub(super) fn call(_: &mut Store, name: &str, a: &Args, _: NaiveDate) -> Result<
             settings::save(&path, &s).map_err(err)?;
             json!({"deleted": slug})
         }
-        _ => return Err(ToolError(format!("Unknown tool: {name}"))),
+        _ => return widgets::call(store, name, a, today),
     })
 }

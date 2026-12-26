@@ -9,6 +9,7 @@
   import { origins, sourceOf } from "../lib/pockets";
   import { parseCents } from "../lib/quick-parse";
   import { remember, toast } from "../lib/undo.svelte";
+  import { off, viewIs } from "../lib/views.svelte";
   import AccountBadge from "../components/AccountBadge.svelte";
   import Icon from "../components/Icon.svelte";
   import Topbar from "../components/Topbar.svelte";
@@ -16,7 +17,12 @@
   type Account = api.AccountOverview;
   let pockets = $derived(app.accounts.filter(a => a.pocketOf !== null && !a.closed));
   let holders = $derived(app.accounts.filter(a => a.pocketOf === null && !a.closed));
-  let groups = $derived(app.accounts.map(holder => ({ holder, list: pockets.filter(p => p.pocketOf === holder.id) })).filter(g => g.list.length));
+  let byBalance = $derived(viewIs("saldo"));
+  let richest = $derived(Math.max(1, ...pockets.map(p => p.balance)));
+  // "Por saldo" puts every cajita in one list, the fullest first; otherwise they go under the account that holds them.
+  let groups = $derived<{ holder: Account | null; list: Account[] }[]>((byBalance
+    ? [{ holder: null, list: pockets.toSorted((a, b) => b.balance - a.balance) }]
+    : app.accounts.map(holder => ({ holder, list: pockets.filter(p => p.pocketOf === holder.id) }))).filter(g => g.list.length));
   const sum = (list: Account[]) => list.reduce((s, a) => s + a.balance, 0);
 
   let dialog: HTMLDialogElement;
@@ -89,7 +95,7 @@
 </Topbar>
 
 {#if pockets.length}
-  <section class="hero card">
+  <section class="hero card" hidden={off("totales")}>
     <span class="muted">Tienes guardado</span>
     <b class="total num">{money(sum(pockets))}</b>
     <span class="muted">en {pockets.length} cajita{pockets.length === 1 ? "" : "s"} · no cuenta como dinero para gastar</span>
@@ -101,28 +107,30 @@
   </section>
 {/if}
 
-{#each groups as g (g.holder.id)}
-  <section class="group" aria-label="Guardado en {g.holder.name}">
-    <header>
-      <h2>Guardado en <button class="text-link" onclick={() => go(`cuenta-${g.holder.id}`)}>{cardLabel(g.holder.name, g.holder.lastFour)}</button></h2>
-      <span class="muted"><b class="num">{money(sum(g.list))}</b> apartado · <b class="num">{money(g.holder.balance)}</b> libre</span>
-    </header>
+{#each groups as g (g.holder?.id ?? 0)}
+  {@const holder = g.holder}
+  <section class="group" aria-label={holder ? `Guardado en ${holder.name}` : "Todas las cajitas"}>
+    {#if holder}<header>
+      <h2>Guardado en <button class="text-link" onclick={() => go(`cuenta-${holder.id}`)}>{cardLabel(holder.name, holder.lastFour)}</button></h2>
+      <span class="muted"><b class="num">{money(sum(g.list))}</b> apartado · <b class="num">{money(holder.balance)}</b> libre</span>
+    </header>{/if}
     <div class="grid">
       {#each g.list as p (p.id)}
         {@const froms = fromsOf(p)}
         <article class="card pocket" aria-label={p.name} oncontextmenu={e => menu(e, p)}>
           <div class="top">
             <AccountBadge account={p} size={40} />
-            <div class="grow"><h3>{p.name}</h3><p class="muted">{cardLabel(g.holder.name, g.holder.lastFour)}</p></div>
+            <div class="grow"><h3>{p.name}</h3><p class="muted">{label(p.pocketOf)}</p></div>
             <button class="btn icon sm ghost" aria-label="Opciones de {p.name}" onclick={e => menu(e, p)}><Icon name="edit" /></button>
           </div>
           <b class="balance num">{money(p.balance)}</b>
+          {#if byBalance}<div class="bar" style="--c:{tint(p)}" aria-hidden="true"><span style="width:{Math.max(0, p.balance) / richest * 100}%"></span></div>{/if}
           <p class="froms muted">{#if froms.length}Salió de {#each froms as [source, cents], i (source)}{i ? " · " : ""}{source} <b class="num">{money(cents)}</b>{/each}{:else}Vacía. Aparta algo para empezar.{/if}</p>
           <div class="actions">
             <button class="btn sm primary" onclick={() => open({ pocket: p, out: false })}><Icon name="plus" />Apartar</button>
             <button class="btn sm" disabled={p.balance <= 0} onclick={() => open({ pocket: p, out: true })}>Sacar</button>
           </div>
-          {#if history[p.id]?.length}
+          {#if history[p.id]?.length && !off("historial")}
             <details>
               <summary>Historial ({history[p.id].length})</summary>
               <ul>
@@ -181,6 +189,14 @@
   .group header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--space-4); align-items: start; }
   .pocket { display: grid; gap: var(--space-3); }
+  :global([data-size="s"]) .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+  :global([data-size="l"]) .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 27rem), 1fr)); }
+  /* One cajita per line: who, how much, the buttons; what does not fit goes to the next line. */
+  :global(:is([data-view="lista"], [data-view="saldo"])) .grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  :global(:is([data-view="lista"], [data-view="saldo"])) .pocket { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); }
+  :global(:is([data-view="lista"], [data-view="saldo"])) .pocket > .top { flex: 1 1 220px; min-width: 0; }
+  :global(:is([data-view="lista"], [data-view="saldo"])) .pocket > .balance { font-size: var(--text-lg); }
+  :global(:is([data-view="lista"], [data-view="saldo"])) .pocket > :is(.froms, .bar, details) { flex: 1 1 100%; order: 1; }
   .top { display: flex; align-items: center; gap: var(--space-3); }
   .top .grow { flex: 1; min-width: 0; }
   h3 { font-size: var(--text-lg); overflow-wrap: anywhere; }

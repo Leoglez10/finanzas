@@ -218,3 +218,23 @@ export interface AgentChange { at: number; text: string; amount: number | null; 
 /** `idle`: milliseconds since its last call. */
 export interface AgentActivity { agent: string | null; idle: number; changes: AgentChange[] }
 export const agentActivity = () => invoke<AgentActivity[]>("agent_activity");
+
+/** What a widget reads and how it looks; the same definition an agent writes (see service/widgets.rs). */
+export interface WidgetSpec {
+  title: string; source: string; component: string;
+  period: string; start: string | null; end: string | null; days: number;
+  kind: string; categories: number[]; accounts: number[]; text: string; shop: Shop | null; min: number | null; max: number | null; includeOffBudget: boolean;
+  group: string; measure: string; sort: string; limit: number | null; compare: boolean; goal: number | null; goalKind: string;
+  note: string; icon: string | null; color: string; background: string; showTitle: boolean; showTotal: boolean; showIcons: boolean; showShare: boolean; decimals: boolean; dense: boolean;
+  link: string; width: number | null; height: number | null;
+}
+export interface WidgetRow { key: string; label: string; value: number; target: number | null; count: number; date: string | null; detail: string | null; categoryId: number | null; accountId: number | null; entryId: number | null; shop: Shop | null }
+/** Cents, except when the widget counts movements. */
+export interface WidgetData { value: number; previous: number | null; goal: number | null; start: string | null; end: string | null; rows: WidgetRow[]; totalRows: number; leftOut: number }
+export interface WidgetView { id: number; spec: WidgetSpec; data: WidgetData | null; error: string | null }
+export interface Dashboard { layout: string | null; widgets: WidgetView[]; profile: string }
+export const dashboard = (start: string, end: string) => invoke<Dashboard>("dashboard", { start, end });
+export const saveDashboardLayout = (layout: string, profile: string) => invoke<boolean>("save_dashboard_layout", { layout, profile });
+export const previewWidget = (spec: WidgetSpec, start: string, end: string) => invoke<WidgetData>("preview_widget", { spec, start, end });
+export const saveWidget = (id: number | null, spec: WidgetSpec, restore = false) => invoke<number>("save_widget", { id, spec, restore });
+export const deleteWidget = (id: number) => invoke<void>("delete_widget", { id });

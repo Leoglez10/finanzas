@@ -1,6 +1,6 @@
 ---
 name: finanzas
-description: "Record and review the user's money in the Finanzas app through its MCP tools. Trigger: gasté, compré, pagué, me pagaron, me depositaron, transferí, compra en Amazon o Mercado Libre, a meses, suscripción, cuánto me queda, presupuesto, or a screenshot or receipt of an order, purchase or bank charge."
+description: "Record and review the user's money in the Finanzas app through its MCP tools. Trigger: gasté, compré, pagué, me pagaron, me depositaron, transferí, compra en Amazon o Mercado Libre, a meses, suscripción, cuánto me queda, presupuesto, créame un widget, pon en el resumen, or a screenshot or receipt of an order, purchase or bank charge."
 ---
 
 # Finanzas
@@ -74,6 +74,31 @@ purchase. For a brand it does not know (Disney+, Rappi, a local shop), or when t
 Pass the link of the image file itself as `imageUrl` (https, up to 512 KB), or `imagePath` for a file on the computer. Do not
 put personal data in the link. If a link fails, try the next option once and move on: an image never blocks recording.
 For a bank or card use `set_account_style` instead.
+
+## Widgets of Resumen
+
+"Créame un widget de…", "quiero ver … en el inicio": make it with `save_widget`. The app draws it with its own components, so
+you choose data and look; there is no HTML. Call `list_categories` or `list_accounts` first when it names one.
+
+| The user wants | Definition |
+|---|---|
+| How much goes to something | `component: figure`, `categories`, `compare: true` |
+| Not to go over an amount | the same with `component: progress`, `goal` |
+| How it changes over time | `group: month`, `period: last6Months`, `component: columns` (or `line`) |
+| Where the money goes | `group: category`, `payee` or `shop`, `component: bars` or `donut`, `limit: 6` |
+| The movements themselves | `component: list`, with `text`, `shop`, `min` or `max` |
+| Which weekday costs more | `group: weekday`, `measure: average`, `component: columns` |
+| What is coming | `source: upcoming`, `days: 15`, `component: list` |
+| Goals, budget or debts | `source: wishes`, `budget` or `debts`, `component: progress` |
+| A reminder in writing | `source: note`, `component: text`, `note` |
+
+- Leave `period` out so it follows the months chosen on Resumen, unless the user says a period.
+- Set look only when asked or when it helps: `color`, `background`, `icon`, `showTitle`, `dense`, `width`, `height`.
+- Check `shows` in the answer. Empty or odd numbers mean a wrong filter: fix the same widget with its `id`, do not make another.
+- `leftOutOffBudget` above zero: some movements are in accounts outside the budget. Mention it, or set `includeOffBudget`.
+- To change one, find it with `get_dashboard` and send only what changes. To move, resize or hide any widget, also the app's
+  own, use `arrange_dashboard`.
+- Say what the widget shows and its number, and that it can be adjusted in **Resumen › Personalizar**.
 
 ## Example
 

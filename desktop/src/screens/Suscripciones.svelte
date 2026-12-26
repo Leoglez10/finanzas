@@ -6,6 +6,7 @@
   import { dayMonth, daysBetween, money, parseDay } from "../lib/format";
   import { openPayment, pay, rememberPosted } from "../lib/payments.svelte";
   import { toast } from "../lib/undo.svelte";
+  import { off, viewIs } from "../lib/views.svelte";
   import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
   import Icon from "../components/Icon.svelte";
   import Merchant from "../components/Merchant.svelte";
@@ -25,13 +26,14 @@
   });
   const sum = (of: api.Subscription[], value: (s: api.Subscription) => number) => of.reduce((t, s) => t + value(s), 0);
   const left = (s: api.Subscription) => s.nextDate ? daysBetween(app.today, parseDay(s.nextDate)) : Infinity;
-  let sorted = $derived((list ?? []).toSorted((a, b) => (a.nextDate ?? "9").localeCompare(b.nextDate ?? "9")));
+  let byCost = $derived(viewIs("costo"));
+  let sorted = $derived((list ?? []).toSorted((a, b) => byCost ? b.monthly - a.monthly : (a.nextDate ?? "9").localeCompare(b.nextDate ?? "9")));
   // Family cards pay their own charges: they are listed, not added to your totals.
   let mine = $derived(sorted.filter(s => s.mine));
   let theirs = $derived(sorted.filter(s => !s.mine));
   let covered = $derived(sum(list ?? [], s => s.coveredMonthly));
   let raised = $derived((list ?? []).filter(s => s.previous !== null && s.amount > s.previous).length);
-  let next = $derived(mine.find(s => s.nextDate && left(s) >= 0));
+  let next = $derived(mine.filter(s => s.nextDate && left(s) >= 0).sort((a, b) => left(a) - left(b))[0]);
 
   const day = (iso: string) => { const d = parseDay(iso); return `${d.getDate()} ${dayMonth(d)}`; };
   const detail = (s: api.Subscription) => [
@@ -97,8 +99,7 @@
           <div class="grow">
             <p class="title"><button type="button" class="edit-name" title="Ver la suscripción" aria-haspopup="dialog">{s.name}</button>
               {#if s.previous !== null && s.amount > s.previous}<span class="chip warn">Subió de {money(s.previous)}</span>{/if}</p>
-            <p class="meta">{detail(s)}</p>
-          </div>
+            <p class="meta">{detail(s)}{#if byCost}{" · "}{Math.round(s.monthly / Math.max(1, sum(subs, x => x.monthly)) * 100)}% del total{/if}</p>          </div>
           {#if s.nextDate}
             <div class="when">
               {#if n < 0}<span class="chip warn">{late(-n)}</span>{:else}<span class:soon={n <= 7}>{inDays(n)}</span>{/if}
@@ -108,6 +109,7 @@
           {/if}
           <div class="price"><b class="num">{money(s.amount)}</b><p class="meta"><span class="num">{money(s.yearly)}</span> al año</p></div>
           <button type="button" class="btn icon sm ghost" title="Editar" aria-label="Editar {s.name}" onclick={() => edit(s)}><Icon name="edit" /></button>
+          {#if byCost}<div class="bar cost" aria-hidden="true"><span style="width:{s.monthly / Math.max(1, subs[0].monthly) * 100}%"></span></div>{/if}
         </li>
       {/each}
     </ul>
@@ -120,7 +122,7 @@
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if list}
-  <section class="kpis">
+  <section class="kpis" hidden={off("totales")}>
     <Kpi label="Al mes" cents={sum(mine, s => s.monthly)} note="Lo que pagas tú" />
     <Kpi label="Al año" cents={sum(mine, s => s.yearly)} note="Lo que pagas tú" />
     {#if covered}<Kpi label="Te cubren al mes" cents={covered} note="Tu parte, pagada por tu familia" />{/if}
@@ -128,7 +130,7 @@
     {#if raised}<Kpi tone="warn" label="Subieron de precio" value={String(raised)} />{/if}
   </section>
   {#if mine.length}{@render group("Las pagas tú", mine)}{/if}
-  {#if theirs.length}{@render group("Las paga tu familia", theirs)}{/if}
+  {#if theirs.length && !off("familia")}{@render group("Las paga tu familia", theirs)}{/if}
   {#if !list.length}<section class="card"><p class="muted">Aún no hay suscripciones. Agrega Netflix, el gimnasio o la renta.</p></section>{/if}
 {/if}
 
@@ -146,4 +148,7 @@
   .when { color: var(--muted); }
   .when .soon { color: var(--ink); font-weight: 600; }
   .price { min-width: 9rem; }
+  /* On its own line, so every bar has the same length to compare against. */
+  .row:has(> .cost) { flex-wrap: wrap; }
+  .cost { flex: 1 0 100%; }
 </style>

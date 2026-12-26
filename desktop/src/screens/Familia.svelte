@@ -15,6 +15,7 @@
   import { openDetail } from "../lib/dialogs.svelte";
   import { money, parseDay } from "../lib/format";
   import { parseCents } from "../lib/quick-parse";
+  import { off } from "../lib/views.svelte";
 
   let members = $state<api.FamilyMember[]>([]);
   let details = $state<api.FamilyDetails | null>(null);
@@ -533,13 +534,14 @@
 {#if loading || (memberId !== undefined && !details && !error)}
   <p class="muted">Cargando gastos familiares…</p>
 {:else if details && memberId !== undefined}
-  <section class="kpis family-kpis" aria-label="Resumen familiar">
+  <section class="kpis family-kpis" aria-label="Resumen familiar" hidden={off("totales")}>
     <Kpi label="Gastado este mes" cents={today ? monthTotal : undefined} value="—" />
     <Kpi tone="warn" label="Te debe" cents={familyOwed(details.charges)} />
     <Kpi label="Suscripciones activas" value={String(details.subscriptions.filter(s => s.nextDate).length)} />
   </section>
 
-  <section class="card" aria-labelledby="family-subscriptions-title">
+  <div class="layout">
+  <section class="card" aria-labelledby="family-subscriptions-title" hidden={off("suscripciones")}>
     <div class="card-h"><h2 id="family-subscriptions-title">Suscripciones</h2><span class="chip">{details.subscriptions.length}</span></div>
     {#if details.subscriptions.length}
       <ul class="list family-list">
@@ -567,7 +569,7 @@
     {:else}<p class="muted">Todavía no hay suscripciones.</p>{/if}
   </section>
 
-  <section class="card" aria-labelledby="family-expenses-title">
+  <section class="card" aria-labelledby="family-expenses-title" hidden={off("gastos")}>
     <div class="card-h"><h2 id="family-expenses-title">Gastos</h2></div>
     {#if details.charges.length}
       <ul class="list family-list">
@@ -587,7 +589,7 @@
   </section>
 
   {#if details.covered.length}
-    <section class="card" aria-labelledby="family-covered-title">
+    <section class="card" aria-labelledby="family-covered-title" hidden={off("cubierto")}>
       <div class="card-h"><h2 id="family-covered-title">Lo que le cubren</h2></div>
       <ul class="list family-list">
         {#each details.covered as c, i (i)}
@@ -601,6 +603,7 @@
       </ul>
     </section>
   {/if}
+  </div>
 {/if}
 
 {#if selectedSubscription && memberId !== undefined}

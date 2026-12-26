@@ -20,6 +20,8 @@ mod assets;
 pub use assets::*;
 mod insights;
 pub use insights::*;
+mod widgets;
+pub use widgets::*;
 mod overview;
 pub use overview::*;
 pub use schedules::*;

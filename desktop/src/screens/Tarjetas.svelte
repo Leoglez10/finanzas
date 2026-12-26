@@ -11,6 +11,8 @@
   import { remember, toast } from "../lib/undo.svelte";
   import AccountBadge from "../components/AccountBadge.svelte";
   import Icon from "../components/Icon.svelte";
+  import Merchant from "../components/Merchant.svelte";
+  import { markOf } from "../lib/marks";
   import Topbar from "../components/Topbar.svelte";
 
   type Member = { member: api.FamilyMember; details: api.FamilyDetails };
@@ -250,7 +252,7 @@
         <ul class="list rows">
           {#each rows as row (row.id)}
             <li class="row">
-              <span class="merchant"><Icon name={icon} /></span>
+              <Merchant mark={markOf({ name: row.name, fallback: icon })} />
               <div class="grow"><p class="title">{row.name}</p><p class="meta">{row.meta}</p></div>
               <b class="num">{money(row.amount)}</b>
             </li>
@@ -308,6 +310,5 @@
   .detail-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .detail-h h2 { margin-right: auto; overflow-wrap: anywhere; }
   .rows { padding: 0; list-style: none; }
-  .rows .merchant { --c: var(--brand); }
   .rows .grow { overflow-wrap: anywhere; }
 </style>

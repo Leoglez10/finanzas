@@ -31,8 +31,16 @@
     if (tab[0] === "datos") { api.importAvailability().then(v => importable = v).catch(() => importable = null); api.databasePath().then(p => dbPath = p).catch(() => dbPath = ""); }
     if (tab[0] === "agentes") api.agents().then(a => agentList = a).catch(e => toast(String(e)));
   });
-  async function copy(agent: api.AgentView) {
-    try { await navigator.clipboard.writeText(agent.config); copied = agent.name; setTimeout(() => copied = "", 2000); } catch (e) { toast(`No se pudo copiar: ${e}`); }
+  async function copy(id: string, text: string) {
+    try { await navigator.clipboard.writeText(text); copied = id; setTimeout(() => copied = "", 2000); } catch (e) { toast(`No se pudo copiar: ${e}`); }
+  }
+
+  let installing = $state(false);
+  let skillReady = $derived(agentList.length > 0 && agentList.every(a => a.skill === "installed"));
+  async function installSkill() {
+    installing = true;
+    try { await api.installSkill(); toast("Skill instalada. Reinicia tu agente para que la lea."); } catch (e) { toast(String(e)); }
+    finally { installing = false; agentList = await api.agents().catch(() => agentList); }
   }
 
   let fbKind = $state<FeedbackKind>("falla"), fbTitle = $state(""), fbBody = $state(""), fbError = $state(""), fbBusy = $state(false);
@@ -73,8 +81,13 @@
   }
 </script>
 
-{#snippet toggle(key: "enabled" | "tray" | "autostart" | "debts_page", title: string, text: string)}
+{#snippet toggle(key: "enabled" | "tray" | "autostart" | "debts_page" | "agents_write" | "agents_delete" | "agents_manage", title: string, text: string)}
   <label class="setting"><div class="grow"><b>{title}</b><p>{text}</p></div><input type="checkbox" role="switch" class="switch" checked={s?.[key]} onchange={e => save({ [key]: e.currentTarget.checked })} /></label>
+{/snippet}
+{#snippet snippet(id: string, text: string, code: string)}
+  <p style="margin:8px 0">{text}</p>
+  <pre style="margin:0 0 8px;padding:12px;border-radius: var(--r-panel);background:var(--surface-2);border:1px solid var(--border);white-space:pre-wrap;word-break:break-all;font-size: var(--text-sm)">{code}</pre>
+  <button class="btn sm" onclick={() => copy(id, code)}>{copied === id ? "Copiado" : "Copiar"}</button>
 {/snippet}
 {#snippet stepper(key: "days" | "hour", label: string, value: string, min: number, max: number)}
   <div class="setting"><div class="grow"><b>{label}</b></div>
@@ -187,16 +200,27 @@
       </article>
     {:else if tab[0] === "agentes"}
       <article class="card">
+        <div class="card-h"><h2>Permisos de los agentes</h2></div>
+        <p class="muted" style="font-size: var(--text-md);margin-bottom:6px">Valen para todos los agentes y se aplican al momento. Consultar siempre está permitido.</p>
+        {@render toggle("agents_write", "Registrar y editar", "Agregar y corregir movimientos, cuentas, presupuestos, pagos programados y metas.")}
+        {@render toggle("agents_delete", "Eliminar", "Borrar movimientos, cuentas, tarjetas, pagos programados y perfiles.")}
+        {@render toggle("agents_manage", "Cambiar ajustes y perfiles", "Cambiar tus avisos y apariencia, y crear, renombrar o abrir perfiles.")}
+      </article>
+      <article class="card">
+        <div class="card-h"><h2>Skill de Finanzas</h2>{#if skillReady}<span class="chip ok"><Icon name="check" />Instalada</span>{/if}</div>
+        <p class="muted" style="font-size: var(--text-md)">Le enseña a tu agente a anotar tus compras: qué va en comercio, producto y tienda, si fue en línea o física, cómo leer la captura de un pedido y cómo no repetir movimientos.</p>
+        {#if !skillReady}<div style="margin-top:12px"><button class="btn primary sm" disabled={installing} onclick={installSkill}><Icon name="down" />{agentList.some(a => a.skill === "outdated") ? "Actualizar skill" : "Instalar en todos los agentes"}</button></div>{/if}
+      </article>
+      <article class="card">
         <div class="card-h"><h2>Agentes MCP</h2><button class="link" onclick={() => api.agents().then(a => agentList = a)}>Actualizar</button></div>
         <p class="muted" style="font-size: var(--text-md);margin-bottom:6px">Conecta un agente de IA para consultar y registrar tus finanzas. El punto se pone verde mientras el agente tiene Finanzas abierto.</p>
         {#each agentList as a (a.name)}
           <div class="setting" style="display:grid;gap:8px">
             <div style="display:flex;align-items:center;gap:10px"><span style="width:10px;height:10px;border-radius:50%;background:{a.connected ? 'var(--income)' : 'var(--border)'}"></span><b>{a.name}</b><span class="muted" style="font-size: var(--text-md)">{a.connected ? "Conectado" : "Sin conexión"}</span></div>
-            {#if !a.connected}
-              <p>{a.instructions}</p>
-              <pre style="margin:0;padding:12px;border-radius: var(--r-panel);background:var(--surface-2);border:1px solid var(--border);white-space:pre-wrap;word-break:break-all;font-size: var(--text-sm)">{a.config}</pre>
-              <div><button class="btn sm" onclick={() => copy(a)}>{copied === a.name ? "Copiado" : "Copiar configuración"}</button></div>
-            {/if}
+            <details open={!a.connected}><summary>Configuración</summary>
+              {@render snippet(a.name, a.instructions, a.config)}
+              {#if a.trust}{@render snippet(`${a.name}-trust`, a.trust[0], a.trust[1])}{/if}
+            </details>
           </div>
         {/each}
       </article>

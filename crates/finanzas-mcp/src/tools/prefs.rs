@@ -7,7 +7,7 @@ use finanzas_core::settings::{self, Settings, MAX_DAYS, MAX_HOUR, PALETTES};
 pub(super) fn specs() -> Vec<ToolSpec> {
     let text = |d: &str| json!({"type":"string","description":d});
     vec![
-        spec("get_settings", "The app's preferences: reminders (enabled, days ahead, hour), theme (dark null follows the system, palette), tray, auto-update, the Deudas page, hidden profiles and the profile the app opens at launch.", json!({}), &[], true, false),
+        spec("get_settings", "The app's preferences: reminders (enabled, days ahead, hour), theme (dark null follows the system, palette), tray, auto-update, the Deudas page, hidden profiles, the profile the app opens at launch, and what agents may do (only the user changes that, in the app).", json!({}), &[], true, false),
         spec("update_settings", "Change app preferences; only the given fields change. The app applies them the next time it reads its settings (reopen it or change a setting there). Launch-at-login is not exposed: it needs the operating system.",
             json!({"enabled":{"type":"boolean","description":"Payment reminders"},"days":{"type":"integer","minimum":0,"maximum":MAX_DAYS,"description":"Days ahead to remind"},"hour":{"type":"integer","minimum":0,"maximum":MAX_HOUR,"description":"Hour of the day to remind"},
                 "dark":{"type":["boolean","null"],"description":"null follows the system"},"palette":{"type":"string","enum":PALETTES},"tray":{"type":"boolean"},"autoUpdate":{"type":"boolean"},"debtsPage":{"type":"boolean","description":"Show the Deudas page"},
@@ -21,7 +21,8 @@ pub(super) fn specs() -> Vec<ToolSpec> {
 
 fn settings_json(s: &Settings) -> Value {
     json!({"enabled":s.enabled,"days":s.days,"hour":s.hour,"dark":s.dark,"palette":s.palette,"tray":s.tray,"autostart":s.autostart,"autoUpdate":s.auto_update,
-        "debtsPage":s.debts_page,"hiddenProfiles":s.hidden_profiles,"profileColors":s.profile_colors,"profile":s.profile})
+        "debtsPage":s.debts_page,"hiddenProfiles":s.hidden_profiles,"profileColors":s.profile_colors,"profile":s.profile,
+        "agents":{"write":s.agents_write,"delete":s.agents_delete,"manage":s.agents_manage}})
 }
 fn path() -> Result<std::path::PathBuf, ToolError> { settings::default_path().ok_or_else(|| ToolError("Unable to determine database path".into())) }
 fn home() -> Result<std::path::PathBuf, ToolError> { Store::default_path().ok_or_else(|| ToolError("Unable to determine database path".into())) }

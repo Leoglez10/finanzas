@@ -7,12 +7,13 @@
   import { openEntry } from "../lib/dialogs.svelte";
   import { showMenu, type MenuEntry } from "../lib/contextmenu";
   import { runCommand } from "../lib/commands.svelte";
-  import { categoryColor, initials, money, parseDay } from "../lib/format";
-  import { entryKind, opens, showEntry } from "../lib/details";
+  import { categoryColor, money, parseDay } from "../lib/format";
+  import { entryMark, entryKind, opens, showEntry } from "../lib/details";
   import { rangeOfParams, inRange, type Range } from "../lib/period";
   import { norm, parseCents } from "../lib/quick-parse";
   import { remember, toast } from "../lib/undo.svelte";
   import Icon from "../components/Icon.svelte";
+  import Merchant from "../components/Merchant.svelte";
   import CategoryPicker from "../components/CategoryPicker.svelte";
   import Kpi from "../components/Kpi.svelte";
   import PeriodPicker from "../components/PeriodPicker.svelte";
@@ -52,7 +53,7 @@
       (kind === "todos" || (kind === "gastos") === (r.amount < 0)) &&
       inRange(r.date, range) &&
       (!categoryFilter || r.categoryId === categoryFilter) &&
-      (!q || norm([r.payeeName, r.categoryName, r.notes, r.accountName].join(" ")).includes(q)));
+      (!q || norm([r.payeeName, r.product, r.categoryName, r.notes, r.accountName].join(" ")).includes(q)));
   });
   let days = $derived(Map.groupBy(visible, r => r.date));
   // Across all accounts a transfer is money that neither came in nor left.
@@ -84,7 +85,7 @@
     ["Editar…", () => openEntry(entryKind(r), r)],
     ["Duplicar con fecha de hoy…", () => r.transferAccountId
       ? openEntry("transferencia", null, { cents: Math.abs(r.amount), accountId: r.amount < 0 ? r.accountId : r.transferAccountId, toId: r.amount < 0 ? r.transferAccountId : r.accountId!, categoryId: r.transferCategoryId })
-      : openEntry(entryKind(r), null, { cents: Math.abs(r.amount), payee: r.payeeName ?? "", categoryId: r.categoryId, accountId: r.accountId })],
+      : openEntry(entryKind(r), null, { cents: Math.abs(r.amount), payee: r.payeeName ?? "", categoryId: r.categoryId, accountId: r.accountId, product: r.product, shop: r.shop })],
     r.categoryId !== null && [`Ver solo ${r.categoryName ?? "esta categoría"}`, () => go(`movimientos?categoria=${r.categoryId}`)],
     r.accountId !== null && !accountId && [`Abrir ${r.accountName ?? "la cuenta"}`, () => go(`cuenta-${r.accountId}`)],
     null,
@@ -158,7 +159,7 @@
 {/if}
 
 <div class="toolbar">
-  <label class="search"><Icon name="search" /><input class="input" type="search" bind:value={search} placeholder="Buscar comercio, categoría o nota" aria-label="Buscar movimientos" /></label>
+  <label class="search"><Icon name="search" /><input class="input" type="search" bind:value={search} placeholder="Buscar comercio, producto, categoría o nota" aria-label="Buscar movimientos" /></label>
   <div class="seg" role="group" aria-label="Tipo">
     {#each [["todos", "Todos"], ["gastos", "Gastos"], ["ingresos", "Ingresos"]] as [value, label] (value)}
       <button aria-pressed={kind === value} onclick={() => kind = value as typeof kind}>{label}</button>
@@ -180,7 +181,7 @@
         <tr><th colspan={accountId ? 5 : 6} class="day" scope="rowgroup">{longDay(date)}<span class="num" class:pos={dayTotal(list) > 0}>{money(dayTotal(list), true)}</span></th></tr>
         {#each list as r (r.id)}
           <tr class="tx" use:opens={() => showEntry(r, app.today, r.wishId ? goalNames.get(r.wishId) : undefined)} oncontextmenu={e => showMenu(e, rowMenu(r))}>
-            <td><div class="who"><span class="merchant" style="--c:{categoryColor(r.categoryId)}">{#if r.transferAccountId}<Icon name="repeat" />{:else}{initials(r.payeeName)}{/if}</span><b><button class="edit-name" title="Ver el movimiento" aria-haspopup="dialog">{label(r)}</button></b>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
+            <td><div class="who"><Merchant mark={entryMark(r)} /><div class="what"><b><button class="edit-name" title="Ver el movimiento" aria-haspopup="dialog">{label(r)}</button></b>{#if r.product}<small title={r.product}>{r.product}</small>{/if}</div>{#if r.wishId}<span class="chip violet" title="Etiquetado con una meta"><Icon name="star" />{goalNames.get(r.wishId) ?? "Meta"}</span>{/if}</div></td>
             <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the cell is the edit control: Enter or double click) -->
             <td data-edit id="cell-{r.id}-category" tabindex="0" ondblclick={e => pickCategory(r, e.currentTarget)} onkeydown={e => cellKey(e, () => pickCategory(r, e.currentTarget))} title="Doble clic o Enter para cambiar">
               <span class="chip" style="--c:{categoryColor(r.categoryId)}"><span class="dot"></span>{r.categoryName ?? (r.transferAccountId ? "Transferencia" : "Sin categoría")}</span>

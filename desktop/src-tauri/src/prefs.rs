@@ -129,7 +129,7 @@ pub fn test_notification(app: AppHandle) -> Result<(), String> {
 }
 
 #[derive(Serialize)]
-pub struct AgentView { name: &'static str, connected: bool, instructions: &'static str, config: String }
+pub struct AgentView { name: &'static str, connected: bool, instructions: &'static str, config: String, trust: Option<(&'static str, &'static str)>, skill: finanzas_core::agents::SkillState }
 /// Ajustes › Agentes IA: which MCP clients are connected (heartbeats from finanzas-mcp) and how to set each one up.
 #[tauri::command(async)]
 pub fn agents(state: State<'_, AppState>) -> Result<Vec<AgentView>, String> {
@@ -139,7 +139,16 @@ pub fn agents(state: State<'_, AppState>) -> Result<Vec<AgentView>, String> {
     // The MCP server ships next to the app's executable (Contents/MacOS on macOS).
     let command = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join(&name))).unwrap_or_else(|| name.into());
     let now = std::time::SystemTime::now();
-    Ok(Agent::ALL.into_iter().map(|a| AgentView { name: a.name(), connected: agents::connected(&dir, a, now), instructions: a.instructions(), config: a.config(&command) }).collect())
+    let user = agents::user_home().ok_or("No se encontró tu carpeta de usuario")?;
+    Ok(Agent::ALL.into_iter().map(|a| AgentView { name: a.name(), connected: agents::connected(&dir, a, now), instructions: a.instructions(), config: a.config(&command), trust: a.trust(), skill: a.skill_state(&user) }).collect())
+}
+
+/// Ajustes › Agentes IA: puts the skill that ships with the app where each agent looks for them.
+#[tauri::command(async)]
+pub fn install_skill() -> Result<(), String> {
+    use finanzas_core::agents::{self, Agent};
+    let user = agents::user_home().ok_or("No se encontró tu carpeta de usuario")?;
+    Agent::ALL.into_iter().try_for_each(|a| a.install_skill(&user).map_err(|e| format!("No se pudo instalar la skill en {}: {e}", a.name())))
 }
 
 /// Ajustes › Datos: where the active profile's database lives.

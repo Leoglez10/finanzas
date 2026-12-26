@@ -13,6 +13,8 @@ mod catalog;
 pub use catalog::*;
 mod account_style;
 pub use account_style::*;
+mod logos;
+pub use logos::*;
 mod schedules;
 mod assets;
 pub use assets::*;

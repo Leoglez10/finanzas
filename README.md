@@ -233,8 +233,14 @@ Point your MCP client at the installed binary:
 
 Optionally set `FINANZAS_DB` in the client's environment to use the same non-default database as the app.
 Amounts are decimal currency units (negative for outflows); dates use `YYYY-MM-DD` and months use `YYYY-MM`.
-**Ajustes → Agentes MCP** shows Claude, Codex and OpenCode with a green dot while that client has the server running
+**Ajustes → Agentes IA** shows Claude, Codex and OpenCode with a green dot while that client has the server running
 (the server refreshes `mcp-clients/<agent>` beside the database every 30 s), and copies each client's setup.
+
+The same page has:
+
+- **Permissions** for every agent, all on by default: record and edit, delete, and change settings and profiles. `finanzas-mcp` checks them on every call; reading is always allowed.
+- **A skill** ([`skills/finanzas`](skills/finanzas/SKILL.md)) that teaches an agent to record a purchase from a sentence or a screenshot. One button copies it to Claude (`~/.claude/skills`), Codex (`~/.agents/skills`) and OpenCode (`~/.config/opencode/skills`).
+
 Every tool accepts an optional `perfil` (default `personal`, or the name of a profile created in the app, such as `negocio`) to choose which profile's data it uses.
 
 | Tool | Purpose |
@@ -245,12 +251,12 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `archive_wish` | Archive a wish and release funds (`id`) |
 | `evaluate_wish` | Explain budget fit and 30-day cash shortfalls (`id`) |
 | `list_accounts` | List accounts and balances |
-| `get_transactions` | Query transactions |
+| `get_transactions` | Query transactions by date, account, category or text; each one carries its product and shop |
 | `list_categories` | List category groups and categories |
 | `get_budget_month` | Get a monthly envelope budget |
 | `spending_by_category` | Summarize outflows by category |
-| `add_transaction` | Add a transaction |
-| `update_transaction` | Update a transaction |
+| `add_transaction` | Add a transaction; a purchase takes `product` and `shop` (`amazon`, `mercadolibre`, `online`, `physical`) |
+| `update_transaction` | Update a transaction, including its account, category (null clears it), product and shop |
 | `delete_transaction` | Delete a transaction |
 | `set_budget_amount` | Assign a monthly category amount |
 | `list_schedules` | List scheduled payments |
@@ -282,8 +288,9 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `get_settings` / `update_settings` | App preferences: reminders, theme, tray, hidden profiles |
 | `create_profile` / `switch_profile` / `rename_profile` / `delete_profile` | Manage profiles; rename and delete refuse the profile the app opens, delete needs `confirm` |
 | `get_subscriptions` | Recurring payments with monthly and yearly cost and price changes |
-| `get_report` | Twelve months of income, spending and net worth; month against month by category and payee |
+| `get_report` | Twelve months of income, spending and net worth; month against month by category and payee; net worth by day |
 | `get_calendar` | Card cuts and due days, loan payments, scheduled movements and what family members pay in a month |
+| `list_logos` / `set_logo` | Image of a merchant or subscription, from an https link or a local file (SVG preferred) |
 | `export_csv` | All movements as CSV |
 
 ## Import

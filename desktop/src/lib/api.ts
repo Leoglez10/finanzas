@@ -1,10 +1,11 @@
 // Typed wrappers over the Rust commands in src-tauri. Money is always integer cents.
 import { invoke } from "@tauri-apps/api/core";
 import type { Kind, Plan } from "./goals";
+import type { Shop } from "./marks";
 
 export interface AccountOverview { lastFour?: string | null; id: number; name: string; offBudget: boolean; closed: boolean; sortOrder: number; balance: number; icon: string | null; color: string | null; image: string | null; pocketOf: number | null }
-export interface EntryRow { id: number; date: string; amount: number; notes: string; cleared: boolean; accountId: number | null; categoryId: number | null; payeeId: number | null; accountName: string | null; payeeName: string | null; categoryName: string | null; wishId: number | null; wishItemId: number | null; transferCategoryId: number | null; transferAccountId: number | null; transferAccount: string | null }
-export interface EntryInput { date: string; amount: number; accountId: number; payee: string; categoryId: number | null; notes: string }
+export interface EntryRow { id: number; date: string; amount: number; notes: string; cleared: boolean; accountId: number | null; categoryId: number | null; payeeId: number | null; accountName: string | null; payeeName: string | null; categoryName: string | null; wishId: number | null; wishItemId: number | null; transferCategoryId: number | null; transferAccountId: number | null; transferAccount: string | null; product: string; shop: Shop | null; shownShop: Shop | null }
+export interface EntryInput { date: string; amount: number; accountId: number; payee: string; categoryId: number | null; notes: string; product: string; shop: Shop | null }
 export interface Category { id: number; name: string; hidden: boolean }
 export interface CategoryGroup { id: number; name: string; isIncome: boolean; categories: Category[] }
 export interface Progress { categoryId: number; name: string; spent: number; budgeted: number }
@@ -65,7 +66,7 @@ export const deleteFamilySubscription = (memberId: number, id: number) => invoke
 export const postFamilySubscription = (memberId: number, id: number) => invoke<Posted>("post_family_subscription", { memberId, id });
 export const stopFamilySubscription = (memberId: number, id: number) => invoke<void>("stop_family_subscription", { memberId, id });
 export interface ScheduleDraft { name: string; amount: number; accountId: number | null; categoryId: number | null; payee: string; frequency: Frequency; interval: number; start: string; skipWeekend: boolean; autoPost: boolean; once: boolean }
-export interface Settings { enabled: boolean; days: number; hour: number; hidden_profiles: string[]; dark: boolean | null; palette: string; tray: boolean; autostart: boolean; auto_update: boolean; profile: string; profile_colors: Record<string, string>; debts_page: boolean }
+export interface Settings { enabled: boolean; days: number; hour: number; hidden_profiles: string[]; dark: boolean | null; palette: string; tray: boolean; autostart: boolean; auto_update: boolean; profile: string; profile_colors: Record<string, string>; debts_page: boolean; agents_write: boolean; agents_delete: boolean; agents_manage: boolean }
 export interface ProfileView { slug: string; label: string; hidden: boolean; color: string | null }
 export interface Profiles { active: string; list: ProfileView[] }
 /** Every field optional; rates in basis points (4550 = 45.5%). */
@@ -94,7 +95,7 @@ export const deleteEntry = (id: number) => invoke<EntryRow>("delete_entry", { id
 export const payeeSuggestions = (prefix: string) => invoke<string[]>("payee_suggestions", { prefix });
 export const suggestedCategory = (payeeName: string) => invoke<number | null>("suggested_category", { payeeName });
 /** The input that recreates a row exactly: used to undo deletes and edits. */
-export const inputOf = (r: EntryRow): EntryInput => ({ date: r.date, amount: r.amount, accountId: r.accountId ?? 0, payee: r.payeeName ?? "", categoryId: r.categoryId, notes: r.notes });
+export const inputOf = (r: EntryRow): EntryInput => ({ date: r.date, amount: r.amount, accountId: r.accountId ?? 0, payee: r.payeeName ?? "", categoryId: r.categoryId, notes: r.notes, product: r.product, shop: r.shop });
 export const categoriesGrouped = () => invoke<CategoryGroup[]>("categories_grouped");
 /** Returns the id of the new category. */
 export const createCategory = (groupId: number, name: string) => invoke<number>("create_category", { groupId, name });
@@ -162,8 +163,16 @@ export const setDebitCard = (accountId: number, value: string | null) => invoke<
 export const saveInstallment = (id: number | null, draft: InstallmentDraft) => invoke<Installment>("save_installment", { id, draft });
 /** Returns the removed plan, for undo. */
 export const deleteInstallment = (id: number) => invoke<Installment>("delete_installment", { id });
-export interface AgentView { name: string; connected: boolean; instructions: string; config: string }
+/** `trust` is what to paste so the client stops asking on every call, when `config` does not cover it. */
+export interface AgentView { name: string; connected: boolean; instructions: string; config: string; trust: [string, string] | null; skill: "missing" | "outdated" | "installed" }
+/** Images the user gave to merchants and subscriptions, by name. */
+export const logos = () => invoke<Record<string, string>>("logos");
+/** Without a link it opens the file picker; false when they cancel. */
+export const setLogo = (name: string, url: string | null) => invoke<boolean>("set_logo", { name, url });
+export const clearLogo = (name: string) => invoke<void>("clear_logo", { name });
 export const agents = () => invoke<AgentView[]>("agents");
+/** Copies the skill to every agent. */
+export const installSkill = () => invoke<void>("install_skill");
 export const databasePath = () => invoke<string>("database_path");
 export const refreshTray = () => invoke<void>("refresh_tray");
 export const wishes = (archived = false) => invoke<WishView[]>("wishes", { archived });

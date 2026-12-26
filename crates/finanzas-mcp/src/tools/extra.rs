@@ -33,7 +33,7 @@ pub(super) fn specs() -> Vec<ToolSpec> {
         spec("set_family_reimbursed", "Mark that a family member paid an expense back (with accountId, also records the money coming in). paid=false undoes it.",
             json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"paid":{"type":"boolean","default":true},"date":date,"accountId":text("Account the money reached")}), &["memberId","id"], false, true),
         spec("get_subscriptions", "Every recurring payment with its monthly and yearly cost, next date and the previous price when it changed. Totals count only what your own money pays; covered is your part of what a family member pays, and coveredMonthly their sum per month.", json!({}), &[], true, false),
-        spec("get_report", "Twelve months of income, spending and net worth, plus the chosen month against the one before by category, and by payee. Transfers and opening balances are left out. covered is your part of what family members paid: it is not in spending or current, so your cost of living is both added.",
+        spec("get_report", "Twelve months of income, spending and net worth, plus the chosen month against the one before by category, and by payee, and net worth at the end of each day of that month. Transfers and opening balances are left out. covered is your part of what family members paid: it is not in spending or current, so your cost of living is both added.",
             json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
         spec("get_calendar", "Card cut and due days, loan payments and scheduled movements of a month. kind family is paid by the family member in payer, with its full amount: it does not leave your accounts. A card payment has what is left of the closed statement, or with estimated what the open one adds up to so far; null further ahead.", json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
         spec("restore_wish", "Take a wish out of the archive (its reservation is not brought back). A completed goal cannot be restored.", json!({"id":text("Wish id")}), &["id"], false, false),
@@ -43,6 +43,9 @@ pub(super) fn specs() -> Vec<ToolSpec> {
         spec("stop_family_subscription", "Stop a family member's subscription: no future charges, recorded ones stay. Use delete_family_subscription to remove it entirely.", json!({"memberId":text("FamilyMember id"),"id":text("Schedule id of the subscription")}), &["memberId","id"], false, true),
         spec("get_debit_cards", "Accounts marked as debit cards: value is the last four digits, or hidden when the account is kept out of the Tarjetas screen.", json!({}), &[], true, false),
         spec("set_debit_card", "Mark an account as a debit card with its last four digits, or hidden to keep it out of Tarjetas; value null removes the mark.", json!({"accountId":text("Account id"),"value":{"type":["string","null"],"description":"Four digits, hidden, or null"}}), &["accountId"], false, false),
+        spec("list_logos", "Names (lowercase, no accents) of the merchants and subscriptions that have their own image.", json!({}), &[], true, false),
+        spec("set_logo", "Give a merchant or subscription its own image, shown wherever that exact name appears (movements, payments, subscriptions). The app already draws an icon for well-known brands and by kind of purchase, so use it only when that is missing or the user asks. Prefer an SVG link (light and sharp), then a PNG of about 128 px; PNG, JPEG, WebP or SVG up to 512 KB. Pass exactly one of imageUrl, imagePath or remove. The image is downloaded once and kept in the user's data.",
+            json!({"name":text("Merchant or subscription name as recorded"),"imageUrl":text("https link to the image file itself"),"imagePath":text("Absolute path of an image on this computer"),"remove":{"type":"boolean","description":"true goes back to the app's icon"}}), &["name"], false, true),
         spec("export_csv", "All movements as CSV text.", json!({}), &[], true, false),
         spec("create_pocket", "Create a cajita: money set aside inside an account, kept out of the budget so it is not counted as spendable. Fill or empty it with save_transfer; close it with update_account once empty. list_accounts shows each cajita with pocketOf.", json!({"accountId":text("Account that holds it"),"name":text("Name")}), &["accountId","name"], false, false),
     ]
@@ -205,8 +208,12 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
                 "previousAmount":s.previous.map(dec),"familyMember":s.member,"paidByYou":s.mine,"covered":dec(s.covered)})).collect::<Vec<_>>()})
         }
         "get_report" => {
-            let report = service::report(store, month_day(a, today)?).map_err(err)?;
-            json!({"coveredBy": report.covered_by.iter().map(|c| json!({"name":c.name,"amount":dec(c.amount)})).collect::<Vec<_>>(),
+            let date = month_day(a, today)?;
+            let report = service::report(store, date).map_err(err)?;
+            // The service gives the whole year; a month of days is enough to read and asks for another month when not.
+            let month = date.format("%Y-%m").to_string();
+            json!({"days": report.days.iter().filter(|d| d.date.format("%Y-%m").to_string() == month).map(|d| json!({"date":d.date.to_string(),"netWorth":dec(d.net_worth)})).collect::<Vec<_>>(),
+                "coveredBy": report.covered_by.iter().map(|c| json!({"name":c.name,"amount":dec(c.amount)})).collect::<Vec<_>>(),
                 "months": report.months.iter().map(|m| json!({"month":m.month,"income":dec(m.income),"spending":dec(m.spending),"netWorth":dec(m.net_worth),"covered":dec(m.covered)})).collect::<Vec<_>>(),
                 "categories": report.categories.iter().map(|c| json!({"name":c.name,"current":dec(c.current),"previous":dec(c.previous),"covered":dec(c.covered),"previousCovered":dec(c.previous_covered)})).collect::<Vec<_>>(),
                 "payees": report.payees.iter().map(|p| json!({"name":p.name,"amount":dec(p.amount),"count":p.count})).collect::<Vec<_>>()})
@@ -251,6 +258,18 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
             let n = account(a, store)?;
             service::set_debit_card(store, n, a.optional_string("value")?).map_err(err)?;
             json!({"accountId": id("Account", n), "value": a.optional_string("value")?})
+        }
+        "list_logos" => json!(service::logos(store).map_err(err)?.into_keys().collect::<std::collections::BTreeSet<_>>()),
+        "set_logo" => {
+            let name = a.required_string("name")?;
+            let image = match (a.optional_string("imageUrl")?, a.optional_string("imagePath")?, a.bool("remove")? == Some(true)) {
+                (Some(url), None, false) => Some(service::download_image(url).map_err(|e| ToolError(format!("imageUrl: {e}")))?),
+                (None, Some(path), false) => Some(read_image(path)?),
+                (None, None, true) => None,
+                _ => return Err(ToolError("Pass exactly one of imageUrl, imagePath or remove".into())),
+            };
+            service::set_logo(store, name, image.as_deref()).map_err(err)?;
+            json!({"name":name,"hasLogo":image.is_some()})
         }
         "export_csv" => json!({"csv": service::export_csv(store).map_err(err)?}),
         _ => return prefs::call(store, name, a, today),

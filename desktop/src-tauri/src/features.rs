@@ -35,16 +35,38 @@ pub fn set_account_style(state: State<'_, AppState>, account_id: i64, icon: Opti
     state.with_store(|s| service::set_account_style(s, account_id, icon.as_deref(), color.as_deref()).map_err(|e| e.to_string()))?;
     state.changed(); Ok(())
 }
-/// Lets the user pick an image for the account. Returns false when they cancel.
-#[tauri::command(async)]
-pub fn pick_account_image(app: AppHandle, state: State<'_, AppState>, account_id: i64) -> Result<bool, String> {
-    let Some(file) = app.dialog().file().set_title("Elige una imagen para la cuenta").add_filter("Imagen", &["png", "jpg", "jpeg", "webp", "svg"]).blocking_pick_file() else { return Ok(false) };
+/// Lets the user pick an image file; `None` when they cancel.
+fn pick_image(app: &AppHandle, title: &str) -> Result<Option<Vec<u8>>, String> {
+    let Some(file) = app.dialog().file().set_title(title).add_filter("Imagen", &["png", "jpg", "jpeg", "webp", "svg"]).blocking_pick_file() else { return Ok(None) };
     let path = file.into_path().map_err(|e| e.to_string())?;
     // Checked before reading so a huge file is never loaded; the service checks the size and type again.
     if std::fs::metadata(&path).map_err(|e| e.to_string())?.len() > 512 * 1024 { return Err("La imagen pesa más de 512 KB".into()); }
-    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    std::fs::read(&path).map(Some).map_err(|e| e.to_string())
+}
+/// Returns false when they cancel.
+#[tauri::command(async)]
+pub fn pick_account_image(app: AppHandle, state: State<'_, AppState>, account_id: i64) -> Result<bool, String> {
+    let Some(bytes) = pick_image(&app, "Elige una imagen para la cuenta")? else { return Ok(false) };
     state.with_store(|s| service::set_account_image(s, account_id, Some(&bytes)).map_err(|e| e.to_string()))?;
     state.changed(); Ok(true)
+}
+/// The user's own images for merchants and subscriptions, by name.
+#[tauri::command(async)]
+pub fn logos(state: State<'_, AppState>) -> Result<std::collections::HashMap<String, String>, String> { state.with_store(|s| service::logos(s).map_err(|e| e.to_string())) }
+/// With a link downloads the image; without one opens the file picker. Returns false when they cancel.
+#[tauri::command(async)]
+pub fn set_logo(app: AppHandle, state: State<'_, AppState>, name: String, url: Option<String>) -> Result<bool, String> {
+    let bytes = match url {
+        Some(url) => service::download_image(url.trim()).map_err(|e| e.to_string())?,
+        None => match pick_image(&app, "Elige una imagen")? { Some(bytes) => bytes, None => return Ok(false) },
+    };
+    state.with_store(|s| service::set_logo(s, &name, Some(&bytes)).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(true)
+}
+#[tauri::command(async)]
+pub fn clear_logo(state: State<'_, AppState>, name: String) -> Result<(), String> {
+    state.with_store(|s| service::set_logo(s, &name, None).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
 }
 #[tauri::command(async)]
 pub fn clear_account_image(state: State<'_, AppState>, account_id: i64) -> Result<(), String> {

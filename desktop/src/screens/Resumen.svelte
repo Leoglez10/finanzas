@@ -1,10 +1,11 @@
 <script lang="ts">
   import * as api from "../lib/api";
-  import { opens, showEntry, showUpcoming } from "../lib/details";
+  import { entryMark, opens, showEntry, showUpcoming } from "../lib/details";
   import { app, go, updateSettings } from "../lib/app.svelte";
   import { openAccount, openEntry, openSchedule, openWish } from "../lib/dialogs.svelte";
   import { money, monthKey, monthTitle, monthShort, shiftMonth, change, categoryColor, parseDay, daysBetween, dayNumber, dayMonth, monthDate, isoDay, monthSpan } from "../lib/format";
   import Icon from "../components/Icon.svelte";
+  import Merchant from "../components/Merchant.svelte";
   import AccountBadge from "../components/AccountBadge.svelte";
   import Kpi from "../components/Kpi.svelte";
   import Money from "../components/Money.svelte";
@@ -315,7 +316,7 @@
         <div class="list">
           {#each o.recentEntries as r (r.id)}
             <div class="row" use:opens={() => showEntry(r, app.today)}>
-              <span class="dot" style="width:10px;height:10px;border-radius:50%;background:{categoryColor(r.categoryId)}"></span>
+              <Merchant mark={entryMark(r)} />
               <div class="grow"><p class="title"><button class="edit-name" title="Ver el movimiento" aria-haspopup="dialog">{r.payeeName ?? "Sin comercio"}</button></p><p class="meta">{#if r.categoryId !== null}<button class="text-link" title="Ver movimientos de esta categoría" onclick={() => go(`movimientos?categoria=${r.categoryId}`)}>{r.categoryName}</button>{:else}Sin categoría{/if} · {dayNumber(parseDay(r.date))} {dayMonth(parseDay(r.date))}</p></div>
               <b class="num" class:pos={r.amount > 0}>{money(r.amount, true)}</b>
             </div>

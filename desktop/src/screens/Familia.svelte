@@ -3,6 +3,8 @@
   import Topbar from "../components/Topbar.svelte";
   import Kpi from "../components/Kpi.svelte";
   import Icon from "../components/Icon.svelte";
+  import Merchant from "../components/Merchant.svelte";
+  import { markOf } from "../lib/marks";
   import FamilySplit from "../components/FamilySplit.svelte";
   import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
   import * as api from "../lib/api";
@@ -165,7 +167,7 @@
     if (busy) return;
     const trigger = row.querySelector("button")!, member = members.find(m => m.id === memberId)?.name;
     openDetail({
-      name: s.name, mark: "repeat", color: "var(--brand)", cents: s.amount, chip: s.nextDate ? dueChip(s.nextDate, app.today, "Se cobra") : { text: "Detenida" },
+      name: s.name, mark: markOf({ name: s.name, fallback: "repeat" }), cents: s.amount, chip: s.nextDate ? dueChip(s.nextDate, app.today, "Se cobra") : { text: "Detenida" },
       facts: [
         [s.nextDate && parseDay(s.nextDate) < app.today ? "Se debía pagar" : "Próximo cobro", s.nextDate && longDate(s.nextDate, app.today)],
         ["Se cobra", s.frequency && every(s.frequency)],
@@ -184,7 +186,7 @@
     if (busy) return;
     const trigger = row.querySelector("button")!, own = c.entryId !== null;
     openDetail({
-      name: c.name, mark: "card", color: "var(--brand)", cents: c.amount, chip: own ? c.reimbursedDate ? { text: "Te lo pagó", tone: "ok" } : { text: "Te lo debe", tone: "warn" } : null,
+      name: c.name, mark: markOf({ name: c.name, fallback: "card" }), cents: c.amount, chip: own ? c.reimbursedDate ? { text: "Te lo pagó", tone: "ok" } : { text: "Te lo debe", tone: "warn" } : null,
       facts: [
         ["Fecha", longDate(c.date, app.today)],
         ["Lo pagó", own ? "Tú" : members.find(m => m.id === c.memberId)?.name],
@@ -543,7 +545,7 @@
       <ul class="list family-list">
         {#each details.subscriptions as subscription (subscription.id)}
           <li class="row family-row" use:opens={row => showSubscription(subscription, row)}>
-            <span class="merchant"><Icon name="repeat" /></span>
+            <Merchant mark={markOf({ name: subscription.name, fallback: "repeat" })} />
             <div class="grow">
               <p class="title"><button class="edit-name" type="button" title="Ver la suscripción" aria-haspopup="dialog">{subscription.name}</button></p>
               <p class="meta">{subscription.paymentLabel}{subscription.frequency ? ` · ${frequencies[subscription.frequency]}` : ""}
@@ -571,7 +573,7 @@
       <ul class="list family-list">
         {#each details.charges as charge (charge.id)}
           <li class="row family-row" use:opens={row => showCharge(charge, row)}>
-            <span class="merchant"><Icon name="card" /></span>
+            <Merchant mark={markOf({ name: charge.name, fallback: "card" })} />
             <div class="grow"><p class="title"><button class="edit-name" type="button" title="Ver el gasto" aria-haspopup="dialog">{charge.name}</button></p>
               <p class="meta">{dateLabel(charge.date)} · {charge.paymentLabel}{charge.entryId === null ? " · Externo" : ""}{charge.reimbursedDate ? ` · Te pagó el ${dateLabel(charge.reimbursedDate)}` : ""}</p>
               {#if charge.shares.length}<p class="meta">{parts(charge.shares)}</p>{/if}</div>
@@ -590,7 +592,7 @@
       <ul class="list family-list">
         {#each details.covered as c, i (i)}
           <li class="row family-row">
-            <span class="merchant"><Icon name={c.subscription ? "repeat" : "card"} /></span>
+            <Merchant mark={markOf({ name: c.name, fallback: c.subscription ? "repeat" : "card" })} />
             <div class="grow"><p class="title">{c.name}</p>
               <p class="meta">Cubierto por {c.payer}{c.date ? ` · ${c.subscription ? "Próximo cobro: " : ""}${dateLabel(c.date)}` : ""} · Total {money(c.total)}</p></div>
             <b class="num">{money(c.amount)}</b>
@@ -625,7 +627,6 @@
   .family-list { padding: 0; list-style: none; }
   .family-row { flex-wrap: wrap; }
   .family-row .grow { min-width: min(8rem, 100%); overflow-wrap: anywhere; }
-  .family-row .merchant { --c: var(--brand); }
   .family-row .num { white-space: nowrap; }
   .cards-summary, .card-alias { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
   .cards-summary { flex-basis: 100%; margin-top: var(--space-2); column-gap: var(--space-3); }

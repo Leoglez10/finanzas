@@ -136,12 +136,12 @@ fn add_and_update_transaction_reuses_payee_and_learns_category() {
     let empty = overview(&store, 202610, 0).unwrap();
     assert!(empty.first_run.has_account && !empty.first_run.has_categorized_income && !empty.first_run.has_budget);
     assert!(empty.chart.is_empty());
-    let first = add_entry(&store, NewEntry { date: day(2026, 9, 5), amount: -12_550, account_id: account, payee: Some("Oxxo".into()), category_id: Some(category), notes: "súper".into(), cleared: true }).unwrap();
-    let second = add_entry(&store, NewEntry { date: day(2026, 10, 14), amount: -2_000, account_id: account, payee: Some("OXXO".into()), category_id: None, notes: String::new(), cleared: true }).unwrap();
+    let first = add_entry(&store, NewEntry { date: day(2026, 9, 5), amount: -12_550, account_id: account, payee: Some("Oxxo".into()), category_id: Some(category), notes: "súper".into(), cleared: true, ..Default::default() }).unwrap();
+    let second = add_entry(&store, NewEntry { date: day(2026, 10, 14), amount: -2_000, account_id: account, payee: Some("OXXO".into()), category_id: None, notes: String::new(), cleared: true, ..Default::default() }).unwrap();
     assert_eq!(second.category_id, Some(category));
     assert_eq!(first.payee_id, second.payee_id);
     assert_eq!(store.list_payees().unwrap().len(), 1);
-    assert!(matches!(add_entry(&store, NewEntry { date: day(2026, 10, 14), amount: -1, account_id: 999, payee: None, category_id: None, notes: String::new(), cleared: true }), Err(ServiceError::NotFound)));
+    assert!(matches!(add_entry(&store, NewEntry { date: day(2026, 10, 14), amount: -1, account_id: 999, payee: None, category_id: None, notes: String::new(), cleared: true, ..Default::default() }), Err(ServiceError::NotFound)));
     let updated = update_entry(&store, second.id, EntryChanges { notes: Some("corregido".into()), payee: Some("Uber".into()), ..Default::default() }).unwrap();
     assert_eq!(updated.amount, -2_000);
     assert_eq!(updated.payee_name.as_deref(), Some("Uber"));

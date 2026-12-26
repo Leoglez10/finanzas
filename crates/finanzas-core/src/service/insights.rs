@@ -159,11 +159,11 @@ pub fn export_csv(store: &Store) -> Result<String> {
         let safe = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{text}") } else { text.to_owned() };
         if safe.contains([',', '"', '\n', '\r']) { format!("\"{}\"", safe.replace('"', "\"\"")) } else { safe }
     }
-    let mut out = String::from("Fecha,Cuenta,Comercio,Categoría,Nota,Monto,Transferencia\n");
+    let mut out = String::from("Fecha,Cuenta,Comercio,Categoría,Nota,Monto,Transferencia,Producto,Tienda\n");
     for r in all_entries(store)?.iter().rev() {
         let amount = format!("{}{}.{:02}", if r.amount < 0 { "-" } else { "" }, r.amount.unsigned_abs() / 100, r.amount.unsigned_abs() % 100);
         let text = |o: &Option<String>| cell(o.as_deref().unwrap_or(""));
-        out.push_str(&format!("{},{},{},{},{},{},{}\n", r.date, text(&r.account_name), text(&r.payee_name), text(&r.category_name), cell(&r.notes), amount, text(&r.transfer_account)));
+        out.push_str(&format!("{},{},{},{},{},{},{},{},{}\n", r.date, text(&r.account_name), text(&r.payee_name), text(&r.category_name), cell(&r.notes), amount, text(&r.transfer_account), cell(&r.product), r.shown_shop.map_or("", |s| s.label())));
     }
     Ok(out)
 }

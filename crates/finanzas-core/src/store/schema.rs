@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Result};
 
-pub(super) const CURRENT_VERSION: i64 = 15;
+pub(super) const CURRENT_VERSION: i64 = 16;
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -264,6 +264,20 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
             CREATE INDEX family_share_member_idx ON family_share(member_id);"
         )?;
         tx.pragma_update(None, "user_version", 15)?;
+        tx.commit()?;
+    }
+    if version < 16 {
+        // What was bought and in which online shop. Beside the movement, like its goal: most have neither.
+        // No CHECK on `shop`, so a new one needs no table rebuild; an unknown value reads as not chosen.
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS entry_purchase (
+                entry_id INTEGER PRIMARY KEY REFERENCES entry(id) ON DELETE CASCADE,
+                product TEXT NOT NULL DEFAULT '', shop TEXT
+            );
+            CREATE TABLE IF NOT EXISTS logo (name TEXT PRIMARY KEY, image_type TEXT NOT NULL, image BLOB NOT NULL);"
+        )?;
+        tx.pragma_update(None, "user_version", 16)?;
         tx.commit()?;
     }
     Ok(())

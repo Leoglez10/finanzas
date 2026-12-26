@@ -55,3 +55,17 @@ impl Store {
         self.conn.query_row("SELECT category_id FROM entry WHERE payee_id = ?1 AND category_id IS NOT NULL ORDER BY date DESC, id DESC LIMIT 1", [payee_id], |row| row.get(0)).optional()
     }
 }
+
+impl Store {
+    pub(crate) fn logo_rows(&self) -> Result<Vec<(String, String, Vec<u8>)>> {
+        self.conn.prepare("SELECT name, image_type, image FROM logo ORDER BY name")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+    }
+    pub(crate) fn put_logo(&self, name: &str, image: Option<(&str, &[u8])>) -> Result<()> {
+        let name = normalize(name);
+        match image {
+            Some((kind, bytes)) => self.conn.execute("INSERT OR REPLACE INTO logo(name, image_type, image) VALUES (?1, ?2, ?3)", rusqlite::params![name, kind, bytes])?,
+            None => self.conn.execute("DELETE FROM logo WHERE name = ?1", [name])?,
+        };
+        Ok(())
+    }
+}

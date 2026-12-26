@@ -213,3 +213,8 @@ const MESSAGES: Record<string, string> = {
   "Income categories cannot be budgeted": "Elige una categoría de gasto, no de ingreso.",
 };
 export const errorText = (e: unknown) => MESSAGES[String(e)] ?? String(e);
+/** Something an agent just did; `route` is the screen where it is, `amount` in currency units. */
+export interface AgentChange { at: number; text: string; amount: number | null; route: string }
+/** `idle`: milliseconds since its last call. */
+export interface AgentActivity { agent: string | null; idle: number; changes: AgentChange[] }
+export const agentActivity = () => invoke<AgentActivity[]>("agent_activity");

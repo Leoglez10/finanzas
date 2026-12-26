@@ -452,5 +452,5 @@ button.link:hover, button.link:focus-visible { text-decoration: underline; }
 .opens { cursor: pointer; }
 .row.opens:is(:hover, :has(.edit-name:focus-visible)) { border-radius: var(--r-control); }
 .row.opens:hover, .row.opens:has(.edit-name:focus-visible), tbody tr.opens:hover td { background: var(--brand-soft); }
-/* Over its own buttons and links the click does something else, so the name stays quiet. */
-.opens:hover:not(:has(:is(button:not(.edit-name), a, [data-edit]):hover)) .edit-name { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+/* The row itself lights up: marking its name too would say the same thing twice. */
+.opens button.edit-name:hover, tr.open button.text-link:hover { color: inherit; text-decoration: none; }

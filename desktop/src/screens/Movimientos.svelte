@@ -42,6 +42,11 @@
       .then(([r, g, w]) => { rows = r.rows; groups = g; goalNames = new Map(w.map(v => [v.wish.id, v.wish.name])); error = ""; }).catch(e => error = String(e));
   });
 
+  // movimientos?ver=12 shows that movement (the notice of what an agent did links here), once.
+  $effect(() => {
+    const id = Number(params.get("ver")), row = id && rows.find(r => r.id === id);
+    if (row) untrack(() => { showEntry(row, app.today, row.wishId ? goalNames.get(row.wishId) : undefined); go("movimientos"); });
+  });
   let account = $derived(app.accounts.find(a => a.id === accountId));
   let pockets = $derived(account ? app.accounts.filter(a => a.pocketOf === account!.id && !a.closed) : []);
   let card = $derived(app.cards.find(c => c.accountId === accountId));

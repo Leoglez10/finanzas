@@ -36,6 +36,7 @@
   import Apartados from "./screens/Apartados.svelte";
   import CardDialog from "./components/CardDialog.svelte";
   import AccountStyleDialog from "./components/AccountStyleDialog.svelte";
+  import AgentNotice from "./components/AgentNotice.svelte";
   import LogoDialog from "./components/LogoDialog.svelte";
   import InstallmentDialog from "./components/InstallmentDialog.svelte";
 
@@ -150,5 +151,6 @@
   <LogoDialog />
   <InstallmentDialog />
   {#if dropping}<div class="drop"><div><Icon name="upload" />Suelta tu CSV, Excel o PDF para importarlo<small style="font-weight:400;font-size: var(--text-md);opacity:.85">Verás una vista previa antes de guardar</small></div></div>{/if}
+  <AgentNotice />
   <Toast />
 {/if}

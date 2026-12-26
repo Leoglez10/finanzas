@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Result};
 
-pub(super) const CURRENT_VERSION: i64 = 16;
+pub(super) const CURRENT_VERSION: i64 = 17;
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -278,6 +278,13 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
             CREATE TABLE IF NOT EXISTS logo (name TEXT PRIMARY KEY, image_type TEXT NOT NULL, image BLOB NOT NULL);"
         )?;
         tx.pragma_update(None, "user_version", 16)?;
+        tx.commit()?;
+    }
+    if version < 17 {
+        // Widgets the user or an agent made. AUTOINCREMENT: the arrangement names them by id, so an id is never given twice.
+        let tx = conn.transaction()?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS widget (id INTEGER PRIMARY KEY AUTOINCREMENT, spec TEXT NOT NULL);")?;
+        tx.pragma_update(None, "user_version", 17)?;
         tx.commit()?;
     }
     Ok(())

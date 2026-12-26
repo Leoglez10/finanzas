@@ -73,16 +73,16 @@ pub struct DayWorth { pub date: NaiveDate, pub net_worth: Cents }
 #[serde(rename_all = "camelCase")]
 pub struct Report { pub months: Vec<MonthTotals>, pub days: Vec<DayWorth>, pub categories: Vec<CategoryCompare>, pub payees: Vec<PayeeTotal>, pub covered_by: Vec<CoveredBy> }
 
-fn first_of(date: NaiveDate) -> NaiveDate { date.with_day(1).unwrap_or(date) }
-fn last_of(first: NaiveDate) -> NaiveDate { first.checked_add_months(Months::new(1)).and_then(|d| d.pred_opt()).unwrap_or(first) }
+pub(super) fn first_of(date: NaiveDate) -> NaiveDate { date.with_day(1).unwrap_or(date) }
+pub(super) fn last_of(first: NaiveDate) -> NaiveDate { first.checked_add_months(Months::new(1)).and_then(|d| d.pred_opt()).unwrap_or(first) }
 
 /// The opening balance of an account is where it started, not money earned or spent.
-fn is_opening(r: &EntryRow) -> bool { r.notes == "Saldo inicial" && r.payee_id.is_none() && r.category_id.is_none() }
+pub(super) fn is_opening(r: &EntryRow) -> bool { r.notes == "Saldo inicial" && r.payee_id.is_none() && r.category_id.is_none() }
 
-fn all_entries(store: &Store) -> Result<Vec<EntryRow>> { Ok(store.entries(&EntryFilter::default())?.0) }
+pub(super) fn all_entries(store: &Store) -> Result<Vec<EntryRow>> { Ok(store.entries(&EntryFilter::default())?.0) }
 
 /// Net worth at the end of every day from `start` to `end`. `entries` come newest first.
-fn daily_worth(store: &Store, entries: &[EntryRow], start: NaiveDate, end: NaiveDate) -> Result<Vec<DayWorth>> {
+pub(super) fn daily_worth(store: &Store, entries: &[EntryRow], start: NaiveDate, end: NaiveDate) -> Result<Vec<DayWorth>> {
     let types = super::account_types(store)?;
     // An investment is worth what was last recorded, not what was put in: what each record adds to the balance.
     let mut gains: Vec<Vec<(NaiveDate, Cents)>> = Vec::new();

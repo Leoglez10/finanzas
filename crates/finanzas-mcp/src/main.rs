@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Mutex};
+use std::{collections::HashMap, path::PathBuf, sync::{Mutex, Once}};
 
 use finanzas_core::{settings, store::Store};
 use finanzas_mcp::tools;
@@ -9,7 +9,25 @@ use rmcp::{
 };
 use serde_json::Value;
 
-struct Finanzas { stores: Mutex<HashMap<String, Store>> }
+struct Finanzas { stores: Mutex<HashMap<String, Store>>, heartbeat_dir: PathBuf, beating: Once }
+
+impl Finanzas {
+    /// Marks a known client as connected for the app's Ajustes screen, from its first request until the server ends.
+    /// Asked on requests and not at startup: since MCP 2026-07-28 there is no handshake and each request carries the client.
+    fn seen(&self, context: &RequestContext<RoleServer>) {
+        let Some(agent) = context.client_info().and_then(|c| finanzas_core::agents::Agent::from_client(&c.name)) else { return };
+        self.beating.call_once(|| {
+            let dir = self.heartbeat_dir.clone();
+            let _ = finanzas_core::agents::beat(&dir, agent);
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(finanzas_core::agents::BEAT).await;
+                    let _ = finanzas_core::agents::beat(&dir, agent);
+                }
+            });
+        });
+    }
+}
 
 impl ServerHandler for Finanzas {
     fn get_info(&self) -> ServerConfig {
@@ -24,7 +42,8 @@ categoryId follows the product and not the store, and notes only something else 
 date first, so nothing is recorded twice. If the paying account is not known, ask.")
     }
 
-    async fn list_tools(&self, _: Option<PaginatedRequestParams>, _: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {
+    async fn list_tools(&self, _: Option<PaginatedRequestParams>, context: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {
+        self.seen(&context);
         let tools = tools::specs().into_iter().map(|spec| {
             let schema = spec.input_schema.as_object().expect("tool schema is an object").clone();
             Tool::new(spec.name, spec.description, schema)
@@ -33,7 +52,8 @@ date first, so nothing is recorded twice. If the paying account is not known, as
         Ok(ListToolsResult::with_all_items(tools))
     }
 
-    async fn call_tool(&self, request: CallToolRequestParams, _: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
+    async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
+        self.seen(&context);
         let args = Value::Object(request.arguments.unwrap_or_default());
         // Read on every call, so a switch turned off in the app applies at once. Unreadable settings are refused, not guessed.
         let settings = settings::default_path().ok_or_else(|| "Unable to determine settings path".to_owned()).and_then(|p| settings::load(&p))
@@ -62,20 +82,9 @@ date first, so nothing is recorded twice. If the paying account is not known, as
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = Store::default_path().ok_or("Unable to determine database path")?;
-    let dir = finanzas_core::agents::heartbeat_dir(&path);
-    let server = Finanzas { stores: Mutex::new(HashMap::from([("personal".to_owned(), Store::open(path)?)])) };
+    let heartbeat_dir = finanzas_core::agents::heartbeat_dir(&path);
+    let server = Finanzas { stores: Mutex::new(HashMap::from([("personal".to_owned(), Store::open(path)?)])), heartbeat_dir, beating: Once::new() };
     let running = server.serve(rmcp::transport::stdio()).await?;
-    // Known clients mark themselves connected for the app's Ajustes screen.
-    let agent = running.peer().peer_info().and_then(|info| finanzas_core::agents::Agent::from_client(&info.client_info.name));
-    if let Some(agent) = agent {
-        let _ = finanzas_core::agents::beat(&dir, agent);
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(finanzas_core::agents::BEAT).await;
-                let _ = finanzas_core::agents::beat(&dir, agent);
-            }
-        });
-    }
     running.waiting().await?;
     Ok(())
 }

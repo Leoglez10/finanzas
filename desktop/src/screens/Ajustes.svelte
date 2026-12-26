@@ -29,7 +29,11 @@
   $effect(() => {
     void app.version;
     if (tab[0] === "datos") { api.importAvailability().then(v => importable = v).catch(() => importable = null); api.databasePath().then(p => dbPath = p).catch(() => dbPath = ""); }
-    if (tab[0] === "agentes") api.agents().then(a => agentList = a).catch(e => toast(String(e)));
+    if (tab[0] !== "agentes") return;
+    api.agents().then(a => agentList = a).catch(e => toast(String(e)));
+    // An agent connects or leaves without touching the data, so the version does not tell.
+    const timer = setInterval(() => api.agents().then(a => agentList = a).catch(() => {}), 5000);
+    return () => clearInterval(timer);
   });
   async function copy(id: string, text: string) {
     try { await navigator.clipboard.writeText(text); copied = id; setTimeout(() => copied = "", 2000); } catch (e) { toast(`No se pudo copiar: ${e}`); }

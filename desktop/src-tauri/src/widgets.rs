@@ -10,13 +10,18 @@ pub struct DashboardView { #[serde(flatten)] dashboard: service::Dashboard, prof
 /// `start` and `end` are the days Resumen shows. The profile it was read from comes along, so the page never mixes two.
 #[tauri::command(async)]
 pub fn dashboard(state: State<'_, AppState>, start: NaiveDate, end: NaiveDate) -> Result<DashboardView, String> {
-    let dashboard = state.with_store(|s| service::dashboard(s, Local::now().date_naive(), (start, end)).map_err(|e| e.to_string()))?;
-    Ok(DashboardView { dashboard, profile: state.active()? })
+    loop {
+        let profile = state.active()?;
+        let dashboard = state.with_store(|s| service::dashboard(s, Local::now().date_naive(), (start, end)).map_err(|e| e.to_string()))?;
+        if profile == state.active()? { return Ok(DashboardView { dashboard, profile }); }
+    }
 }
-/// Does not count as a change: the page that saves it already shows it.
+/// Does not count as a change: the page that saves it already shows it. One meant for a `profile` that is no longer open is not saved; says whether it was.
 #[tauri::command(async)]
-pub fn save_dashboard_layout(state: State<'_, AppState>, layout: String) -> Result<(), String> {
-    state.with_store(|s| service::save_dashboard_layout(s, &layout).map_err(|e| e.to_string()))
+pub fn save_dashboard_layout(state: State<'_, AppState>, layout: String, profile: Option<String>) -> Result<bool, String> {
+    if profile.is_some_and(|p| state.active().is_ok_and(|now| now != p)) { return Ok(false); }
+    state.with_store(|s| service::save_dashboard_layout(s, &layout).map_err(|e| e.to_string()))?;
+    Ok(true)
 }
 #[tauri::command(async)]
 pub fn preview_widget(state: State<'_, AppState>, spec: WidgetSpec, start: NaiveDate, end: NaiveDate) -> Result<WidgetData, String> {

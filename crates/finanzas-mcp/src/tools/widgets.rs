@@ -30,7 +30,7 @@ Examples: eating out per month as columns with a limit = {title, component:colum
             "group":one_of(WidgetGroup::NAMES, "Only for movements (dates also for netWorth). none lists the movements themselves"),
             "measure":one_of(WidgetMeasure::NAMES, "Only for movements: sum (default), count of movements, average per movement, perDay or perMonth"),
             "sort":one_of(WidgetSort::NAMES, "auto: dates in order, the rest largest first"), "limit":json!({"type":["integer","null"],"minimum":1,"maximum":50,"description":"Rows drawn; default as many as fit"}),
-            "compare":flag("Also show the change against the period before"), "goal":money("Amount to measure against, positive"), "goalKind":one_of(WidgetGoalKind::NAMES, "limit: not to go over it (default). target: to reach it"),
+            "compare":flag("Also show the change against the period before"), "goal":money("What to measure against, positive: an amount, or a whole number of movements with measure count"), "goalKind":one_of(WidgetGoalKind::NAMES, "limit: not to go over it (default). target: to reach it"),
             "note":text("Small line under the title; the text itself with source note"), "icon":json!({"type":["string","null"],"enum":WIDGET_ICONS.iter().map(|i| json!(i)).chain([Value::Null]).collect::<Vec<_>>()}),
             "color":one_of(WidgetColor::NAMES, "auto: each category its own, otherwise the app's"), "background":one_of(WidgetBackground::NAMES, "plain, soft tint or solid color"),
             "showTitle":flag("Default true"), "showTotal":flag("The total above rows; default true"), "showIcons":flag("Default true"), "showShare":flag("Percentage of each row"), "decimals":flag("Default true; false rounds to whole units"), "dense":flag("Tighter rows"),
@@ -49,14 +49,17 @@ fn place_json(p: &WidgetPlace) -> Value {
 /// The definition as the tool takes it: decimal amounts and prefixed ids.
 fn spec_json(spec: &WidgetSpec) -> Value {
     let mut v = serde_json::to_value(spec).expect("a widget is plain data");
-    for key in MONEY { if let Some(cents) = v[key].as_i64() { v[key] = json!(dec(cents)); } }
+    // A goal is in what the widget measures.
+    for key in MONEY.into_iter().filter(|k| *k != "goal" || spec.measure != WidgetMeasure::Count) { if let Some(cents) = v[key].as_i64() { v[key] = json!(dec(cents)); } }
     for (key, entity) in LISTS { v[key] = v[key].as_array().into_iter().flatten().filter_map(Value::as_i64).map(|n| json!(id(entity, n))).collect(); }
     v
 }
 fn data_json(spec: &WidgetSpec, d: &WidgetData) -> Value {
     let amount = |n: i64| if spec.measure == WidgetMeasure::Count { json!(n) } else { json!(dec(n)) };
+    // Ungrouped, the rows are the movements themselves.
+    let row = |n: i64| if spec.group == WidgetGroup::None { json!(dec(n)) } else { amount(n) };
     json!({"value":amount(d.value),"previous":d.previous.map(amount),"goal":d.goal.map(amount),"startDate":d.start,"endDate":d.end,"totalRows":d.total_rows,"leftOutOffBudget":d.left_out,
-        "rows":d.rows.iter().take(50).map(|r| json!({"label":r.label,"value":amount(r.value),"target":r.target.map(dec),"date":r.date,"detail":r.detail})).collect::<Vec<_>>()})
+        "rows":d.rows.iter().take(50).map(|r| json!({"label":r.label,"value":row(r.value),"target":r.target.map(dec),"date":r.date,"detail":r.detail})).collect::<Vec<_>>()})
 }
 
 pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) -> Result<Value, ToolError> {
@@ -77,16 +80,22 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
             let widget = a.id("id", "Widget")?;
             let mut fields = match widget { Some(n) => serde_json::to_value(service::widget(store, n).map_err(err)?).map_err(err)?, None => json!({}) };
             let all = fields.as_object_mut().expect("a definition is an object");
+            let counts = |all: &serde_json::Map<String, Value>| all.get("measure").is_some_and(|m| m == "count");
+            let counted = counts(all);
             for (key, value) in a.0.as_object().into_iter().flatten().filter(|(k, _)| !["id", "perfil"].contains(&k.as_str())) {
                 let entity = LISTS.iter().find(|(list, _)| list == key).map(|(_, entity)| *entity);
                 if value.is_null() { all.remove(key); }
                 else if MONEY.contains(&key.as_str()) { all.insert(key.clone(), json!(a.cents(key)?)); }
                 else if let Some(entity) = entity {
                     let list = value.as_array().ok_or_else(|| ToolError(format!("{key}: expected a list of ids")))?;
-                    let numbers = list.iter().map(|v| required_id(&Args(&json!({key:v})), key, entity)).collect::<Result<Vec<_>, _>>()?;
+                    let numbers = list.iter().map(|v| if *v == json!(id(entity, 0)) { Ok(0) } else { required_id(&Args(&json!({key:v})), key, entity) }).collect::<Result<Vec<_>, _>>()?;
                     all.insert(key.clone(), json!(numbers));
                 } else { all.insert(key.clone(), value.clone()); }
             }
+            if counts(all) {
+                if a.0.get("goal").is_some_and(|g| !g.is_null()) { all.insert("goal".into(), json!(a.int("goal", 0, 1, 1_000_000)?)); }
+                else if !counted && all.get("goal").is_some_and(|g| !g.is_null()) { return Err(ToolError("goal: with measure count it is a number of movements; give a new one, or null".into())); }
+            } else if counted && a.0.get("goal").is_none() && all.get("goal").is_some_and(|g| !g.is_null()) { return Err(ToolError("goal: it was a number of movements; give an amount, or null".into())); }
             let definition: WidgetSpec = serde_json::from_value(fields).map_err(err)?;
             let saved = service::save_widget(store, widget, definition).map_err(err)?;
             let definition = service::widget(store, saved).map_err(err)?;

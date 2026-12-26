@@ -26,7 +26,7 @@
     api.categoriesGrouped().then(g => groups = g).catch(() => {});
     if (!dialog.open) dialog.showModal();
   }
-  const set = (patch: Partial<api.WidgetSpec>) => { draft = w.fit({ ...$state.snapshot(draft), ...patch }); };
+  const set = (patch: Partial<api.WidgetSpec>) => { const before = $state.snapshot(draft); draft = w.regoal(before, w.fit({ ...before, ...patch })); };
   const flip = (list: number[], id: number) => list.includes(id) ? list.filter(x => x !== id) : [...list, id];
 
   // The preview asks for the numbers once the choices stop changing for a moment; a late answer is dropped.
@@ -87,7 +87,7 @@
   <label class="field">{label}<input class="input num" inputmode="decimal" autocomplete="off" {placeholder} value={draft[key] === null ? "" : (draft[key]! / 100).toFixed(2)}
     onchange={e => { const cents = parseCents(e.currentTarget.value); set({ [key]: cents && cents > 0 ? cents : null }); }} /></label>
 {/snippet}
-{#snippet whole(key: "limit" | "width" | "height", label: string, max: number)}
+{#snippet whole(key: "goal" | "limit" | "width" | "height", label: string, max: number)}
   <label class="field">{label}<input class="input num" type="number" min="1" {max} placeholder="Auto" value={draft[key]}
     onchange={e => { const n = Math.round(e.currentTarget.valueAsNumber); set({ [key]: n >= 1 ? Math.min(max, n) : null }); e.currentTarget.value = String(draft[key] ?? ""); }} /></label>
 {/snippet}
@@ -139,13 +139,13 @@
               </div></details>
             {/if}
             <details open={draft.goal !== null || draft.component === "progress"}><summary>Meta y orden</summary><div class="part">
-              <div class="two">{@render amount("goal", "Meta", "Sin meta")}{#if draft.goal !== null}{@render choose("goalKind", "La meta es", w.GOAL_KINDS)}{/if}</div>
+              <div class="two">{#if draft.measure === "count"}{@render whole("goal", "Meta (movimientos)", 1000000)}{:else}{@render amount("goal", "Meta", "Sin meta")}{/if}{#if draft.goal !== null}{@render choose("goalKind", "La meta es", w.GOAL_KINDS)}{/if}</div>
               {#if draft.component !== "figure"}<div class="two">{@render choose("sort", "Orden", w.SORTS)}{@render whole("limit", "Cuántos mostrar", 50)}</div>{/if}
             </div></details>
             <details><summary>Filtros{#if filtered}<span class="chip brand">{filtered}</span>{/if}</summary><div class="part">
-              <label class="field">Que contenga<input class="input" autocomplete="off" bind:value={draft.text} placeholder="Uber, renta, regalo…" /></label>
+              <label class="field">Que contenga<input class="input" maxlength="200" autocomplete="off" bind:value={draft.text} placeholder="Uber, renta, regalo…" /></label>
               {#if movements || draft.source === "budget"}{@render pickMany("categories", "Categorías", groups.flatMap(g => g.categories.filter(c => !c.hidden || draft.categories.includes(c.id)).map(c => ({ id: c.id, name: c.name, color: categoryColor(c.id) }))))}{/if}
-              {#if movements || ["accounts", "upcoming", "debts"].includes(draft.source)}{@render pickMany("accounts", "Cuentas", app.accounts.filter(a => !a.closed || draft.accounts.includes(a.id)).map(a => ({ id: a.id, name: a.name })))}{/if}
+              {#if movements || ["accounts", "upcoming", "debts"].includes(draft.source)}{@render pickMany("accounts", "Cuentas", [...draft.accounts.includes(0) ? [{ id: 0, name: "Cuenta eliminada" }] : [], ...app.accounts.filter(a => !a.closed || draft.accounts.includes(a.id)).map(a => ({ id: a.id, name: a.name }))])}{/if}
               {#if movements}
                 <div class="two">{@render amount("min", "Desde este monto", "Cualquiera")}{@render amount("max", "Hasta este monto", "Cualquiera")}</div>
                 <label class="field">Tienda<select class="input" value={draft.shop ?? ""} onchange={e => set({ shop: (e.currentTarget.value || null) as Shop | null })}><option value="">Cualquiera</option>{#each Object.entries(SHOPS) as [value, shop] (value)}<option {value}>{shop.label}</option>{/each}</select></label>

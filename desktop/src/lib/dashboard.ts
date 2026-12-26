@@ -146,15 +146,31 @@ function cleaned(saved: unknown, cols: number, defs: WidgetDef[]): Slot[] {
   return [...kept, ...pack(missing, cols).map(s => ({ ...s, y: s.y + bottom }))];
 }
 
-/** A saved layout, cleaned up; `own` are the widgets the user or an agent made. It is a plain list in order when an agent
- *  arranged it ({ id, hidden, w, h }) or when it comes from 0.19 or earlier ({ id, hidden, span }). */
+/** A saved layout, cleaned up; `own` are the widgets the user or an agent made. It has a `list` in order when an agent
+ *  arranged it ({ id, hidden, w, h }), beside the narrow cells there were; 0.19 and earlier saved a bare list ({ id, hidden, span }). */
 export function readLayout(saved: string | null, own: WidgetDef[] = []): Layout {
   const defs = [...WIDGETS, ...own];
   let v: any = null;
   try { v = JSON.parse(saved ?? "null"); } catch { /* default */ }
-  if (Array.isArray(v)) {
-    const slots = cleaned(v.map(s => s && { id: s.id, hidden: s.hidden, w: s.w ?? s.span, h: s.h }), WIDE, defs);
-    return { wide: pack(slots.sort((a, b) => +a.hidden - +b.hidden), WIDE), narrow: null };
+  const order = Array.isArray(v) ? v : v?.list;
+  // An agent may have shown or resized something over its neighbors.
+  const narrow = Array.isArray(v?.narrow) ? cleaned(v.narrow, NARROW, defs) : null;
+  if (Array.isArray(order)) {
+    const slots = cleaned(order.map((s: any) => s && { id: s.id, hidden: s.hidden, w: s.w ?? s.span, h: s.h }), WIDE, defs);
+    return { wide: pack(slots.sort((a, b) => +a.hidden - +b.hidden), WIDE), narrow: narrow && [...settle(reading(narrow.filter(s => !s.hidden))), ...narrow.filter(s => s.hidden)] };
   }
-  return { wide: cleaned(v?.wide, WIDE, defs), narrow: Array.isArray(v?.narrow) ? cleaned(v.narrow, NARROW, defs) : null };
+  return { wide: cleaned(v?.wide, WIDE, defs), narrow };
+}
+/** The arrangement 0.19 kept in the window, with what an agent asked for before the app was opened put first.
+ *  Null when the one in the database already is the user's. */
+export function takeOver(old: string, saved: string | null, own: WidgetDef[] = []): Layout | null {
+  const before = readLayout(old, own);
+  if (saved === null) return before;
+  let list: any = null;
+  try { list = JSON.parse(saved)?.list; } catch { /* nothing asked for */ }
+  const moved: any[] = Array.isArray(list) ? list.filter(s => s?.moved) : [];
+  if (!moved.length) return null;
+  const at = (id: string) => before.wide.find(s => s.id === id);
+  const rest = reading(before.wide).filter(s => !moved.some(m => m.id === s.id));
+  return readLayout(JSON.stringify([...moved.map(m => ({ ...m, w: m.w ?? at(m.id)?.w, h: m.h ?? at(m.id)?.h })), ...rest]), own);
 }

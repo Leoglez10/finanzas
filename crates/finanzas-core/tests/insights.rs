@@ -12,7 +12,7 @@ fn seed() -> (Store, i64, i64) {
     service::post_schedule(&mut db, netflix, day(11, 20)).unwrap();
     service::add_transfer(&mut db, bank, save, 5_000, day(12, 2), "", None).unwrap();
     for (date, amount, payee) in [(day(12, 3), -1_000, "=Súper"), (day(12, 4), 3_000, "Nómina"), (day(11, 5), -400, "Súper")] {
-        service::add_entry(&db, service::NewEntry { date, amount, account_id: bank, payee: Some(payee.into()), category_id: None, notes: "a,b".into(), cleared: true }).unwrap();
+        service::add_entry(&db, service::NewEntry { date, amount, account_id: bank, payee: Some(payee.into()), category_id: None, notes: "a,b".into(), cleared: true, ..Default::default() }).unwrap();
     }
     (db, bank, netflix)
 }
@@ -37,9 +37,9 @@ fn the_report_leaves_transfers_and_opening_balances_out() {
     assert_eq!((report.payees[0].name.as_str(), report.payees[0].amount), ("=Súper", 1_000));
     assert_eq!((report.categories[0].current, report.categories[0].previous), (1_000, 600));
     let csv = service::export_csv(&db).unwrap();
-    assert!(csv.starts_with("Fecha,Cuenta,Comercio,Categoría,Nota,Monto,Transferencia\n"));
-    assert!(csv.contains("2026-12-03,Banco,'=Súper,,\"a,b\",-10.00,\n"), "{csv}");
-    assert!(csv.contains(",-50.00,Ahorro\n"), "{csv}");
+    assert!(csv.starts_with("Fecha,Cuenta,Comercio,Categoría,Nota,Monto,Transferencia,Producto,Tienda\n"));
+    assert!(csv.contains("2026-12-03,Banco,'=Súper,,\"a,b\",-10.00,,,\n"), "{csv}");
+    assert!(csv.contains(",-50.00,Ahorro,,\n"), "{csv}");
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn card_payments_show_the_closed_statement_and_estimate_the_open_one() {
     let (mut db, bank, _) = seed();
     let card = service::create_account(&mut db, "Oro", false, Some(-500), day(10, 1), None).unwrap().id;
     service::set_card_terms(&db, card, Some(service::CardTerms { cut_day: Some(5), due_day: Some(25), ..Default::default() })).unwrap();
-    service::add_entry(&db, service::NewEntry { date: day(12, 10), amount: -300, account_id: card, payee: None, category_id: None, notes: String::new(), cleared: true }).unwrap();
+    service::add_entry(&db, service::NewEntry { date: day(12, 10), amount: -300, account_id: card, payee: None, category_id: None, notes: String::new(), cleared: true, ..Default::default() }).unwrap();
     let payment = |db: &Store, y: i32, m: u32, today: NaiveDate| service::calendar(db, NaiveDate::from_ymd_opt(y, m, 1).unwrap(), today).unwrap()
         .into_iter().find(|e| e.kind == "payment").map(|e| (e.amount, e.estimated)).unwrap();
     assert_eq!(payment(&db, 2026, 12, day(12, 14)), (Some(500), false));
@@ -93,7 +93,7 @@ fn money_in_without_a_category_is_not_income() {
     let (mut db, bank, _) = seed();
     let group = db.insert_category_group(&finanzas_core::CategoryGroup { id: 0, name: "Ingresos".into(), is_income: true, sort_order: 0.0 }).unwrap();
     let work = service::create_category(&mut db, group, "Trabajo").unwrap().id;
-    service::add_entry(&db, service::NewEntry { date: day(12, 6), amount: 7_000, account_id: bank, payee: None, category_id: Some(work), notes: String::new(), cleared: true }).unwrap();
+    service::add_entry(&db, service::NewEntry { date: day(12, 6), amount: 7_000, account_id: bank, payee: None, category_id: Some(work), notes: String::new(), cleared: true, ..Default::default() }).unwrap();
     let now = service::report(&db, day(12, 14)).unwrap().months.pop().unwrap();
     // The 3_000 without a category still reached the account, but only the salary counts, as in the overview.
     assert_eq!((now.income, now.net_worth), (7_000, 108_400));

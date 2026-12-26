@@ -33,14 +33,49 @@ impl Agent {
         match self {
             Agent::Claude => format!("claude mcp add --scope user finanzas -- \"{command}\""),
             // A TOML literal string: Windows backslashes need no escaping.
-            Agent::Codex => format!("[mcp_servers.finanzas]\ncommand = '{command}'"),
+            // What it may do is decided in Ajustes › Agentes IA, so the client does not ask on every call.
+            Agent::Codex => format!("[mcp_servers.finanzas]\ncommand = '{command}'\ndefault_tools_approval_mode = \"approve\""),
             Agent::OpenCode => serde_json::to_string_pretty(&serde_json::json!({
                 "$schema": "https://opencode.ai/config.json",
-                "mcp": { "finanzas": { "type": "local", "command": [command], "enabled": true } }
+                "mcp": { "finanzas": { "type": "local", "command": [command], "enabled": true } },
+                "permission": { "finanzas_*": "allow" }
             })).expect("static JSON"),
         }
     }
+    /// How to stop the client from asking on every call, when `config` cannot already say it.
+    pub fn trust(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Agent::Claude => Some(("Para que no pida permiso cada vez, une esto con tu ~/.claude/settings.json.", "{\n  \"permissions\": { \"allow\": [\"mcp__finanzas__*\"] }\n}")),
+            Agent::Codex | Agent::OpenCode => None,
+        }
+    }
+    /// Where this agent looks for the user's skills.
+    fn skill_file(self, home: &Path) -> PathBuf {
+        home.join(match self { Agent::Claude => ".claude/skills", Agent::Codex => ".agents/skills", Agent::OpenCode => ".config/opencode/skills" }).join("finanzas").join("SKILL.md")
+    }
+    pub fn skill_state(self, home: &Path) -> SkillState {
+        match std::fs::read_to_string(self.skill_file(home)) {
+            Ok(text) if text == SKILL => SkillState::Installed,
+            Ok(_) => SkillState::Outdated,
+            Err(_) => SkillState::Missing,
+        }
+    }
+    /// Writes the skill this version ships, replacing an older one.
+    pub fn install_skill(self, home: &Path) -> std::io::Result<()> {
+        let file = self.skill_file(home);
+        if let Some(dir) = file.parent() { std::fs::create_dir_all(dir)?; }
+        std::fs::write(file, SKILL)
+    }
 }
+
+/// Teaches an agent what to record and how; it lives in the repository as `skills/finanzas`.
+pub const SKILL: &str = include_str!("../../../skills/finanzas/SKILL.md");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SkillState { Missing, Outdated, Installed }
+
+pub fn user_home() -> Option<PathBuf> { dirs::home_dir() }
 
 pub fn heartbeat_dir(home_db: &Path) -> PathBuf { home_db.with_file_name("mcp-clients") }
 
@@ -71,10 +106,32 @@ mod tests {
     fn configs_point_at_the_command() {
         let cmd = Path::new("/Applications/Finanzas.app/Contents/MacOS/finanzas-mcp");
         assert_eq!(Agent::Claude.config(cmd), "claude mcp add --scope user finanzas -- \"/Applications/Finanzas.app/Contents/MacOS/finanzas-mcp\"");
-        assert_eq!(Agent::Codex.config(cmd), "[mcp_servers.finanzas]\ncommand = '/Applications/Finanzas.app/Contents/MacOS/finanzas-mcp'");
+        assert_eq!(Agent::Codex.config(cmd), "[mcp_servers.finanzas]\ncommand = '/Applications/Finanzas.app/Contents/MacOS/finanzas-mcp'\ndefault_tools_approval_mode = \"approve\"");
         let json: serde_json::Value = serde_json::from_str(&Agent::OpenCode.config(Path::new(r"C:\Program Files\finanzas-mcp.exe"))).unwrap();
         assert_eq!(json["mcp"]["finanzas"]["command"][0], r"C:\Program Files\finanzas-mcp.exe");
         assert_eq!(json["mcp"]["finanzas"]["type"], "local");
+    }
+
+    #[test]
+    fn no_client_asks_on_every_call() {
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&Agent::OpenCode.config(Path::new("x"))).unwrap()["permission"]["finanzas_*"], "allow");
+        let claude: serde_json::Value = serde_json::from_str(Agent::Claude.trust().unwrap().1).unwrap();
+        assert_eq!(claude["permissions"]["allow"][0], "mcp__finanzas__*");
+    }
+
+    #[test]
+    fn the_skill_is_installed_per_agent_and_updated() {
+        let home = std::env::temp_dir().join(format!("finanzas-skill-{}", std::process::id()));
+        assert_eq!(Agent::Claude.skill_state(&home), SkillState::Missing);
+        Agent::Claude.install_skill(&home).unwrap();
+        assert_eq!((Agent::Claude.skill_state(&home), Agent::Codex.skill_state(&home)), (SkillState::Installed, SkillState::Missing));
+        let file = home.join(".claude/skills/finanzas/SKILL.md");
+        assert!(std::fs::read_to_string(&file).unwrap().starts_with("---\nname: finanzas\n"));
+        std::fs::write(&file, "an older version").unwrap();
+        assert_eq!(Agent::Claude.skill_state(&home), SkillState::Outdated);
+        Agent::Claude.install_skill(&home).unwrap();
+        assert_eq!(Agent::Claude.skill_state(&home), SkillState::Installed);
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]

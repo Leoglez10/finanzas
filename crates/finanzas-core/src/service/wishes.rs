@@ -233,7 +233,7 @@ pub fn complete_wish(store: &mut Store, id: Id, account: Id, today: NaiveDate) -
         // Each movement is tagged with the goal (and its item) so the goal's spending shows it.
         let entries = charges.into_iter().map(|(amount, notes, item)| {
             let row = super::add_entry(store, super::NewEntry { date: today, amount: -amount, account_id: account,
-                payee: Some(wish.name.clone()), category_id: wish.category_id, notes, cleared: true })?;
+                payee: Some(wish.name.clone()), category_id: wish.category_id, notes, cleared: true, ..Default::default() })?;
             store.tag_entry(row.id, Some((id, item)))?;
             store.entry_row(row.id)?.ok_or(ServiceError::NotFound)
         }).collect::<Result<Vec<_>>>()?;

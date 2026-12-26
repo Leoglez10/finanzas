@@ -138,7 +138,7 @@ fn v1_migration_preserves_ledger_and_new_wishes_survive_reopen() {
     assert_eq!(reopened.account_balances().unwrap()[&account], 12345);
     drop(reopened);
     let conn = rusqlite::Connection::open(&path).unwrap();
-    assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 15);
+    assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), 16);
     drop(conn);
     std::fs::remove_file(path).unwrap();
 }
@@ -328,7 +328,7 @@ fn completing_fails_without_writing_anything() {
 }
 
 fn spend(store: &Store, account: Id, amount: Cents) -> Id {
-    add_entry(store, NewEntry { date: today(), amount, account_id: account, payee: Some("Gasto".into()), category_id: None, notes: String::new(), cleared: true }).unwrap().id
+    add_entry(store, NewEntry { date: today(), amount, account_id: account, payee: Some("Gasto".into()), category_id: None, notes: String::new(), cleared: true, ..Default::default() }).unwrap().id
 }
 
 #[test]

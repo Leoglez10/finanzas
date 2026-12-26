@@ -1,13 +1,15 @@
 use super::{Result, ServiceError};
-use crate::{Cents, Entry, Id, store::{EntryRow, Store}};
+use crate::{Cents, Entry, Id, Shop, store::{EntryRow, Store}};
 use chrono::NaiveDate;
 use serde::Deserialize;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewEntry {
     pub date: NaiveDate, pub amount: Cents, pub account_id: Id, pub payee: Option<String>,
     pub category_id: Option<Id>, #[serde(default)] pub notes: String, #[serde(default = "default_cleared")] pub cleared: bool,
+    /// What was bought, and the online shop; without one it is recognised by the merchant's name.
+    #[serde(default)] pub product: String, #[serde(default)] pub shop: Option<Shop>,
 }
 fn default_cleared() -> bool { true }
 #[derive(Debug, Default, Deserialize)]
@@ -15,6 +17,7 @@ fn default_cleared() -> bool { true }
 pub struct EntryChanges {
     pub date: Option<NaiveDate>, pub amount: Option<Cents>, pub account_id: Option<Id>,
     pub payee: Option<String>, pub category_id: Option<Option<Id>>, pub notes: Option<String>, pub cleared: Option<bool>,
+    pub product: Option<String>, pub shop: Option<Option<Shop>>,
 }
 fn row(store: &Store, id: Id) -> Result<EntryRow> { store.entry_row(id)?.ok_or(ServiceError::NotFound) }
 fn validate_account(store: &Store, id: Id) -> Result<()> { store.get_account(id)?.ok_or(ServiceError::NotFound)?; Ok(()) }
@@ -24,11 +27,15 @@ pub fn add_entry(store: &Store, new: NewEntry) -> Result<EntryRow> {
     let payee_id = new.payee.as_deref().map(|s| store.find_or_create_payee(s)).transpose()?.flatten();
     let category_id = match (new.category_id, payee_id) { (None, Some(id)) => store.suggested_category(id)?, (category, _) => category };
     let id = store.insert_entry(&Entry { id: 0, date: new.date, amount: new.amount, notes: new.notes, cleared: new.cleared, account_id: Some(new.account_id), category_id, payee_id, schedule_id: None })?;
+    store.put_purchase(id, new.product.trim(), new.shop)?;
     row(store, id)
 }
 pub fn update_entry(store: &Store, id: Id, changes: EntryChanges) -> Result<EntryRow> {
     let mut entry = store.get_entry(id)?.ok_or(ServiceError::NotFound)?;
     if store.transfer_of(id)?.is_some() {
+        if matches!(changes.shop, Some(Some(_))) || changes.product.as_deref().is_some_and(|p| !p.trim().is_empty()) {
+            return Err(ServiceError::Invalid("Una transferencia no lleva producto ni tienda"));
+        }
         if matches!(changes.category_id, Some(Some(_))) {
             let (out, into) = store.transfer_of(id)?.ok_or(ServiceError::NotFound)?;
             let other = row(store, if out == id { into } else { out })?;
@@ -57,6 +64,10 @@ pub fn update_entry(store: &Store, id: Id, changes: EntryChanges) -> Result<Entr
     if let Some(value) = changes.notes { entry.notes = value; }
     if let Some(value) = changes.cleared { entry.cleared = value; }
     store.update_entry(&entry)?;
+    if changes.product.is_some() || changes.shop.is_some() {
+        let now = row(store, id)?;
+        store.put_purchase(id, changes.product.as_deref().unwrap_or(&now.product).trim(), changes.shop.unwrap_or(now.shop))?;
+    }
     row(store, id)
 }
 pub fn delete_entry(store: &Store, id: Id) -> Result<EntryRow> {

@@ -118,7 +118,7 @@ pub fn add_family_charge(store: &mut Store, member_id: Id, draft: FamilyChargeDr
                     payee: Some(name.to_owned()),
                     category_id: None,
                     notes: String::new(),
-                    cleared: true,
+                    cleared: true, ..Default::default()
                 })?;
                 store.attach_family_charge(member_id, entry.id)?
             }
@@ -395,7 +395,7 @@ pub fn set_family_reimbursed(store: &mut Store, member_id: Id, id: Id, paid: Opt
             Some((account_id, date)) => {
                 let member = s.family_members()?.into_iter().find(|m| m.id == member_id).ok_or(ServiceError::NotFound)?;
                 Some(add_entry(s, NewEntry { date, amount: charge.amount, account_id, payee: Some(member.name),
-                    category_id: None, notes: format!("Reembolso: {}", charge.name), cleared: true })?.id)
+                    category_id: None, notes: format!("Reembolso: {}", charge.name), cleared: true, ..Default::default() })?.id)
             }
         };
         s.put_reimbursement(id, paid.map(|p| p.date), entry)?;

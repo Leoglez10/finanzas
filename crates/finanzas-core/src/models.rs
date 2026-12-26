@@ -9,6 +9,33 @@ pub type Id = i64;
 /// `yyyy * 100 + mm`.
 pub type MonthKey = i32;
 
+/// Where something was bought; the app draws each one with its own icon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shop {
+    Amazon,
+    MercadoLibre,
+    /// Any other online shop.
+    Online,
+    /// Bought in person.
+    Physical,
+}
+impl Shop {
+    pub const NAMES: [&'static str; 4] = ["amazon", "mercadolibre", "online", "physical"];
+    pub fn as_str(self) -> &'static str { Self::NAMES[self as usize] }
+    pub fn parse(text: &str) -> Option<Self> { [Self::Amazon, Self::MercadoLibre, Self::Online, Self::Physical].into_iter().find(|s| s.as_str() == text) }
+    pub fn label(self) -> &'static str { ["Amazon", "Mercado Libre", "Tienda en línea", "Tienda física"][self as usize] }
+    /// The shop a merchant's name gives away, also as banks write it ("AMZN Mktp MX", "MERCADOLIBRE*2 PROD").
+    /// Whole words only: "Amazonas Café" is not Amazon, and Mercado Pago ("Merpago*…") pays in any shop.
+    pub fn of_merchant(name: &str) -> Option<Self> {
+        let name = name.to_lowercase();
+        let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        if words.iter().any(|w| ["amazon", "amzn"].contains(w)) { Some(Self::Amazon) }
+        else if words.contains(&"mercadolibre") || words.windows(2).any(|w| w == ["mercado", "libre"]) { Some(Self::MercadoLibre) }
+        else { None }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Frequency {

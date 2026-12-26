@@ -29,12 +29,17 @@ pub struct Settings {
     pub sent: HashSet<String>,
     /// Shows the Deudas page in the sidebar (off until turned on in Ajustes).
     pub debts_page: bool,
+    /// What AI agents may do through the MCP server besides reading. Only the app changes these.
+    pub agents_write: bool,
+    pub agents_delete: bool,
+    pub agents_manage: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self { enabled: true, days: 2, hour: 9, hidden_profiles: Vec::new(), dark: None, palette: "petroleo".into(),
-            tray: true, autostart: false, auto_update: true, profile_colors: HashMap::new(), profile: "personal".into(), sent: HashSet::new(), debts_page: false }
+            tray: true, autostart: false, auto_update: true, profile_colors: HashMap::new(), profile: "personal".into(), sent: HashSet::new(), debts_page: false,
+            agents_write: true, agents_delete: true, agents_manage: true }
     }
 }
 

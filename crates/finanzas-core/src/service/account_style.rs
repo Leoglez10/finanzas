@@ -10,7 +10,7 @@ use std::collections::HashMap;
 pub const ACCOUNT_ICONS: [&str; 12] = ["bank", "card", "cash", "wallet", "piggy", "chart", "house", "car", "gift", "shield", "star", "plane"];
 /// Color names the app maps to its palette.
 pub const ACCOUNT_COLORS: [&str; 10] = ["violet", "blue", "teal", "green", "lime", "yellow", "orange", "red", "pink", "gray"];
-const MAX_IMAGE: usize = 512 * 1024;
+pub(super) const MAX_IMAGE: usize = 512 * 1024;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,15 +39,15 @@ pub fn set_account_style(store: &Store, account: Id, icon: Option<&str>, color: 
 
 /// Sets the account's own image (PNG, JPEG, WebP or SVG, up to 512 KB), or removes it with `None`.
 pub fn set_account_image(store: &Store, account: Id, image: Option<&[u8]>) -> Result<()> {
-    let image = match image {
-        None => None,
-        Some(bytes) => {
-            if bytes.len() > MAX_IMAGE { return Err(invalid("La imagen pesa más de 512 KB")); }
-            Some((image_type(bytes).ok_or(invalid("Usa una imagen PNG, JPG, WebP o SVG"))?, bytes))
-        }
-    };
+    let image = image.map(checked_image).transpose()?;
     if !store.account_exists(account)? { return Err(ServiceError::NotFound); }
     Ok(store.put_account_image(account, image)?)
+}
+
+/// The image with its type, if it is one the app can show.
+pub(super) fn checked_image(bytes: &[u8]) -> Result<(&'static str, &[u8])> {
+    if bytes.len() > MAX_IMAGE { return Err(invalid("La imagen pesa más de 512 KB")); }
+    Ok((image_type(bytes).ok_or(invalid("Usa una imagen PNG, JPG, WebP o SVG"))?, bytes))
 }
 
 /// The type from the file's first bytes, not its name.
@@ -60,7 +60,7 @@ fn image_type(b: &[u8]) -> Option<&'static str> {
 }
 
 // ponytail: base64 here so finanzas-core takes no new dependency for a few lines.
-fn base64(bytes: &[u8]) -> String {
+pub(super) fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {

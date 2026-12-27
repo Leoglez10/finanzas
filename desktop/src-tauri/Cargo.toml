@@ -26,3 +26,11 @@ tauri-plugin-process = "2"
 tauri-plugin-single-instance = "2"
 calamine = { version = "0.38.0", features = ["dates"] }
 pdf-extract = "0.12.1"
+# Lets an agent or a script drive the running app (tauri-pilot CLI). Off by default, so no release has it.
+tauri-plugin-pilot = { version = "0.8.2", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
+[features]
+pilot = ["dep:tauri-plugin-pilot"]

@@ -330,7 +330,7 @@ cannot be read. Nothing is written until you confirm, and **Deshacer** removes t
 ## Development
 
 ```sh
-FINANZAS_DB=$(mktemp -d)/test.db cargo test --workspace --exclude finanzas-desktop
+FINANZAS_DB=$(mktemp -d)/test.db cargo nextest run --workspace --exclude finanzas-desktop  # brew install cargo-nextest; `cargo test` works too
 cargo clippy --workspace --all-targets -- -D warnings
 pnpm --dir desktop check && pnpm --dir desktop test     # types and the CSV / quick-capture parsers
 ```
@@ -342,9 +342,25 @@ Always run tests with `FINANZAS_DB` pointing at a scratch file. To look at the a
 FINANZAS_DB=/tmp/finanzas-demo/finanzas.db bash scripts/dev.sh
 ```
 
-`desktop/qa/` holds scripts that drive the real app on a throwaway demo database (debug builds only):
-start `pnpm --dir desktop dev`, then run `desktop/qa/run.sh desktop/qa/movimientos.js`; it prints PASS/FAIL
-lines and exits non-zero on a failure. They never touch your data.
+`desktop/qa/` holds scripts that drive the real app on a throwaway demo database (debug builds only). They never touch
+your data. Start `pnpm --dir desktop dev`, then:
+
+```sh
+blood run desktop/qa/qa.blood                      # every script, 6 apps at once (about a minute); needs Blood
+blood run desktop/qa/qa.blood -- deseos cuentas    # only these
+desktop/qa/run.sh desktop/qa/movimientos.js        # one script with all its PASS/FAIL lines; needs only bash
+```
+
+A `wait(ms)` in a script is a ceiling: it ends as soon as the app is idle (`desktop/qa/fixtures/settle.js`).
+
+To drive the running app by hand or from an agent, build it with [tauri-pilot](https://github.com/mpiton/tauri-pilot)
+(`cargo install tauri-pilot-cli`). The `pilot` feature is off by default and never ships:
+
+```sh
+(cd desktop/src-tauri && FINANZAS_DB=/tmp/finanzas-demo/finanzas.db cargo run --features pilot)
+tauri-pilot snapshot -i     # what is on screen, with a ref for each control
+tauri-pilot click @e8
+```
 
 | Path | Contents |
 |---|---|

@@ -1,5 +1,5 @@
 // While an agent works the app says so; when it stops, what it did is listed with a link to it.
-// qa/run.sh starts the agent: a real finanzas-mcp on the same demo database (QA_AGENT=1).
+// qa/run.sh starts the agent: a real finanzas-mcp on the same demo database.
 (async () => {
   const { invoke } = window.__TAURI_INTERNALS__;
   const wait = ms => invoke('qa_sleep', { ms });

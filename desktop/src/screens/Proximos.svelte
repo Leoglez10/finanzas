@@ -8,6 +8,7 @@
   import { openPayment, pay } from "../lib/payments.svelte";
   import { remember, toast } from "../lib/undo.svelte";
   import { off } from "../lib/views.svelte";
+  import { removeSchedule } from "../lib/remove";
   import Icon from "../components/Icon.svelte";
   import Merchant from "../components/Merchant.svelte";
   import { markOf } from "../lib/marks";
@@ -65,10 +66,7 @@
     const before = await api.skipSchedule(u.scheduleId);
     return () => api.restoreSchedule(before);
   });
-  const remove = (v: api.ScheduleView) => act(`Eliminaste “${v.schedule.name}”`, async () => {
-    const before = await api.deleteSchedule(v.schedule.id);
-    return () => api.restoreSchedule(before);
-  });
+  const remove = (v: api.ScheduleView) => removeSchedule(v.schedule.id).catch(e => toast(String(e)));
 </script>
 
 {#snippet row(u: api.UpcomingItem)}

@@ -8,6 +8,7 @@
   import { isoDay, money } from "../lib/format";
   import { parseCents } from "../lib/quick-parse";
   import { remember } from "../lib/undo.svelte";
+  import { removeInstallment } from "../lib/remove";
   import DatePicker from "./DatePicker.svelte";
   import Icon from "./Icon.svelte";
 
@@ -38,6 +39,10 @@
       dialog.close(); await refresh();
     } catch (err) { error = String(err); } finally { saving = false; }
   }
+  async function remove() {
+    saving = true;
+    try { await removeInstallment(plan!.id); dialog.close(); } catch (err) { error = String(err); } finally { saving = false; }
+  }
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="plan-title" onclose={() => installmentDialog.open = false}>
@@ -58,6 +63,6 @@
       {#if preview}<p class="muted" style="font-size: var(--text-md)">Sin intereses: {preview} al mes.</p>{/if}
       {#if error}<p class="err" role="alert">{error}</p>{/if}
     </div>
-    <div class="dlg-f"><button class="btn" type="button" onclick={() => dialog.close()}>Cancelar</button><button class="btn primary" value="save" disabled={saving}>Guardar</button></div>
+    <div class="dlg-f">{#if plan}<button class="btn ghost del" type="button" disabled={saving} onclick={remove}><Icon name="trash" />Eliminar</button>{/if}<button class="btn" type="button" onclick={() => dialog.close()}>Cancelar</button><button class="btn primary" value="save" disabled={saving}>Guardar</button></div>
   </form>
 </dialog>

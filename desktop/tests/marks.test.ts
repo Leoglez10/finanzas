@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { logoOf, markOf, SHOPS } from "../src/lib/marks.ts";
+import { brandOf, BRANDS, logoOf, markOf, SHOPS } from "../src/lib/marks.ts";
 
 const icon = (name: string | null, category?: string, amount = -1) => markOf({ name, category, amount }).icon;
 
@@ -10,6 +10,7 @@ test("a known shop shows its own mark, whatever the merchant is called", () => {
   assert.equal(markOf({ name: "Netflix", shop: "mercadolibre" }).icon, "handshake");
   assert.equal(markOf({ name: "Ulanimx", shop: "online" }).icon, "package");
   assert.equal(markOf({ name: "Zapatería", shop: "physical" }).icon, "store");
+  assert.equal(markOf({ name: "Amazon", shop: "physical" }).icon, "store", "a shop chosen by hand wins over a shop in the name");
   assert.equal(markOf({ name: "Walmart", shop: "physical" }).icon, "walmart", "a brand says more than 'in person'");
 });
 
@@ -28,6 +29,14 @@ test("brands, then the name, then the category", () => {
   assert.equal(icon("Ulises", "Cuidado personal"), "scissors");
 });
 
+test("a logo offered in a form fills in a name that shows that same logo", () => {
+  for (const b of BRANDS) assert.equal(brandOf(b.label)?.label, b.label);
+  assert.ok(BRANDS.filter(b => b.sub).length >= 30 && BRANDS.filter(b => b.shop).length >= 20);
+  assert.equal(icon("Apple Music"), "applemusic");
+  assert.equal(icon("YouTube Music"), "youtubemusic");
+  assert.equal(brandOf(null), undefined);
+});
+
 test("nothing known still gets an icon", () => {
   assert.equal(icon(null), "bag");
   assert.equal(icon("Bruno", undefined, 1), "cash");
@@ -37,7 +46,7 @@ test("nothing known still gets an icon", () => {
 test("every mark exists in the sprite", () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const sprite = read("../index.html"), source = read("../src/lib/marks.ts");
-  const used = [...source.matchAll(/icon: "(\w+)"|\/, "(\w+)"\]/g)].map(m => m[1] ?? m[2]);
+  const used = [...source.matchAll(/icon: "(\w+)"|\/, "(\w+)"\]/g)].map(m => m[1] ?? m[2]).concat(BRANDS.map(b => b.mark.icon));
   assert.ok(used.length > 40, String(used.length));
   for (const name of [...used, ...Object.values(SHOPS).map(s => s.mark.icon), "bag", "cash"]) assert.ok(sprite.includes(`id="i-${name}"`), name);
 });

@@ -72,6 +72,7 @@
   }
   const shortDay = (iso: string) => parseDay(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short" }).replace(".", "");
   const archive = (w: api.Wish) => act(`Archivado: ${w.name}`, async () => { await api.archiveWish(w.id); return () => api.restoreWish(w); });
+  const reactivate = (w: api.Wish) => act(`De vuelta: ${w.name}`, async () => { await api.restoreWish({ ...w, archived: false }); return () => api.restoreWish(w); });
   // Buying records the expense and archives the wish; undo removes both changes.
   // Completing records the expense(s) and keeps the goal as an achievement; undo removes both changes.
   const complete = (w: api.Wish) => act(`${kindOf(w.kind).done}: ${w.name} ${money(-(w.price - w.paid))}`, async () => {
@@ -104,13 +105,13 @@
   {#if title}<h2 class="when">{title}</h2>{/if}
   {#each list as v (v.wish.id)}
     {@const w = v.wish}{@const k = kindOf(w.kind)}{@const pct = Math.min(100, (w.reserved + w.paid) / w.price * 100)}{@const [tone, text] = verdict(v)}
-    <article class="card wish" oncontextmenu={e => showMenu(e, [["Editar…", () => openWish(w, v.items)], null, !w.archived && ["Archivar", () => archive(w)]])}>
+    <article class="card wish" oncontextmenu={e => showMenu(e, [!w.archived && ["Editar…", () => openWish(w, v.items)], null, !w.archived && ["Archivar", () => archive(w)], w.archived && !w.achievedDate && ["Reactivar", () => reactivate(w)]])}>
       <div class="wish-top"><div class="ic violet" title={k.label}><Icon name={k.icon} /></div>
-        <div style="flex:1;min-width:0"><h3><button class="edit-name" title="Editar meta" onclick={() => openWish(w, v.items)}>{w.name}</button></h3><p class="muted" style="font-size: var(--text-md)">{k.label} · {categoryName(w.categoryId)}{w.notes ? ` · ${w.notes}` : ""}</p></div></div>
+        <div style="flex:1;min-width:0"><h3><button class="edit-name" title="Editar meta" disabled={w.archived} onclick={() => openWish(w, v.items)}>{w.name}</button></h3><p class="muted" style="font-size: var(--text-md)">{k.label} · {categoryName(w.categoryId)}{w.notes ? ` · ${w.notes}` : ""}</p></div></div>
       <Money cents={w.price} class="price" />
       {#if w.archived}
         {#if w.achievedDate}<span class="chip ok"><Icon name="star" />Logro · {k.done.toLowerCase()} el {shortDay(w.achievedDate)} {w.achievedDate.slice(0, 4)}</span>
-        {:else}<span class="chip">Archivado</span>{/if}
+        {:else}<div class="foot"><span class="chip">Archivado</span><span class="spacer"></span><button class="btn sm" onclick={() => reactivate(w)}><Icon name="undo" />Reactivar</button></div>{/if}
       {:else}
         <div style="display:grid;gap:6px">
           <div class="bar" style="--c:var(--violet)"><span style="width:{pct}%"></span></div>

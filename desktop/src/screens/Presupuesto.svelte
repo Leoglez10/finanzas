@@ -4,6 +4,8 @@
   import { categoryColor, money, monthKey, monthTitle, shiftMonth, monthDate } from "../lib/format";
   import { remember, toast } from "../lib/undo.svelte";
   import { off, viewIs } from "../lib/views.svelte";
+  import { showMenu } from "../lib/contextmenu";
+  import CategoryDialog, { type Target } from "../components/CategoryDialog.svelte";
   import Icon from "../components/Icon.svelte";
   import Money from "../components/Money.svelte";
   import Topbar from "../components/Topbar.svelte";
@@ -17,6 +19,13 @@
     void app.version; const m = month;
     Promise.all([api.budget(m), api.budget(shiftMonth(m, -1))]).then(([v, p]) => { if (m === month) { view = v; previous = p; error = ""; } }).catch(e => error = String(e));
   });
+
+  let editing = $state<Target | null>(null);
+  let hiddenOnes = $derived(view?.groups.flatMap(g => g.categories.filter(c => c.hidden)) ?? []);
+  async function unhide(c: api.BudgetCategory) {
+    try { await api.changeCategory(c.id, null, false); remember(`“${c.name}” está de vuelta`, () => api.changeCategory(c.id, null, true).then(refresh)); await refresh(); } catch (e) { toast(String(e)); }
+  }
+  const edit = (c: api.BudgetCategory) => editing = { kind: "category", id: c.id, name: c.name };
 
   type Change = { id: number; before: number; after: number };
   const visible = (g: { categories: api.BudgetCategory[] }) => g.categories.filter(c => !c.hidden);
@@ -116,14 +125,14 @@
   </article>
 
   <article class="card budget">
-    <div class="card-h"><h2>Categorías</h2><p class="muted hint">También puedes escribir <b>+100</b>, <b>-50</b> o <b>550*2</b>. Enter guarda y pasa a la siguiente.</p></div>
+    <div class="card-h"><h2>Categorías</h2><p class="muted hint">También puedes escribir <b>+100</b>, <b>-50</b> o <b>550*2</b>. Enter guarda y pasa a la siguiente.</p><button class="btn sm" onclick={() => editing = { kind: "new" }}><Icon name="plus" />Categoría</button></div>
     <div class="budget-row head"><span>Categoría</span><span class="hide-narrow">Progreso</span><span class="r">Asignado</span><span class="r hide-narrow">Gastado</span><span class="r">Disponible</span></div>
     {#each shown as g (g.id)}
       {@const list = visible(g)}
-      <div class="budget-row group"><span>{g.name}</span><span class="hide-narrow progress-gap"></span><span class="r num" data-label="Asignado">{money(sum(list, c => c.budgeted))}</span><span class="r num hide-narrow" data-label="Gastado">{money(sum(list, spentOn))}</span><span class="r num" data-label="Disponible">{money(sum(list, c => c.available))}</span></div>
+      <div class="budget-row group"><span class="name">{g.name}{#if g.id}<button class="btn icon sm ghost" title="Cambiar nombre del grupo" aria-label="Editar grupo {g.name}" onclick={() => editing = { kind: "group", id: g.id, name: g.name }}><Icon name="edit" /></button>{/if}</span><span class="hide-narrow progress-gap"></span><span class="r num" data-label="Asignado">{money(sum(list, c => c.budgeted))}</span><span class="r num hide-narrow" data-label="Gastado">{money(sum(list, spentOn))}</span><span class="r num" data-label="Disponible">{money(sum(list, c => c.available))}</span></div>
       {#each list as c (c.id)}
-        <div class="budget-row" class:idle={idle(c)} style="--c:{categoryColor(c.id)}">
-          <span class="name"><i></i><button class="text-link" title="Ver sus movimientos de este mes" onclick={() => go(`movimientos?mes=${month}&categoria=${c.id}`)}>{c.name}</button></span>
+        <div class="budget-row" class:idle={idle(c)} role="group" aria-label={c.name} style="--c:{categoryColor(c.id)}" oncontextmenu={e => showMenu(e, [["Editar…", () => edit(c)], ["Ver sus movimientos", () => go(`movimientos?mes=${month}&categoria=${c.id}`)]])}>
+          <span class="name"><i></i><button class="text-link" title="Ver sus movimientos de este mes" onclick={() => go(`movimientos?mes=${month}&categoria=${c.id}`)}>{c.name}</button><button class="btn icon sm ghost" title="Editar categoría" aria-label="Editar {c.name}" onclick={() => edit(c)}><Icon name="edit" /></button></span>
           <span class="hide-narrow progress">
             {#if !idle(c)}
               {@const [tone, label] = status(c)}
@@ -141,6 +150,11 @@
     {:else}
       <p class="muted" style="padding:12px 6px">Aún no tienes categorías de gasto.</p>
     {/each}
+    {#if hiddenOnes.length}
+      <details class="hidden-ones"><summary>Ocultas · {hiddenOnes.length}</summary>
+        <div class="list">{#each hiddenOnes as c (c.id)}<div class="row"><span class="grow">{c.name}</span><button class="btn sm" aria-label="Mostrar {c.name}" onclick={() => unhide(c)}>Mostrar</button></div>{/each}</div>
+      </details>
+    {/if}
   </article>
 
   {#if incomeGroups.length || view.uncategorizedIncome}
@@ -148,7 +162,7 @@
       <div class="card-h"><h2>Ingresos</h2><b class="num pos total">{money(view.income)}</b></div>
       <div class="list">
         {#each incomeGroups.flatMap(visible).filter(c => c.activity) as c (c.id)}
-          <div class="row"><div class="grow"><p class="title"><button class="text-link" title="Ver sus movimientos de este mes" onclick={() => go(`movimientos?mes=${month}&categoria=${c.id}`)}>{c.name}</button></p></div><b class="num" class:pos={c.activity > 0}>{money(c.activity)}</b></div>
+          <div class="row"><div class="grow"><p class="title"><button class="text-link" title="Ver sus movimientos de este mes" onclick={() => go(`movimientos?mes=${month}&categoria=${c.id}`)}>{c.name}</button></p></div><b class="num" class:pos={c.activity > 0}>{money(c.activity)}</b><button class="btn icon sm ghost" title="Editar categoría" aria-label="Editar {c.name}" onclick={() => edit(c)}><Icon name="edit" /></button></div>
         {/each}
         {#if view.uncategorizedIncome}
           <div class="row"><div class="grow"><p class="title">Sin categoría</p><p class="meta">No cuenta para asignar. Si es un ingreso tuyo, ponle categoría.</p></div><b class="num muted">{money(view.uncategorizedIncome)}</b><button class="btn sm ghost" onclick={() => go(`movimientos?mes=${month}&tipo=ingresos`)}>Revisar</button></div>
@@ -160,11 +174,15 @@
   {#if outside.length}<p class="muted hint">Las compras con {outside.join(", ")} no aparecen aquí porque {outside.length === 1 ? "esa cuenta está" : "esas cuentas están"} fuera del presupuesto. Cuentan cuando pagas la tarjeta con una categoría.</p>{/if}
 {/if}
 
+{#if editing}<CategoryDialog target={editing} groups={view?.groups ?? []} onclose={() => editing = null} />{/if}
+
 <style>
+  .hidden-ones { padding: var(--space-3) 6px 0; }
+  .hidden-ones summary { cursor: pointer; color: var(--muted); }
   .flow { background: var(--border); }
   .card-h :is(.hint, .total) { margin-left: auto; }
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
-  .alert { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding: var(--space-3); border-radius: var(--r-control); background: var(--warn-soft); }
+  .alert { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-4); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--r-control); }
   .alert p { flex: 1; min-width: 200px; }
   .alert > :global(svg) { color: var(--warn); flex: none; }
   .hint { font-size: var(--text-md); }

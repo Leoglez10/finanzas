@@ -30,11 +30,16 @@
   });
   try {
     await wait(1500);
+    // Money set aside adds a fifth figure to "Te sobra": every widget must still fit.
+    const main0 = (await inv('accounts_overview')).find(a => a.name === 'Cuenta principal');
+    const pocket = await inv('create_pocket', { parentId: main0.id, name: 'Viaje' });
+    await inv('save_transfer', { id: null, from: main0.id, to: pocket, amount: 90000, date: await inv('today'), notes: '', categoryId: null });
     await inv('save_dashboard_layout', { layout: 'null' });
     location.hash = 'proximos'; await wait(300); location.hash = 'resumen'; await wait(1200);
     const y0 = ids().map(area).join();
     button('Personalizar').click(); await wait(500);
     say(ids().map(area).join() === y0 && !overlaps().length, 'entering the editor moves nothing');
+    say(w('hero').textContent.includes('Apartado'), 'the money set aside is in Te sobra');
     say(cut().length === 0, `default sizes fit ${cut()}`);
 
     const main = $('.main');

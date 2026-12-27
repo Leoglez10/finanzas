@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import * as api from "../lib/api";
   import { emptySplit, familyPayment, familyPaymentKey, parseSplit, splitForm } from "../lib/family";
   import { cardLabel } from "../lib/card-number";
@@ -7,7 +7,9 @@
   import FamilySplit from "./FamilySplit.svelte";
   import Icon from "./Icon.svelte";
 
-  let { subscription, memberId, accounts, cards, onClose, onSaved }: {
+  let { subscription, memberId, accounts, cards, removing = false, onClose, onSaved }: {
+    /** Opens it already asking to confirm the deletion. */
+    removing?: boolean;
     subscription: api.FamilySubscription;
     memberId: number;
     accounts: api.AccountOverview[];
@@ -28,7 +30,7 @@
   let external = $derived(paymentValue.startsWith("external:"));
   let busy = $state(false);
   let error = $state("");
-  let confirmDelete = $state(false);
+  let confirmDelete = $state(untrack(() => removing));
   const frequencyLabels: Record<api.Frequency, string> = { daily: "Diaria", weekly: "Semanal", monthly: "Mensual", yearly: "Anual" };
 
   onMount(() => {

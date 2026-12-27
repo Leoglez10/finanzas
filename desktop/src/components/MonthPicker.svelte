@@ -75,7 +75,7 @@
   .presets { display: flex; flex-direction: column; gap: 2px; min-width: 150px; padding-right: 12px; border-right: 1px solid var(--border); }
   .presets button { text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: var(--r-control); cursor: pointer; font-size: var(--text-md); font-weight: 550; color: var(--muted); }
   .presets button:hover { background: var(--surface-2); color: inherit; }
-  .presets button[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand); }
+  .presets button[aria-pressed="true"] { background: var(--surface-2); font-weight: 600; }
   .cal { width: 240px; }
   .cal-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 0; }

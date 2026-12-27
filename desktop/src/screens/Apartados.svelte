@@ -2,7 +2,7 @@
   import * as api from "../lib/api";
   import { app, go, refresh } from "../lib/app.svelte";
   import { showMenu } from "../lib/contextmenu";
-  import { openAccountStyle } from "../lib/dialogs.svelte";
+  import { openAccountEdit, openAccountStyle } from "../lib/dialogs.svelte";
   import { accountColor } from "../lib/accounts";
   import { cardLabel } from "../lib/card-number";
   import { dayMonth, dayNumber, isoDay, money, parseDay } from "../lib/format";
@@ -48,7 +48,7 @@
     return { other: cardLabel(other.name, other.lastFour), otherAfter: other.balance + (out ? cents : -cents), pocketAfter: pocket + (out ? -cents : cents) };
   });
   const menu = (e: MouseEvent, p: Account) => showMenu(e, [
-    ["Color e icono…", () => openAccountStyle(p.id)], ["Ver movimientos", () => go(`cuenta-${p.id}`)], null,
+    ["Editar…", () => openAccountEdit(p.id)], ["Color e icono…", () => openAccountStyle(p.id)], ["Ver movimientos", () => go(`cuenta-${p.id}`)], null,
     ["Quitar cajita", () => p.balance ? toast("Saca primero el dinero de la cajita") : void remove(p)],
   ]);
   const when = (iso: string) => `${dayNumber(parseDay(iso))} ${dayMonth(parseDay(iso))}`;

@@ -49,7 +49,9 @@ test("advice puts overdue first, then what avoids interest, utilization and the 
   ]);
   assert.deepEqual(list.map(a => a.tone), ["bad", "warn", "warn", "ok"]);
   assert.match(list[0].text, /Amex venció el 20 de noviembre/);
-  assert.match(list[1].text, /Paga \$2,500\.00 de Visa antes del 25 de noviembre.*mínimo \(\$300\.00\).*\$156\.60/);
+  assert.match(list[1].text, /Paga \$2,500\.00 de Visa antes del 25 de noviembre/);
+  assert.deepEqual(list[1].compare, { full: 250_000, minimum: 30_000, left: 220_000, interest: 15_660 });
+  assert.equal(list[0].compare, undefined, "without a minimum there is nothing to compare");
   assert.match(list[2].text, /80% del límite de Visa/);
   assert.match(list[3].text, /primero a Visa.*60%/);
   assert.deepEqual(advice([debt({ debt: 100 })]), []);

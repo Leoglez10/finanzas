@@ -14,6 +14,6 @@
 <style>
   .badge { width: var(--s); height: var(--s); border-radius: calc(var(--s) * .28); display: inline-grid; place-items: center; flex: none; color: currentColor; }
   .badge :global(svg.i) { width: calc(var(--s) * .72); height: calc(var(--s) * .72); }
-  .tinted { background: color-mix(in srgb, var(--bc) 16%, transparent); color: var(--bc); }
+  .tinted { color: var(--bc); }
   .img { object-fit: contain; background: #fff; border: 1px solid var(--border); }
 </style>

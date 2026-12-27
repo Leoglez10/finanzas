@@ -7,6 +7,8 @@ pub use wishes::*;
 mod entries;
 mod family;
 pub use family::*;
+mod help;
+pub use help::*;
 mod debts;
 pub use debts::*;
 mod catalog;

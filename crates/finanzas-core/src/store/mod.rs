@@ -5,6 +5,7 @@ mod wishes;
 mod assets;
 mod debts;
 mod family;
+mod help;
 pub use family::{FamilyCard, FamilyCharge, FamilyMember, FamilyShare};
 pub(crate) use family::ShareOf;
 mod records;

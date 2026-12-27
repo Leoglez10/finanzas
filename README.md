@@ -266,6 +266,7 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `get_upcoming` | Get upcoming payments and projected balances |
 | `get_debts` | Credit cards and loans: what you owe, what to pay to avoid interest, minimum and installments |
 | `set_card_terms` | Mark an account as a credit card and set its limit, cut and due days, rate and minimum |
+| `set_payer` | Say that a relative pays part or all of a payment, goal or debt, so plans count only your share |
 | `save_installment` | Add or change a purchase paid in monthly installments (MSI or with interest) |
 | `delete_installment` | Delete an installment plan |
 | `create_account` | Create an account with an optional opening balance, icon, color and image |

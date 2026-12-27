@@ -1,16 +1,17 @@
 use super::Store;
-use crate::service::{Wish, WishContribution, WishItem, WishItemDraft, WishKind};
+use crate::service::{HelpFor, Wish, WishContribution, WishItem, WishItemDraft, WishKind};
 use crate::Id;
 use chrono::NaiveDate;
 use rusqlite::{params, Result};
 
 impl Store {
     pub(crate) fn wishes(&self) -> Result<Vec<Wish>> {
+        let mut helps = self.helps()?;
         let mut stmt = self.conn.prepare("SELECT id,name,price,url,notes,category_id,reserved,archived,kind,target_date,\n            (SELECT COALESCE(SUM(amount),0) FROM wish_item i WHERE i.wish_id = wish.id AND i.paid = 1), achieved_date FROM wish ORDER BY id")?;
         let rows = stmt.query_map([], |r| Ok(Wish { id: r.get(0)?, name: r.get(1)?, price: r.get(2)?,
             url: r.get(3)?, notes: r.get(4)?, category_id: r.get(5)?, reserved: r.get(6)?, archived: r.get(7)?,
             kind: WishKind::parse(&r.get::<_, String>(8)?), target_date: r.get::<_, Option<String>>(9)?.and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()),
-            paid: r.get(10)?, achieved_date: r.get::<_, Option<String>>(11)?.and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()) }))?;
+            paid: r.get(10)?, achieved_date: r.get::<_, Option<String>>(11)?.and_then(|d| NaiveDate::parse_from_str(&d, "%Y-%m-%d").ok()), help: helps.remove(&HelpFor::Wish(r.get(0)?)) }))?;
         rows.collect()
     }
 

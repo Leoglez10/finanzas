@@ -25,9 +25,9 @@ fn summary(app: &AppHandle) -> Result<Summary, String> {
         let balances = s.account_balances().map_err(|e| e.to_string())?;
         let pockets = service::pockets(s).map_err(|e| e.to_string())?;
         let open: i64 = s.list_accounts().map_err(|e| e.to_string())?.iter().filter(|a| !a.closed && !pockets.contains_key(&a.id)).map(|a| balances.get(&a.id).copied().unwrap_or(0)).sum();
-        let next = service::upcoming(s, Local::now().date_naive(), 30).map_err(|e| e.to_string())?.into_iter().next().map(|u| {
+        let next = service::upcoming(s, Local::now().date_naive(), 30).map_err(|e| e.to_string())?.into_iter().find(|u| u.amount > 0 || u.mine != 0).map(|u| {
             let when = if u.overdue { "vencido".to_owned() } else { u.date.format("%d/%m").to_string() };
-            (format!("{}: {} · {when}", u.name, money::format(u.amount)), u.overdue)
+            (format!("{}: {} · {when}", u.name, money::format(u.mine)), u.overdue)
         });
         Ok(Summary { balance: money::format(open), next })
     })

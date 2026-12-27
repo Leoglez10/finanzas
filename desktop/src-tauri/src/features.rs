@@ -75,6 +75,12 @@ pub fn clear_account_image(state: State<'_, AppState>, account_id: i64) -> Resul
 }
 #[tauri::command(async)]
 pub fn debts(state: State<'_, AppState>) -> Result<service::DebtsView, String> { state.with_store(|s| service::debts(s, Local::now().date_naive()).map_err(|e| e.to_string())) }
+/// Who else pays part of a payment, goal or debt; `amount: None` is all of it and `member_id: None` nobody.
+#[tauri::command(async)]
+pub fn set_help(state: State<'_, AppState>, of: service::HelpFor, member_id: Option<i64>, amount: Option<i64>) -> Result<(), String> {
+    state.with_store(|s| service::set_help(s, of, member_id.map(|m| (m, amount))).map_err(|e| e.to_string()))?;
+    state.changed(); Ok(())
+}
 /// `terms: None` stops treating the account as a credit card.
 #[tauri::command(async)]
 pub fn set_card_terms(state: State<'_, AppState>, account_id: i64, terms: Option<service::CardTerms>) -> Result<(), String> {

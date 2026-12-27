@@ -45,6 +45,8 @@ Purchases in months go to save_installment after recording the full purchase wit
 For a purchase, payee is the store (Amazon), product what was bought in a few words, shop where (amazon, mercadolibre, online or physical), \
 categoryId follows the product and not the store, and notes only something else worth remembering. Look for the same amount around that \
 date first, so nothing is recorded twice. If the paying account is not known, ask. \
+Before saying what the user owes or can spend, use myShare and not amount or debt: paidBy is what someone else pays. When the user says \
+someone else pays something or they split it, save it with set_payer instead of a note. \
 When the user wants to see something on the home screen, make it there with save_widget instead of only answering.")
     }
 

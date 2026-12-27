@@ -396,7 +396,7 @@ impl<'a> Reader<'a> {
             WidgetSource::Upcoming => {
                 data.rows = super::upcoming(store, self.today, i64::from(spec.days))?.into_iter()
                     .filter(|u| named(&u.name) && in_account(u.account_id) && match spec.kind { WidgetKind::Expenses => u.amount < 0, WidgetKind::Income => u.amount > 0, WidgetKind::Net => true })
-                    .map(|u| WidgetRow { key: format!("{}-{}", u.schedule_id, u.date), label: u.name, value: if spec.kind == WidgetKind::Expenses { -u.amount } else { u.amount }, date: Some(u.date), detail: u.account, account_id: u.account_id, count: 1, ..Default::default() }).collect();
+                    .map(|u| WidgetRow { key: format!("{}-{}", u.schedule_id, u.date), label: u.name, value: if spec.kind == WidgetKind::Expenses { -u.mine } else { u.mine }, date: Some(u.date), detail: u.account, account_id: u.account_id, count: 1, ..Default::default() }).collect();
             }
             WidgetSource::Subscriptions => {
                 data.rows = super::subscriptions(store)?.into_iter().filter(|s| s.mine && named(&s.name))
@@ -404,7 +404,7 @@ impl<'a> Reader<'a> {
             }
             WidgetSource::Wishes => {
                 data.rows = store_wishes(store)?.into_iter().filter(|w| named(&w.name))
-                    .map(|w| WidgetRow { key: w.id.to_string(), label: w.name, value: w.reserved + w.paid, target: Some(w.price), date: w.target_date, category_id: w.category_id, ..Default::default() }).collect();
+                    .map(|w| WidgetRow { key: w.id.to_string(), value: (w.reserved + w.price - w.due()).min(w.price), label: w.name, target: Some(w.price), date: w.target_date, category_id: w.category_id, ..Default::default() }).collect();
             }
             WidgetSource::Debts => {
                 data.rows = super::debts(store, self.today)?.debts.into_iter().filter(|d| named(&d.name) && in_account(Some(d.account_id)))

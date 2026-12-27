@@ -32,7 +32,7 @@ pub(super) fn specs() -> Vec<ToolSpec> {
         spec("delete_family_charge", "Delete a family expense together with the movements it recorded.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id")}), &["memberId","id"], false, true),
         spec("set_family_reimbursed", "Mark that a family member paid an expense back (with accountId, also records the money coming in). paid=false undoes it.",
             json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"paid":{"type":"boolean","default":true},"date":date,"accountId":text("Account the money reached")}), &["memberId","id"], false, true),
-        spec("get_subscriptions", "Every recurring payment with its monthly and yearly cost, next date and the previous price when it changed. Totals count only what your own money pays; covered is your part of what a family member pays, and coveredMonthly their sum per month.", json!({}), &[], true, false),
+        spec("get_subscriptions", "Every recurring payment with its monthly and yearly cost, next date and the previous price when it changed. Totals, monthly and yearly count only what the user pays; amount is the whole charge and paidBy who pays the rest; covered is your part of what a family member pays, and coveredMonthly their sum per month.", json!({}), &[], true, false),
         spec("get_report", "Twelve months of income, spending and net worth, plus the chosen month against the one before by category, and by payee, and net worth at the end of each day of that month. Transfers and opening balances are left out. covered is your part of what family members paid: it is not in spending or current, so your cost of living is both added.",
             json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
         spec("get_calendar", "Card cut and due days, loan payments and scheduled movements of a month. kind family is paid by the family member in payer, with its full amount: it does not leave your accounts. A card payment has what is left of the closed statement, or with estimated what the open one adds up to so far; null further ahead.", json!({"month":text("YYYY-MM, default the current one")}), &[], true, false),
@@ -205,7 +205,7 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
             let total = |f: fn(&service::SubscriptionView) -> i64| dec(list.iter().filter(|s| s.mine).map(f).sum());
             json!({"monthly": total(|s| s.monthly), "yearly": total(|s| s.yearly), "coveredMonthly": dec(list.iter().map(|s| s.covered_monthly).sum()), "subscriptions": list.iter().map(|s| json!({"id":id("Schedule",s.schedule_id),"name":s.name,
                 "amount":dec(s.amount),"monthly":dec(s.monthly),"yearly":dec(s.yearly),"nextDate":s.next_date.map(|d| d.to_string()),"account":s.account,
-                "previousAmount":s.previous.map(dec),"familyMember":s.member,"paidByYou":s.mine,"covered":dec(s.covered)})).collect::<Vec<_>>()})
+                "previousAmount":s.previous.map(dec),"familyMember":s.member,"paidByYou":s.mine,"covered":dec(s.covered),"paidBy":super::help_json(s.help.as_ref())})).collect::<Vec<_>>()})
         }
         "get_report" => {
             let date = month_day(a, today)?;

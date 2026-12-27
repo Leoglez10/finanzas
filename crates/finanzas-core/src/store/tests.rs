@@ -77,7 +77,7 @@ fn open_refuses_finanzas_database_missing_a_table() {
     let path = unique_db_path("missing-table");
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
-    conn.execute_batch("DROP TABLE settings;").unwrap();
+    conn.execute_batch("DROP TABLE help; DROP TABLE settings;").unwrap();
     drop(conn);
     assert_existing_foreign_database_untouched(&path);
 }
@@ -406,7 +406,7 @@ fn version_2_wishes_become_purchases_without_a_date() {
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
     // Rebuild the version-2 wish table and mark the file as version 2.
-    conn.execute_batch("DROP TABLE transfer; DROP TRIGGER transfer_mirror; DROP TABLE loan; DROP TABLE investment_value; DROP TABLE credit_card; DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_share; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish;
+    conn.execute_batch("DROP TABLE help; DROP TABLE transfer; DROP TRIGGER transfer_mirror; DROP TABLE loan; DROP TABLE investment_value; DROP TABLE credit_card; DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_share; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish;
         CREATE TABLE wish (id INTEGER PRIMARY KEY, name TEXT NOT NULL, price INTEGER NOT NULL CHECK(price > 0), url TEXT NOT NULL, notes TEXT NOT NULL,
             category_id INTEGER REFERENCES category(id) ON DELETE SET NULL, reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved >= 0 AND reserved <= price),
             archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1)));
@@ -440,7 +440,7 @@ fn money_already_set_aside_starts_the_history() {
     let path = unique_db_path("wish-v4");
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
-    conn.execute_batch("DROP TABLE transfer; DROP TRIGGER transfer_mirror; DROP TABLE loan; DROP TABLE investment_value; DROP TABLE credit_card; DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_share; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish_entry; DROP TABLE wish_contribution; ALTER TABLE wish DROP COLUMN achieved_date; INSERT INTO wish(name, price, url, notes, reserved) VALUES ('Tele', 1000, '', '', 400), ('Bici', 900, '', '', 0); PRAGMA user_version = 4;").unwrap();
+    conn.execute_batch("DROP TABLE help; DROP TABLE transfer; DROP TRIGGER transfer_mirror; DROP TABLE loan; DROP TABLE investment_value; DROP TABLE credit_card; DROP TRIGGER stop_family_schedule_on_account_removal; DROP TABLE family_share; DROP TABLE family_schedule; DROP TABLE family_charge; DROP TABLE family_card; DROP TABLE family_member; DROP TABLE wish_entry; DROP TABLE wish_contribution; ALTER TABLE wish DROP COLUMN achieved_date; INSERT INTO wish(name, price, url, notes, reserved) VALUES ('Tele', 1000, '', '', 400), ('Bici', 900, '', '', 0); PRAGMA user_version = 4;").unwrap();
     drop(conn);
     let store = Store::open(&path).unwrap();
     let log = store.wish_contributions().unwrap();
@@ -478,7 +478,7 @@ fn version_14_family_data_keeps_its_meaning() {
     let mut conn = rusqlite::Connection::open(&path).unwrap();
     super::schema::migrate(&mut conn).unwrap();
     // Rebuild the version-14 family tables, then store data the way that version did.
-    conn.execute_batch("DROP TABLE family_share; ALTER TABLE family_card DROP COLUMN is_cash; ALTER TABLE family_charge DROP COLUMN category_id;
+    conn.execute_batch("DROP TABLE help; DROP TABLE family_share; ALTER TABLE family_card DROP COLUMN is_cash; ALTER TABLE family_charge DROP COLUMN category_id;
         INSERT INTO account VALUES (1, 'Banco', 0, 0, 0);
         INSERT INTO entry(id, date, amount, notes, cleared, account_id) VALUES (1, '2026-12-01', -500, '', 1, 1);
         INSERT INTO family_member VALUES (1, 'Mamá');

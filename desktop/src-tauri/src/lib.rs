@@ -249,20 +249,33 @@ fn spawn_reminders(app: tauri::AppHandle) {
     });
 }
 
+/// Debug builds only: a QA script (desktop/qa) drives this app. Several run at once, so each skips the
+/// single-instance check and keeps its web storage in memory.
+fn qa_run() -> bool { cfg!(debug_assertions) && std::env::var_os("FINANZAS_DEV_EVAL").is_some() }
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let state = open_state();
     // Single instance first: a second launch (e.g. relaunch after an update) focuses the running app and exits before touching the data.
-    tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show(app, None))).plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None)).plugin(tauri_plugin_opener::init()).plugin(tauri_plugin_global_shortcut::Builder::new().build()).plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init()).plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_notification::init()).manage(state)
+    let builder = tauri::Builder::default();
+    let builder = if qa_run() { builder } else { builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show(app, None))) };
+    #[cfg(feature = "pilot")]
+    let builder = builder.plugin(tauri_plugin_pilot::init());
+    builder.plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None)).plugin(tauri_plugin_opener::init()).plugin(tauri_plugin_global_shortcut::Builder::new().build()).plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init()).plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_notification::init()).manage(state)
         .setup(|app| {
             { let state = app.state::<AppState>(); if let Some(store) = &state.store { spawn_auto_post(Arc::clone(store), Arc::clone(&state.revision)); } }
             // The window comes from tauri.conf.json ("create": false) so QA runs can keep a covered window alive.
             let config = app.config().app.windows.first().cloned().ok_or("falta la ventana principal en tauri.conf.json")?;
-            #[allow(unused_mut)]
+            #[cfg(feature = "pilot")]
+            app.add_capability(r#"{"identifier":"pilot","windows":["main","quick"],"permissions":["pilot:default"]}"#)?;
             let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
-            #[cfg(debug_assertions)]
-            if std::env::var_os("FINANZAS_DEV_EVAL").is_some() { window = window.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled); }
-            window.build()?;
+            if qa_run() { window = window.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled).incognito(true).visible(false); }
+            let main = window.build()?;
+            // WebKit stops frames and animations in a covered window, and QA windows cover each other. A private switch, so debug builds only.
+            #[cfg(all(debug_assertions, target_os = "macos"))]
+            if qa_run() { main.with_webview(|w| unsafe { let _: () = objc2::msg_send![w.inner().cast::<objc2::runtime::AnyObject>(), _setWindowOcclusionDetectionEnabled: false]; })?; }
+            // Shown only now: a window covered before the switch stays asleep.
+            if qa_run() { main.show()?; }
             if let Some(quick) = app.config().app.windows.iter().find(|w| w.label == "quick").cloned() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &quick)?.build()?;
             }
@@ -293,7 +306,7 @@ pub fn run() {
             family::family_members, family::family_details, family::add_family_member, family::add_family_card, family::add_family_cash, family::update_family_card, family::delete_family_card,
             family::add_family_charge, family::rename_family_member, family::delete_family_member, family::update_family_charge, family::delete_family_charge, family::set_family_reimbursed, family::add_family_subscription, family::post_family_subscription, family::stop_family_subscription, family::update_family_subscription, family::delete_family_subscription,
             widgets::dashboard, widgets::save_dashboard_layout, widgets::preview_widget, widgets::save_widget, widgets::delete_widget,
-            features::budget, features::assign_budget, features::create_account, features::create_pocket, features::remove_pocket, features::edit_account, features::delete_account, features::assets, features::set_loan, features::set_investment_value, features::subscriptions, features::report, features::month_calendar, features::export_csv, features::debts, features::set_account_style, features::pick_account_image, features::clear_account_image, features::logos, features::set_logo, features::clear_logo, features::set_card_terms, features::debit_cards, features::set_debit_card, features::save_installment, features::delete_installment, features::change_category, features::change_group, features::create_category, features::upcoming, features::schedules, features::save_schedule, features::post_schedule, features::pending_payments, features::skip_schedule, features::delete_schedule, features::restore_schedule, prefs::get_settings, prefs::update_settings, prefs::profiles, prefs::switch_profile, prefs::create_profile, prefs::rename_profile, prefs::delete_profile, prefs::test_notification, prefs::agents, prefs::install_skill, prefs::agent_activity, prefs::database_path, features::import_availability, features::import_data, features::read_csv, features::pick_csv, features::import_entries, tray::refresh_tray, menu::show_quick, menu::hide_quick])
+            features::budget, features::assign_budget, features::create_account, features::create_pocket, features::remove_pocket, features::edit_account, features::delete_account, features::assets, features::set_loan, features::set_investment_value, features::subscriptions, features::report, features::month_calendar, features::export_csv, features::debts, features::set_account_style, features::pick_account_image, features::clear_account_image, features::logos, features::set_logo, features::clear_logo, features::set_card_terms, features::set_help, features::debit_cards, features::set_debit_card, features::save_installment, features::delete_installment, features::change_category, features::change_group, features::create_category, features::upcoming, features::schedules, features::save_schedule, features::post_schedule, features::pending_payments, features::skip_schedule, features::delete_schedule, features::restore_schedule, prefs::get_settings, prefs::update_settings, prefs::profiles, prefs::switch_profile, prefs::create_profile, prefs::rename_profile, prefs::delete_profile, prefs::test_notification, prefs::agents, prefs::install_skill, prefs::agent_activity, prefs::database_path, features::import_availability, features::import_data, features::read_csv, features::pick_csv, features::import_entries, tray::refresh_tray, menu::show_quick, menu::hide_quick])
         .build(tauri::generate_context!()).expect("error al iniciar la aplicación")
         .run(|app, event| {
             // Clicking the Dock icon brings a hidden window back.

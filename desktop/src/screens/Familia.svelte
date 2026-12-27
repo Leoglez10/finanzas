@@ -7,6 +7,7 @@
   import { markOf } from "../lib/marks";
   import FamilySplit from "../components/FamilySplit.svelte";
   import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
+  import PaymentMethod from "../components/PaymentMethod.svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
   import { emptySplit, familyPayment, parseSplit, splitForm, familyMonthTotal, familyOwed, validateFamilyAlias, duplicateCard } from "../lib/family";
@@ -504,21 +505,7 @@
           <label class="field" for="family-concept">Concepto<input class="input" bind:this={editorInput} id="family-concept" name="concept" bind:value={concept} required /></label>
           <label class="field" for="family-amount">Importe<input class="input num" id="family-amount" name="amount" inputmode="decimal" bind:value={amount} required /></label>
           <label class="field" for="family-date">{editor === "subscription" ? "Primer cobro" : "Fecha"}<input class="input" id="family-date" name="date" type="date" bind:value={date} required /></label>
-          <label class="field" for="family-method">Método de pago
-            <select class="input" id="family-method" name="payment" bind:value={method} required>
-              <option value="" disabled>Seleccionar</option>
-              {#if accounts.length}
-                <optgroup label="Mis cuentas y tarjetas">
-                  {#each accounts as account (account.id)}<option value={`personal:${account.id}`}>{cardLabel(account.name, account.lastFour)}</option>{/each}
-                </optgroup>
-              {/if}
-              {#if details.cards.length}
-                <optgroup label="Tarjetas y efectivo del familiar">
-                  {#each details.cards as card (card.id)}<option value={`external:${card.id}`}>{cardLabel(card.alias, card.lastFour)}</option>{/each}
-                </optgroup>
-              {/if}
-            </select>
-          </label>
+          <PaymentMethod id="family-method" bind:value={method} {accounts} cards={details.cards} {memberId} oncard={() => revision += 1} />
         </div>
         {#if method.startsWith("external:") && memberId !== undefined}<FamilySplit bind:form={split} payerId={memberId} {amount} disabled={busy} />{/if}
         {#if editor === "subscription"}
@@ -620,7 +607,7 @@
 {/if}
 
 {#if selectedSubscription && memberId !== undefined}
-  <FamilySubscriptionDialog subscription={selectedSubscription} {memberId} {accounts} cards={details?.cards ?? []}
+  <FamilySubscriptionDialog subscription={selectedSubscription} {memberId} {accounts} cards={details?.cards ?? []} oncard={() => revision += 1}
     onClose={closeSubscription}
     onSaved={deleted => {
       if (deleted) subscriptionTrigger = undefined;

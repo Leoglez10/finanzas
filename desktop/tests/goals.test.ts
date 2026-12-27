@@ -1,7 +1,7 @@
 // Run: pnpm --dir desktop test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KINDS, kindOf, planText } from "../src/lib/goals.ts";
+import { KINDS, kindOf, noteParts, planText, siteOf } from "../src/lib/goals.ts";
 
 test("every goal type has its icon and its own wording", () => {
   assert.deepEqual(KINDS.map(k => k.id), ["compra", "viaje", "experiencia", "fondo"]);
@@ -26,4 +26,12 @@ test("the log becomes a running total, one point per day", async () => {
   assert.deepEqual(runningTotal([{ date: "2026-11-10", amount: 1000 }, { date: "2026-11-10", amount: 500 }, { date: "2026-11-20", amount: -300 }]),
     [{ date: "2026-11-10", total: 1500 }, { date: "2026-11-20", total: 1200 }]);
   assert.deepEqual(runningTotal([]), []);
+});
+
+test("links in a note are told apart from the text around them", () => {
+  assert.equal(siteOf("https://www.ticketmaster.com.mx/nsqk?x=1"), "ticketmaster.com.mx");
+  assert.equal(siteOf("javascript:alert(1)"), null);
+  assert.deepEqual(noteParts("Boletos en https://boletia.com/e/nsqk. Lo paga mi mamá"),
+    [{ text: "Boletos en " }, { text: "boletia.com", url: "https://boletia.com/e/nsqk" }, { text: ". Lo paga mi mamá" }]);
+  assert.deepEqual(noteParts("Sin enlace: nota"), [{ text: "Sin enlace: nota" }]);
 });

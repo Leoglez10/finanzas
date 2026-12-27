@@ -3,8 +3,9 @@
   import { app, go } from "../lib/app.svelte";
   import { cardLabel } from "../lib/card-number";
   import { dayMonth, dayNumber, daysBetween, isoDay, money, parseDay } from "../lib/format";
-  import { paidWith, paymentKey } from "../lib/payments";
+  import { asksSource, paidWith, paymentKey } from "../lib/payments";
   import { pay, paymentDialog, snooze } from "../lib/payments.svelte";
+  import { helpText } from "../lib/help";
   import DatePicker from "./DatePicker.svelte";
   import Icon from "./Icon.svelte";
 
@@ -20,7 +21,7 @@
     const u = paymentDialog.editing;
     if (!u) return;
     amount = (Math.abs(u.amount) / 100).toFixed(2); date = isoDay(app.today);
-    source = u.accountId === null ? "" : `personal:${u.accountId}`; error = "";
+    source = asksSource(u) ? "" : `personal:${u.accountId}`; error = "";
     // Money from someone else only makes sense for an expense that is yours.
     family = [];
     if (!income(u) && u.familyMemberId === undefined) void loadFamily();
@@ -46,8 +47,8 @@
     busy = true; error = "";
     try { await pay(u, paid); done(u); } catch (e) { error = String(e); } finally { busy = false; }
   }
-  /** One tap when the account is known; otherwise it asks where the money came from. */
-  const yes = (u: api.UpcomingItem) => u.accountId === null ? void (paymentDialog.editing = u) : void record(u);
+  /** One tap when the account is known and it is mine to pay; otherwise it asks where the money came from. */
+  const yes = (u: api.UpcomingItem) => asksSource(u) ? void (paymentDialog.editing = u) : void record(u);
   const notYet = (u: api.UpcomingItem) => { snooze(u); done(u); };
   function save(e: SubmitEvent) {
     e.preventDefault();
@@ -83,7 +84,7 @@
           {#each paymentDialog.items as u (paymentKey(u))}
             <div class="row ask" role="group" aria-label={u.name}>
               <div class="grow"><p class="title">{u.name}</p>
-                <p class="meta">{when(u)}{#if u.account}{" · "}{u.account}{/if}{#if u.accountId !== null}{" · "}<button class="text-link" type="button" disabled={busy} onclick={() => paymentDialog.editing = u}>Fue distinto</button>{/if}</p></div>
+                <p class="meta">{when(u)}{#if u.help}{" · "}{helpText(u.help, -u.mine)}{/if}{#if u.account}{" · "}{u.account}{/if}{#if u.accountId !== null}{" · "}<button class="text-link" type="button" disabled={busy} onclick={() => paymentDialog.editing = u}>Fue distinto</button>{/if}</p></div>
               <b class="num">{money(Math.abs(u.amount))}</b>
               <div class="answers">
                 <button class="btn sm primary" type="button" disabled={busy} onclick={() => yes(u)}><Icon name="check" />{income(u) ? "Sí, ya llegó" : "Sí, ya pagué"}</button>

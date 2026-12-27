@@ -1,7 +1,7 @@
 //! Debts: credit cards (with optional terms) and any other account that owes money.
 //! Everything a card's terms enable is optional: missing terms only leave those numbers out.
 
-use super::{Result, ServiceError};
+use super::{yours, Help, HelpFor, Result, ServiceError};
 use crate::{store::Store, Cents, Id};
 use chrono::{Datelike, Months, NaiveDate};
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,8 @@ pub struct DebtView {
     pub account_id: Id, pub name: String, pub is_card: bool, pub terms: Option<CardTerms>,
     /// What is owed now, including installments not billed yet.
     pub debt: Cents,
+    /// What someone else pays of it, and what is left for you.
+    pub help: Option<Help>, pub mine: Cents,
     pub available: Option<Cents>, pub utilization: Option<f64>,
     pub last_cut: Option<NaiveDate>, pub next_cut: Option<NaiveDate>, pub due_date: Option<NaiveDate>, pub overdue: bool,
     /// Owed at the last cut, without installments still to come.
@@ -44,7 +46,12 @@ pub struct DebtView {
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct DebtsView { pub total: Cents, pub monthly_installments: Cents, pub debts: Vec<DebtView> }
+pub struct DebtsView {
+    pub total: Cents,
+    /// Only your part.
+    pub mine: Cents,
+    pub monthly_installments: Cents, pub debts: Vec<DebtView>,
+}
 
 fn invalid(message: &'static str) -> ServiceError { ServiceError::InvalidDebt(message) }
 
@@ -116,6 +123,7 @@ pub fn debts(store: &Store, today: NaiveDate) -> Result<DebtsView> {
     let terms = store.card_terms()?;
     let plans = store.installments()?;
     let balances = store.account_balances()?;
+    let mut helps = store.helps()?;
     let mut list = Vec::new();
     for account in store.list_accounts()?.into_iter().filter(|a| !a.closed) {
         let balance = balances.get(&account.id).copied().unwrap_or(0);
@@ -124,8 +132,9 @@ pub fn debts(store: &Store, today: NaiveDate) -> Result<DebtsView> {
         let t = card.clone().unwrap_or_default();
         let own: Vec<&Installment> = plans.iter().filter(|p| p.account_id == account.id).collect();
         let debt = (-balance).max(0);
+        let help = helps.remove(&HelpFor::Account(account.id)).filter(|_| debt > 0);
         let mut view = DebtView {
-            account_id: account.id, name: account.name, is_card: card.is_some(), terms: card.clone(), debt,
+            account_id: account.id, name: account.name, is_card: card.is_some(), terms: card.clone(), debt, mine: yours(debt, help.as_ref()), help,
             available: t.credit_limit.map(|l| l - debt), utilization: t.credit_limit.map(|l| debt as f64 / l as f64),
             last_cut: None, next_cut: None, due_date: None, overdue: false, statement: None, to_avoid_interest: None, minimum: None, interest_if_minimum: None,
             installments: own.iter().map(|p| {
@@ -156,6 +165,7 @@ pub fn debts(store: &Store, today: NaiveDate) -> Result<DebtsView> {
     list.sort_by_key(|d| (std::cmp::Reverse(d.terms.as_ref().and_then(|t| t.annual_rate).unwrap_or(-1)), std::cmp::Reverse(d.debt)));
     Ok(DebtsView {
         total: list.iter().map(|d| d.debt).sum(),
+        mine: list.iter().map(|d| d.mine).sum(),
         monthly_installments: list.iter().flat_map(|d| &d.installments).filter(|p| p.left > 0).map(|p| p.monthly).sum(),
         debts: list,
     })

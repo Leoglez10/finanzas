@@ -32,3 +32,25 @@ fn a_family_member_can_be_who_gave_the_money() {
     assert_eq!((&charge["amount"], &charge["paidWith"], &charge["shares"]), (&json!(1802.0), &json!("Cartera"), &json!([{"memberId": null, "amount": 1802.0}])));
     assert_eq!(fail(&mut db, "save_schedule", json!({"name": "X", "amount": -1, "start": "2026-12-31", "autoPost": true})), "Elige una cuenta para registrarlo automáticamente");
 }
+
+#[test]
+fn what_someone_else_pays_is_not_the_users_to_pay() {
+    let mut db = Store::open_in_memory().unwrap();
+    let mom = run(&mut db, "save_family_member", json!({"name": "Mamá"}))["id"].clone();
+    let card = run(&mut db, "create_account", json!({"name": "Nu", "openingBalance": -2734.5}))["id"].clone();
+    let debt = run(&mut db, "set_payer", json!({"accountId": card, "memberId": mom, "amount": 1500}));
+    assert_eq!((&debt["debt"], &debt["myShare"], &debt["paidBy"]["name"], &debt["paidBy"]["amount"]), (&json!(2734.5), &json!(1234.5), &json!("Mamá"), &json!(1500.0)));
+    assert_eq!(run(&mut db, "get_debts", json!({}))["myTotal"], json!(1234.5));
+    let ticket = run(&mut db, "save_schedule", json!({"name": "Boleto NSQK", "amount": -1802, "start": "2027-01-05", "once": true}))["id"].clone();
+    assert_eq!(run(&mut db, "get_upcoming", json!({}))[0]["myShare"], json!(-1802.0));
+    // No amount: they pay everything.
+    assert_eq!(run(&mut db, "set_payer", json!({"scheduleId": ticket, "memberId": mom}))["myShare"], json!(0.0));
+    let next = run(&mut db, "get_upcoming", json!({}))[0].clone();
+    assert_eq!((&next["amount"], &next["myShare"], &next["paidBy"]["name"]), (&json!(-1802.0), &json!(0.0), &json!("Mamá")));
+    let goal = run(&mut db, "save_wish", json!({"name": "NSQK", "price": 1802}))["id"].clone();
+    assert_eq!(run(&mut db, "set_payer", json!({"wishId": goal, "memberId": mom}))["myShare"], json!(0.0));
+    assert_eq!(run(&mut db, "set_payer", json!({"wishId": goal, "remove": true}))["myShare"], json!(1802.0));
+    assert_eq!(fail(&mut db, "set_payer", json!({"memberId": mom})), "Give exactly one of scheduleId, wishId or accountId");
+    assert_eq!(fail(&mut db, "set_payer", json!({"wishId": goal, "scheduleId": ticket, "memberId": mom})), "Give exactly one of scheduleId, wishId or accountId");
+    assert_eq!(fail(&mut db, "set_payer", json!({"wishId": goal})), "memberId: required");
+}

@@ -1,4 +1,4 @@
-use super::{Result, ServiceError};
+use super::{help::{yours_signed, ALL_AUTOMATIC}, yours, Help, HelpFor, Result, ServiceError};
 use crate::{Entry, Frequency, Id, Recurrence, Schedule, WeekendMode, domain::schedule, store::{EntryRow, FamilyCharge, FamilyShare, ShareOf, Store}};
 use chrono::{Months, NaiveDate, NaiveDateTime};
 use std::collections::{HashMap, HashSet};
@@ -6,37 +6,54 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ScheduleView { pub schedule: Schedule, pub next_date: Option<NaiveDate>, pub label: String, pub payee: Option<String>, pub account: Option<String> }
+pub struct ScheduleView { pub schedule: Schedule, pub next_date: Option<NaiveDate>, pub label: String, pub payee: Option<String>, pub account: Option<String>,
+    /// What someone else pays of each one.
+    pub help: Option<Help>,
+}
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct UpcomingView { pub schedule_id: Id, pub name: String, pub date: NaiveDate, pub amount: i64, pub account_id: Option<Id>, pub account: Option<String>, pub auto_post: bool, pub overdue: bool, pub projected_balance: Option<i64>, #[serde(skip_serializing_if = "Option::is_none")] pub family_member_id: Option<Id> }
+pub struct UpcomingView { pub schedule_id: Id, pub name: String, pub date: NaiveDate, pub amount: i64,
+    /// Your part of `amount`; zero when someone else pays it all.
+    pub mine: i64, pub help: Option<Help>,
+    pub account_id: Option<Id>, pub account: Option<String>, pub auto_post: bool, pub overdue: bool, pub projected_balance: Option<i64>, #[serde(skip_serializing_if = "Option::is_none")] pub family_member_id: Option<Id> }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReminderView { pub id: String, pub title: String, pub body: String, pub fire_at: NaiveDateTime }
 fn account_names(store: &Store) -> Result<HashMap<Id, String>> { Ok(store.list_accounts()?.into_iter().map(|a| (a.id, a.name)).collect()) }
-fn upcoming_items(store: &Store, today: NaiveDate, days: i64) -> Result<Vec<schedule::UpcomingItem>> {
+fn own_schedules(store: &Store) -> Result<Vec<Schedule>> {
     let external = store.family_schedule_ids(true)?;
     let mut schedules = store.list_schedules()?;
     schedules.retain(|s| !external.contains(&s.id));
+    Ok(schedules)
+}
+fn upcoming_items(store: &Store, today: NaiveDate, days: i64) -> Result<Vec<schedule::UpcomingItem>> {
+    let schedules = own_schedules(store)?;
     Ok(schedule::upcoming(&schedules, &store.account_balances()?, today, days))
 }
 pub fn schedule_views(store: &Store) -> Result<Vec<ScheduleView>> {
     let accounts = account_names(store)?;
     let payees: HashMap<_, _> = store.list_payees()?.into_iter().map(|p| (p.id, p.name)).collect();
     let family = store.family_schedule_ids(false)?;
+    let mut helps = store.helps()?;
     Ok(store.list_schedules()?.into_iter().filter(|s| !family.contains(&s.id)).map(|schedule| {
         let next_date = schedule::effective_next_date(&schedule);
         let label = if schedule.completed { "Terminado".to_owned() } else { let mut label = schedule.recurrence.as_ref().map(|r| r.describe()).unwrap_or_default(); if let Some(date) = next_date { label.push_str(&format!(" · próximo {}", date.format("%d.%m.%Y"))); }
         if schedule.auto_post { label.push_str(" · automático"); } label };
         let account = schedule.account_id.and_then(|id| accounts.get(&id).cloned());
         let payee = schedule.payee_id.and_then(|id| payees.get(&id).cloned());
-        ScheduleView { schedule, next_date, label, payee, account }
+        let help = helps.remove(&HelpFor::Schedule(schedule.id)).filter(|_| schedule.amount < 0);
+        ScheduleView { schedule, next_date, label, payee, account, help }
     }).collect())
 }
 pub fn upcoming(store: &Store, today: NaiveDate, days: i64) -> Result<Vec<UpcomingView>> {
     let names = account_names(store)?;
     let family = store.personal_family_schedule_members()?;
-    Ok(upcoming_items(store, today, days)?.into_iter().map(|i| UpcomingView { schedule_id: i.schedule_id, name: i.name, date: i.date, amount: i.amount, account_id: i.account_id, account: i.account_id.and_then(|id| names.get(&id).cloned()), auto_post: i.auto_post, overdue: i.overdue, projected_balance: i.projected_balance, family_member_id: family.get(&i.schedule_id).copied() }).collect())
+    // Balances go down only by your part.
+    let (helps, mut schedules) = (store.helps()?, own_schedules(store)?);
+    let full: HashMap<Id, i64> = schedules.iter().map(|s| (s.id, s.amount)).collect();
+    let help = |id: Id| helps.get(&HelpFor::Schedule(id)).filter(|_| full[&id] < 0);
+    for s in &mut schedules { s.amount = yours_signed(s.amount, help(s.id)); }
+    Ok(schedule::upcoming(&schedules, &store.account_balances()?, today, days).into_iter().map(|i| UpcomingView { schedule_id: i.schedule_id, name: i.name, date: i.date, amount: full[&i.schedule_id], mine: i.amount, help: help(i.schedule_id).cloned(), account_id: i.account_id, account: i.account_id.and_then(|id| names.get(&id).cloned()), auto_post: i.auto_post, overdue: i.overdue, projected_balance: i.projected_balance, family_member_id: family.get(&i.schedule_id).copied() }).collect())
 }
 /// Notices of payments that record themselves; manual ones are asked about instead (see `pending_payments`).
 pub fn reminders(store: &Store, now: NaiveDateTime, days_before: i64, hour: u32) -> Result<Vec<ReminderView>> {
@@ -128,6 +145,9 @@ pub fn pay_schedule(store: &mut Store, id: Id, paid: &Paid) -> Result<PaidResult
         let s = store.get_schedule(id)?.ok_or(ServiceError::NotFound)?;
         if store.family_schedule(id)?.is_some_and(|(_, card)| card.is_some()) { return Err(ServiceError::Invalid("Registra ese cobro en Familia")); }
         if s.account_id.or(paid.account_id).or(paid.card_id).is_none() && !s.completed { return Err(ServiceError::Invalid("Elige de dónde salió el dinero")); }
+        if paid.card_id.or(paid.account_id).is_none() && s.amount < 0 && yours(-s.amount, store.helps()?.get(&HelpFor::Schedule(id))) == 0 {
+            return Err(ServiceError::Invalid("Lo paga otra persona: elige su tarjeta o su efectivo"));
+        }
         let member_id = paid.card_id.map(|card| card_owner(store, card)).transpose()?;
         Ok(match post(store, id, paid)? {
             Posted::Movement { entry, .. } => PaidResult { entry: Some(*entry), charge: None, member_id: None },
@@ -139,9 +159,10 @@ pub fn post_schedule(store: &mut Store, id: Id, _today: NaiveDate) -> Result<Ent
     pay_schedule(store, id, &Paid::default())?.entry.ok_or(ServiceError::NotFound)
 }
 /// What to ask "did you pay it?" about: the next occurrence of each manual payment, from `days` before it is due until it is paid.
+/// What someone else pays whole is not asked.
 pub fn pending_payments(store: &Store, today: NaiveDate, days: i64) -> Result<Vec<UpcomingView>> {
     let mut seen = HashSet::new();
-    Ok(upcoming(store, today, days)?.into_iter().filter(|u| !u.auto_post && seen.insert(u.schedule_id)).collect())
+    Ok(upcoming(store, today, days)?.into_iter().filter(|u| !u.auto_post && (u.amount > 0 || u.mine != 0) && seen.insert(u.schedule_id)).collect())
 }
 
 pub fn post_family_subscription(store: &mut Store, member_id: Id, id: Id) -> Result<FamilyCharge> {
@@ -233,6 +254,9 @@ pub fn save_schedule(store: &mut Store, id: Option<Id>, draft: &ScheduleDraft) -
     store.transaction(|store| {
         // A family subscription has its own editor, which keeps its payer and split consistent.
         if id.map(|id| store.family_schedule(id)).transpose()?.flatten().is_some() { return Err(ServiceError::NotFound); }
+        if let Some(help) = id.map(|id| store.helps().map(|mut h| h.remove(&HelpFor::Schedule(id)))).transpose()?.flatten() {
+            if draft.auto_post && draft.amount < 0 && yours(-draft.amount, Some(&help)) == 0 { return Err(ALL_AUTOMATIC); }
+        }
         let payee_id = store.find_or_create_payee(&draft.payee)?;
         let existing = match id { Some(id) => Some(store.get_schedule(id)?.ok_or(ServiceError::NotFound)?), None => None };
         let schedule = apply_draft(existing, payee_id, draft);

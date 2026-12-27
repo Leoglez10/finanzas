@@ -4,6 +4,7 @@
   import { app, go, updateSettings } from "../lib/app.svelte";
   import { openAccount, openEntry, openSchedule, openWidget, openWish } from "../lib/dialogs.svelte";
   import { money, monthKey, monthTitle, monthShort, shiftMonth, change, categoryColor, parseDay, daysBetween, dayNumber, dayMonth, monthDate, isoDay, monthSpan } from "../lib/format";
+  import { helpText, myPart } from "../lib/help";
   import Icon from "../components/Icon.svelte";
   import Merchant from "../components/Merchant.svelte";
   import AccountBadge from "../components/AccountBadge.svelte";
@@ -230,7 +231,7 @@
   let income = $derived(o?.current.income ?? 0);
   let spent = $derived(o?.current.expenses ?? 0);
   // Still to pay: scheduled outflows dated in the shown months.
-  let pending = $derived(data ? -data.upcoming.filter(u => { const k = monthKey(parseDay(u.date)); return u.amount < 0 && k >= start && k <= month; }).reduce((s, u) => s + u.amount, 0) : 0);
+  let pending = $derived(data ? -data.upcoming.filter(u => { const k = monthKey(parseDay(u.date)); return u.mine < 0 && k >= start && k <= month; }).reduce((s, u) => s + u.mine, 0) : 0);
   let aside = $derived(o?.setAside ?? 0);
   let free = $derived(income - spent - pending - aside);
   const pct = (n: number) => income > 0 ? Math.max(0, Math.min(100, n / income * 100)) : 0;
@@ -347,8 +348,8 @@
           <div class="row" use:opens={() => showPayment(u)}>
             <div class="date" class:over={u.overdue}><b>{dayNumber(d)}</b><small>{dayMonth(d)}</small></div>
             <div class="grow"><p class="title"><button class="edit-name" title="Ver el pago" aria-haspopup="dialog">{u.name}</button></p>
-              <p class="meta">{#if u.overdue}<span class="chip bad">Vencido hace {-days} d</span>{:else if days === 0}<span class="chip warn">Hoy</span>{:else}en {days} días{/if}{#if u.autoPost}{" · automático"}{/if}</p></div>
-            <b class="num" class:pos={u.amount > 0}>{money(u.amount, true)}</b>
+              <p class="meta">{#if u.overdue}<span class="chip bad">Vencido hace {-days} d</span>{:else if days === 0}<span class="chip warn">Hoy</span>{:else}en {days} días{/if}{#if u.autoPost}{" · automático"}{/if}{#if u.help}{" · "}{helpText(u.help, -u.mine)}{/if}</p></div>
+            <b class="num" class:pos={u.amount > 0} class:muted={!u.mine}>{money(u.mine || u.amount, true)}</b>
           </div>
         {:else}<p class="muted">Nada programado en los próximos 30 días.</p>{/each}
       </div>
@@ -446,7 +447,7 @@
       <article class="card">
         <div class="card-h"><h2>Deudas</h2><button class="link" onclick={() => go("deudas")}>Ver todas</button></div>
         {#if data.debts.debts.length}
-          <p style="margin:0 0 8px"><span class="muted">Debes</span> <b class="num" style="font-size: var(--text-lg)">{money(data.debts.total)}</b>{#if data.debts.monthlyInstallments}<span class="muted"> · {money(data.debts.monthlyInstallments)} al mes a meses</span>{/if}</p>
+          <p style="margin:0 0 8px"><span class="muted">Debes</span> <b class="num" style="font-size: var(--text-lg)">{money(data.debts.mine)}</b>{#if data.debts.mine !== data.debts.total}<span class="muted"> de {money(data.debts.total)}</span>{/if}{#if data.debts.monthlyInstallments}<span class="muted"> · {money(data.debts.monthlyInstallments)} al mes a meses</span>{/if}</p>
           <div class="list">
             {#each data.debts.debts as d (d.accountId)}
               {@const pct = Math.min(100, Math.round((d.utilization ?? 0) * 100))}
@@ -466,9 +467,9 @@
         <div class="card-h"><h2>Deseos y metas</h2><button class="link" onclick={() => go("deseos")}>Ver todos</button></div>
         <div class="list">
           {#each data.wishes as { wish, plan, items } (wish.id)}
-            {@const share = wish.price > 0 ? Math.min(100, wish.reserved / wish.price * 100) : 0}
+            {@const part = myPart(wish.price, wish.help)}{@const share = part > 0 ? Math.min(100, wish.reserved / part * 100) : 100}
             <div class="row" style="display:grid;gap:6px">
-              <div style="display:flex;justify-content:space-between;gap:8px"><b style="display:inline-flex;align-items:center;gap:6px"><Icon name={kindOf(wish.kind).icon} /><button class="edit-name" title="Editar meta" onclick={() => openWish(wish, items)}>{wish.name}</button></b><span class="muted num">{money(wish.reserved)} de {money(wish.price)}</span></div>
+              <div style="display:flex;justify-content:space-between;gap:8px"><b style="display:inline-flex;align-items:center;gap:6px"><Icon name={kindOf(wish.kind).icon} /><button class="edit-name" title="Editar meta" onclick={() => openWish(wish, items)}>{wish.name}</button></b><span class="muted num">{part ? `${money(wish.reserved)} de ${money(part)}` : helpText(wish.help!, 0)}</span></div>
               <div class="bar" role="img" aria-label="{wish.name}: {share.toFixed(0)}% apartado"><span style="width:{share}%;--c:var(--violet)"></span></div>
               {#if plan}<p class="meta" style="margin:0" class:neg={plan.overdue}>{planText(plan)}</p>{/if}
             </div>

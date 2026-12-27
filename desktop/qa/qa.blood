@@ -1,0 +1,49 @@
+// Runs the QA scripts in parallel, each on its own app and demo database, and prints what failed.
+//   pnpm --dir desktop dev &                       # vite on :1420
+//   blood run desktop/qa/qa.blood                  # every script; or name some: -- deseos cuentas
+//   QA_JOBS=2 blood run desktop/qa/qa.blood        # how many apps at once; 6 by default
+namespace qa
+
+pub fn main() -> u8 needs { std.sys.Host } fails { std.sys.IoError } {
+    let names = std.os.args()
+    if names.is_empty() {
+        for file in std.sys.Fs.list("desktop/qa")? {
+            // These two need the screen to themselves: shots.js takes pictures and rendimiento.js times frames.
+            if file.name.ends_with(".js") && file.name != "shots.js" && file.name != "rendimiento.js" { names.push(file.name.replace(".js", "")) }
+        }
+    }
+    let jobs = try { std.num.parse_u64(std.sys.Env.var("QA_JOBS") ?? "6")? } catch { std.Malformed { .. } => 6, std.Overflow { .. } => 6 }
+    let build = std.sys.command("desktop/qa/run.sh")
+    build.args = ["--build"]
+    let built = std.sys.Process.run_status(build)?
+    if !passed(built) {
+        std.sys.Stdio.eprintln(built.stderr)
+        return 1
+    }
+    let cmds: Vec<std.sys.Command> = []
+    for name in names {
+        let cmd = std.sys.command("env")
+        cmd.args = ["QA_BUILT=1", "desktop/qa/run.sh", "desktop/qa/$name.js"]
+        cmds.push(cmd)
+    }
+    let runs = std.sys.run_batch(cmds, jobs)?
+    let failed: u64 = 0
+    for i in 0..runs.len() {
+        let ok = passed(runs[i])
+        let mark = if ok { "ok  " } else { "FAIL" }
+        std.sys.Stdio.write_out("$mark ${names[i]} ${runs[i].elapsed_ms / 1000}s\n")?
+        if !ok {
+            failed += 1
+            for line in runs[i].stdout.lines() {
+                if !line.starts_with("PASS") { std.sys.Stdio.write_out("     $line\n")? }
+            }
+            std.sys.Stdio.write_out(runs[i].stderr)?
+        }
+    }
+    std.sys.Stdio.write_out("${runs.len() - failed} ok, $failed failed\n")?
+    if failed > 0 { 1 } else { 0 }
+}
+
+fn passed(run: std.sys.Output) -> bool {
+    run.status is .Code { code } && code == 0
+}

@@ -25,11 +25,13 @@ export function familyCardItems<S extends { cardId: number | null }, C extends {
   };
 }
 
-export function personalCardItems<S extends { schedule: { accountId: number | null; completed: boolean } }, E extends { amount: number }>(
+/** `subscriptions` follows the Suscripciones page (`subscriptions` in finanzas-core): active payments that repeat, never income. */
+type Repeats = { amount: number; accountId: number | null; completed: boolean; recurrence: { start: string; endDate: string | null } | null };
+export function personalCardItems<S extends { schedule: Repeats }, E extends { amount: number }>(
   accountId: number, schedules: S[], entries: E[],
 ) {
   return {
-    subscriptions: schedules.filter(s => s.schedule.accountId === accountId && !s.schedule.completed),
+    subscriptions: schedules.filter(({ schedule: s }) => s.accountId === accountId && !s.completed && s.amount < 0 && s.recurrence !== null && s.recurrence.endDate !== s.recurrence.start),
     charges: entries.filter(e => e.amount < 0),
   };
 }

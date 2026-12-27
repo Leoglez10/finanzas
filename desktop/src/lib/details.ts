@@ -1,7 +1,8 @@
 // What each kind of row shows when it is clicked. Editing is always its own button (the pencil, or "Editar" inside).
 import type { EntryRow, Frequency, Recurrence, ScheduleView, UpcomingItem } from "./api";
-import { openDetail, openEntry, openSchedule, type Detail } from "./dialogs.svelte";
+import { openDetail, openEntry, openHelp, openSchedule, type Detail, type Helped } from "./dialogs.svelte";
 import { daysBetween, money, parseDay } from "./format";
+import { helpText, myPart } from "./help";
 import { markOf, SHOPS, type Mark } from "./marks";
 
 const EVERY: Record<Frequency, [string, string]> = { daily: ["Cada día", "días"], weekly: ["Cada semana", "semanas"], monthly: ["Cada mes", "meses"], yearly: ["Cada año", "años"] };
@@ -37,6 +38,7 @@ export function showEntry(r: EntryRow, today: Date, goal?: string) {
   });
 }
 
+const whoPays = (item: Helped) => ({ label: "Quién lo paga", icon: "users", run: () => openHelp(item) });
 /** An upcoming payment; `view` is its schedule (family ones have none and are edited in Familia). */
 export function showUpcoming(u: UpcomingItem, view: ScheduleView | undefined, today: Date, actions: Detail["actions"]) {
   openDetail({
@@ -44,11 +46,12 @@ export function showUpcoming(u: UpcomingItem, view: ScheduleView | undefined, to
     facts: [
       ["Fecha", longDate(u.date, today)],
       ["Se repite", repeats(view?.schedule.recurrence)],
-      [u.amount < 0 ? "Sale de" : "Entra a", u.account ?? "Sin cuenta"],
-      ["Saldo después", u.projectedBalance !== null && money(u.projectedBalance)],
+      ["Quién lo paga", u.help && (u.mine ? helpText(u.help, -u.mine) : u.help.name)],
+      [u.amount < 0 ? "Sale de" : "Entra a", !(u.help && !u.mine) && (u.account ?? "Sin cuenta")],
+      ["Saldo después", !(u.help && !u.mine) && u.projectedBalance !== null && money(u.projectedBalance)],
       ["Registro", recording(u.autoPost)],
     ],
-    actions,
+    actions: [...(u.amount < 0 && u.familyMemberId === undefined ? [whoPays({ target: { kind: "schedule", id: u.scheduleId }, name: u.name, total: -u.amount, help: u.help })] : []), ...actions],
   });
 }
 export function showSchedule(v: ScheduleView, today: Date) {
@@ -58,11 +61,12 @@ export function showSchedule(v: ScheduleView, today: Date) {
     facts: [
       ["Próxima fecha", !s.completed && v.nextDate && longDate(v.nextDate, today)],
       ["Se repite", repeats(s.recurrence)],
-      [s.amount < 0 ? "Sale de" : "Entra a", v.account ?? "Sin cuenta"],
+      ["Quién lo paga", v.help && (myPart(-s.amount, v.help) ? helpText(v.help, myPart(-s.amount, v.help)) : v.help.name)],
+      [s.amount < 0 ? "Sale de" : "Entra a", !(v.help && !myPart(-s.amount, v.help)) && (v.account ?? "Sin cuenta")],
       ["Comercio", v.payee !== s.name && v.payee],
       ["Registro", !s.completed && recording(s.autoPost)],
     ],
-    actions: [{ label: "Editar", icon: "edit", run: () => openSchedule(v) }],
+    actions: [...(s.amount < 0 && !s.completed ? [whoPays({ target: { kind: "schedule", id: s.id }, name: s.name, total: -s.amount, help: v.help })] : []), { label: "Editar", icon: "edit", run: () => openSchedule(v) }],
   });
 }
 

@@ -324,11 +324,12 @@ pub fn rename_family_member(store: &Store, id: Id, name: &str) -> Result<()> {
 }
 
 pub fn delete_family_member(store: &Store, id: Id) -> Result<()> {
+    store.drop_finished_help(id)?;
     match store.delete_family_member(id) {
         Ok(true) => Ok(()),
         Ok(false) => Err(ServiceError::NotFound),
         Err(error) if error.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) =>
-            Err(ServiceError::Invalid("Este familiar tiene gastos, tarjetas, suscripciones o partes de un gasto; elimínalos primero.")),
+            Err(ServiceError::Invalid("Este familiar tiene gastos, tarjetas, suscripciones, partes de un gasto o te ayuda a pagar algo; quítalo primero.")),
         Err(error) => Err(error.into()),
     }
 }

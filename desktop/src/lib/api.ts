@@ -21,8 +21,11 @@ export interface Overview {
   firstRun: { hasAccount: boolean; hasCategorizedIncome: boolean; hasBudget: boolean };
 }
 export interface EntriesResult { rows: EntryRow[]; total: number; sum: number }
-export interface UpcomingItem { scheduleId: number; name: string; date: string; amount: number; accountId: number | null; account: string | null; autoPost: boolean; overdue: boolean; projectedBalance: number | null; familyMemberId?: number }
-export interface Wish { id: number; name: string; price: number; url: string; notes: string; categoryId: number | null; reserved: number; archived: boolean; kind: Kind; targetDate: string | null; paid: number; achievedDate: string | null }
+/** What someone else pays of something of mine. */
+export interface Help { memberId: number; name: string; amount: number }
+export type HelpFor = { kind: "schedule" | "wish" | "account"; id: number };
+export interface UpcomingItem { scheduleId: number; name: string; date: string; amount: number; /** My part, signed like `amount`. */ mine: number; help: Help | null; accountId: number | null; account: string | null; autoPost: boolean; overdue: boolean; projectedBalance: number | null; familyMemberId?: number }
+export interface Wish { id: number; name: string; price: number; url: string; notes: string; categoryId: number | null; reserved: number; archived: boolean; kind: Kind; targetDate: string | null; paid: number; achievedDate: string | null; help: Help | null }
 export interface WishEvaluation { status: string; availableForWish: number | null; budgetShortfall: number | null; reservationDeficit: number; cashBalance: number | null; upcomingOutflows: number; cashShortfall: number | null; reasons: string[] }
 export interface WishItem { id: number; wishId: number; name: string; amount: number; paid: boolean }
 export interface WishItemDraft { id: number | null; name: string; amount: number; paid: boolean }
@@ -35,7 +38,7 @@ export interface BudgetView { month: number; toBudget: number; income: number; a
 export type Frequency = "daily" | "weekly" | "monthly" | "yearly";
 export interface Recurrence { start: string; frequency: Frequency; interval: number; skipWeekend: boolean; weekendMode: string; endDate: string | null }
 export interface Schedule { id: number; name: string; amount: number; autoPost: boolean; completed: boolean; nextDate: string | null; recurrence: Recurrence | null; accountId: number | null; categoryId: number | null; payeeId: number | null }
-export interface ScheduleView { schedule: Schedule; nextDate: string | null; label: string; payee: string | null; account: string | null }
+export interface ScheduleView { schedule: Schedule; nextDate: string | null; label: string; payee: string | null; account: string | null; help: Help | null }
 export interface FamilyMember { id: number; name: string }
 export interface FamilyCard { lastFour?: string | null; id: number; memberId: number; alias: string; cash: boolean }
 /** Part of an expense a family member pays; without a member it is yours. */
@@ -75,12 +78,12 @@ export interface Installment { id: number; accountId: number; name: string; tota
 export type InstallmentDraft = Omit<Installment, "id">;
 export interface InstallmentView { installment: Installment; monthly: number; billed: number; left: number; remaining: number }
 export interface DebtView {
-  accountId: number; name: string; isCard: boolean; terms: CardTerms | null; debt: number; available: number | null; utilization: number | null;
+  accountId: number; name: string; isCard: boolean; terms: CardTerms | null; debt: number; help: Help | null; mine: number; available: number | null; utilization: number | null;
   lastCut: string | null; nextCut: string | null; dueDate: string | null; overdue: boolean;
   statement: number | null; toAvoidInterest: number | null; minimum: number | null; interestIfMinimum: number | null;
   installments: InstallmentView[]; missing: string[];
 }
-export interface DebtsView { total: number; monthlyInstallments: number; debts: DebtView[] }
+export interface DebtsView { total: number; mine: number; monthlyInstallments: number; debts: DebtView[] }
 export interface ImportSummary { accounts: number; categories: number; payees: number; entries: number; schedules: number }
 
 export const startupError = () => invoke<string | null>("startup_error");
@@ -158,6 +161,7 @@ export const report = (date: string) => invoke<Report>("report", { date });
 export const monthCalendar = (date: string) => invoke<CalendarEvent[]>("month_calendar", { date });
 export const exportCsv = () => invoke<boolean>("export_csv");
 export const debts = () => invoke<DebtsView>("debts");
+export const setHelp = (of: HelpFor, help: { memberId: number; amount: number } | null) => invoke<void>("set_help", { of, memberId: help?.memberId ?? null, amount: help?.amount ?? null });
 /** `terms: null` stops treating the account as a credit card. */
 export const setCardTerms = (accountId: number, terms: CardTerms | null) => invoke<void>("set_card_terms", { accountId, terms });
 /** Per account id: last four digits of its debit card, or "hidden". */

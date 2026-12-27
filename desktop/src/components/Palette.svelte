@@ -11,6 +11,7 @@
   import { describe, parse, quickContext, saveDraft } from "../lib/quick";
   import { norm, type QuickContext } from "../lib/quick-parse";
   import { remember, toast } from "../lib/undo.svelte";
+  import { myPart } from "../lib/help";
   import Icon from "./Icon.svelte";
 
   interface Item { icon: string; label: string; hint: string; run: () => unknown }
@@ -55,7 +56,7 @@
       const d = parse(palette.text, ctx);
       const wish = /apartar/.test(q) && d.cents ? wishes.find(w => norm(w.wish.name).split(" ").some(word => word.length > 2 && q.includes(word))) : undefined;
       if (wish && d.cents) {
-        const total = Math.min(wish.wish.price, wish.wish.reserved + d.cents), before = wish.wish.reserved;
+        const total = Math.min(myPart(wish.wish.price - wish.wish.paid, wish.wish.help), wish.wish.reserved + d.cents), before = wish.wish.reserved;
         out.push({ icon: "gift", label: `Apartar ${money(total - before)} para ${wish.wish.name}`, hint: "Deseos", run: async () => {
           try { await api.reserveWish(wish.wish.id, total); remember(`Apartaste ${money(total - before)} para ${wish.wish.name}`, () => api.reserveWish(wish.wish.id, before).then(refresh)); await refresh(); } catch (e) { toast(api.errorText(e)); }
         } });

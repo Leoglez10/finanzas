@@ -1,4 +1,4 @@
-use super::{budget_month, upcoming, Result, ServiceError};
+use super::{budget_month, upcoming, yours, Help, Result, ServiceError};
 use crate::{store::{EntryRow, Store}, Cents, Id, domain::month};
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,12 @@ pub struct Wish {
     #[serde(default)] pub paid: Cents,
     /// Set when the goal was completed (it is then archived as an achievement).
     #[serde(default)] pub achieved_date: Option<NaiveDate>,
+    /// What someone else pays of it. Read-only here: `set_help` changes it.
+    #[serde(default)] pub help: Option<Help>,
+}
+impl Wish {
+    /// What is still unpaid and yours to pay.
+    pub fn due(&self) -> Cents { yours(self.price - self.paid, self.help.as_ref()) }
 }
 /// How to reach a goal with a target date: set aside `monthly` on each of `months_left` monthly dates
 /// (today's day of the month, up to the target). Overdue goals ask for everything now; archived goals have no plan.
@@ -47,7 +53,7 @@ pub fn plan(wish: &Wish, today: NaiveDate) -> Option<WishPlan> {
     use chrono::Datelike;
     if wish.archived { return None; }
     let target = wish.target_date?;
-    let remaining = (wish.price - wish.paid - wish.reserved).max(0);
+    let remaining = (wish.due() - wish.reserved).max(0);
     let overdue = target < today && remaining > 0;
     let months = (target.year() - today.year()) as i64 * 12 + target.month() as i64 - today.month() as i64;
     let months_left = if target < today { 0 } else { months - i64::from(target.day() < today.day()) + 1 };
@@ -164,7 +170,7 @@ pub fn save_wish(store: &mut Store, id: Option<Id>, mut draft: WishDraft) -> Res
         if reserved > draft.price - paid { return Err(invalid("Release reserved funds before reducing the price")); }
         let mut wish = Wish { id: id.unwrap_or(0), name: draft.name.trim().into(), price: draft.price,
             url: draft.url.trim().into(), notes: draft.notes, category_id: draft.category_id, reserved, archived: false,
-            kind: draft.kind, target_date: draft.target_date, paid, achieved_date: None };
+            kind: draft.kind, target_date: draft.target_date, paid, achieved_date: None, help: old.as_ref().and_then(|w| w.help.clone()) };
         wish.id = store.put_wish(&wish)?;
         // A category change releases what was set aside.
         if let Some(old) = &old { if old.reserved != reserved { store.add_wish_contribution(wish.id, local_today(), reserved - old.reserved)?; } }
@@ -177,16 +183,21 @@ pub fn save_wish(store: &mut Store, id: Option<Id>, mut draft: WishDraft) -> Res
 pub fn set_wish_item_paid(store: &mut Store, item: Id, paid: bool, today: NaiveDate) -> Result<Wish> {
     store.transaction(|store| {
         let wish_id = store.set_wish_item_paid(item, paid)?.ok_or(ServiceError::NotFound)?;
-        let mut wish = find(store, wish_id)?;
-        if wish.archived { return Err(invalid("Archived wishes cannot be edited")); }
-        let unpaid = (wish.price - wish.paid).max(0);
-        if wish.reserved > unpaid {
-            set_reserved(store, &mut wish, unpaid, today)?;
-            store.put_wish(&wish)?;
-        }
-        Ok(wish)
+        if find(store, wish_id)?.archived { return Err(invalid("Archived wishes cannot be edited")); }
+        release(store, wish_id, today)
     })
 }
+/// Money set aside beyond what is still yours to pay goes back to the category.
+fn release(store: &Store, id: Id, today: NaiveDate) -> Result<Wish> {
+    let mut wish = find(store, id)?;
+    if wish.reserved > wish.due() {
+        let due = wish.due();
+        set_reserved(store, &mut wish, due, today)?;
+        store.put_wish(&wish)?;
+    }
+    Ok(wish)
+}
+pub(super) fn release_excess(store: &Store, id: Id) -> Result<()> { release(store, id, local_today()).map(|_| ()) }
 
 /// Absolute reserved amount, not a delta. The write lock spans validation and persistence.
 /// Reductions remain possible even if later spending made existing claims underfunded.
@@ -194,7 +205,7 @@ pub fn reserve_wish(store: &mut Store, id: Id, amount: Cents, today: NaiveDate) 
     store.transaction(|store| {
         let mut wish = find(store, id)?;
         if wish.archived { return Err(invalid("Archived wishes cannot reserve funds")); }
-        if amount < 0 || amount > wish.price - wish.paid { return Err(invalid("Reservation must be between zero and the wish price")); }
+        if amount < 0 || amount > wish.due() { return Err(invalid("Reservation must be between zero and the wish price")); }
         if amount > wish.reserved {
             let category = wish.category_id.ok_or_else(|| invalid("Choose an expense category before reserving"))?;
             let budget = budget_month(store, month::month_of(today))?;
@@ -230,8 +241,15 @@ pub fn complete_wish(store: &mut Store, id: Id, account: Id, today: NaiveDate) -
         let note = |part: Option<&str>| match part { Some(p) => format!("{} · {p}", wish.name), None if wish.kind == WishKind::Compra => "Compra de un deseo".into(), None => "Meta cumplida".into() };
         let charges: Vec<(Cents, String, Option<Id>)> = if items.is_empty() { vec![(wish.price, note(None), None)] }
             else { items.iter().filter(|i| !i.paid).map(|i| (i.amount, note(Some(&i.name)), Some(i.id))).collect() };
+        // What someone else pays never left your account.
+        let mut covered = wish.help.as_ref().map_or(0, |h| h.amount);
+        let charges = charges.into_iter().filter_map(|(amount, notes, item)| {
+            let theirs = covered.min(amount);
+            covered -= theirs;
+            (amount > theirs).then_some((amount - theirs, notes, item))
+        });
         // Each movement is tagged with the goal (and its item) so the goal's spending shows it.
-        let entries = charges.into_iter().map(|(amount, notes, item)| {
+        let entries = charges.map(|(amount, notes, item)| {
             let row = super::add_entry(store, super::NewEntry { date: today, amount: -amount, account_id: account,
                 payee: Some(wish.name.clone()), category_id: wish.category_id, notes, cleared: true, ..Default::default() })?;
             store.tag_entry(row.id, Some((id, item)))?;
@@ -274,8 +292,8 @@ fn evaluate(store: &Store, wish: &Wish, today: NaiveDate) -> Result<WishEvaluati
     let other_category_claims = total_reserved(&wishes, |w| w.id != wish.id && w.category_id == wish.category_id)?;
     let category_claims = total_reserved(&wishes, |w| w.category_id == wish.category_id)?;
     let available_for_wish = category_available.map(|a| a.saturating_sub(other_category_claims).max(0));
-    // Paid line items are already spent; only the unpaid part has to fit the budget and the cash.
-    let due = (wish.price - wish.paid).max(0);
+    // Paid line items are already spent and someone else may pay a part; only what is left for you has to fit the budget and the cash.
+    let due = wish.due();
     let budget_shortfall = available_for_wish.map(|a| due.saturating_sub(a).max(0));
     let reservation_deficit = category_available.map_or(0, |a| category_claims.saturating_sub(a.max(0)).max(0));
     let accounts: Vec<_> = store.list_accounts()?.into_iter().filter(|a| !a.closed && !a.off_budget).map(|a| a.id).collect();
@@ -285,10 +303,10 @@ fn evaluate(store: &Store, wish: &Wish, today: NaiveDate) -> Result<WishEvaluati
     let payments = upcoming(store, today, 30)?;
     let mut unknown_payments = false;
     let mut upcoming_outflows = 0i64;
-    for payment in payments.iter().filter(|p| p.amount < 0) {
+    for payment in payments.iter().filter(|p| p.mine < 0) {
         if payment.account_id.is_none() { unknown_payments = true; }
         if payment.account_id.is_some_and(|id| accounts.contains(&id)) {
-            upcoming_outflows = upcoming_outflows.checked_add(payment.amount.checked_neg().ok_or_else(|| invalid("Payment amount is too large"))?)
+            upcoming_outflows = upcoming_outflows.checked_add(payment.mine.checked_neg().ok_or_else(|| invalid("Payment amount is too large"))?)
                 .ok_or_else(|| invalid("Payment total is too large"))?;
         }
     }

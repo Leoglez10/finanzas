@@ -25,6 +25,7 @@ If it is not connected, say so and point to **Ajustes › Agentes IA** in the ap
 | Bought in monthly installments (MSI) | `add_transaction` with the full price, then `save_installment` |
 | Charge of a subscription or scheduled payment | `list_schedules`, then `post_schedule` on it; `save_schedule` if it is new and repeats |
 | A family member paid, or it was for them and they owe it | `list_family`, then `save_family_charge` |
+| Someone else pays a payment, goal or debt of the user, or they split it | `list_family`, then `set_payer` (never only a note) |
 | Refund | `add_transaction`, positive, same payee, category and product |
 | Several purchases at once | `add_transactions` |
 
@@ -57,6 +58,16 @@ they belong to different categories and each price is known; the parts must add 
 - **Amount or date unreadable**: ask, never estimate.
 - **Shipped to someone else**: it may be a family expense. Ask whether they will pay it back before recording it as one.
 - **Bought on the card's cut day**: `get_debts` has `lastCut` and `nextCut`. Mention it may fall in the next statement.
+
+## Who pays
+
+`get_upcoming`, `get_debts`, `list_schedules` and `list_wishes` give the whole amount and `myShare`, what the user pays of it;
+`paidBy` is who pays the rest. Add up, compare with the balance and recommend setting money aside only with `myShare`: when it is
+0, the user pays nothing. "Mi mamá paga el boleto" is `set_payer` without `amount`; "mi mamá pone 1500 de la deuda" has
+`amount: 1500`. If they pay the card directly, record it as a deposit to the card and
+their part goes down by itself. If they give the money to the user, or their part of a goal gets paid, record it and call
+`set_payer` with `remove: true`. Never remove it from a repeated payment that is still split. If a note says that someone else
+pays and `paidBy` is null, offer to save it.
 
 ## Icons and images
 

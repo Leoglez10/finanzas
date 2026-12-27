@@ -19,11 +19,13 @@ import type { CsvFile } from "./api";
 export const importDialog = $state({ open: false, file: null as CsvFile | null });
 export function openImport(file: CsvFile) { Object.assign(importDialog, { open: true, file }); }
 /** `id` 0 creates an account; otherwise it edits that one. `type` skips the type step. */
-export const accountDialog = $state({ open: false, id: 0, type: null as import("./accounts").AccountType | null });
+export const accountDialog = $state({ open: false, id: 0, type: null as import("./accounts").AccountType | null, created: null as ((id: number) => void) | null });
 export function openAccount() { Object.assign(accountDialog, { open: true, id: 0, type: null }); }
 export function openAccountEdit(id: number) { Object.assign(accountDialog, { open: true, id, type: null }); }
 /** New account with the credit-card switch already on. */
 export function openCardAccount() { Object.assign(accountDialog, { open: true, id: 0, type: "credit" }); }
+/** New card from another form: `created` gets it and the app stays where it is. */
+export function openNewCard(created: (id: number) => void) { Object.assign(accountDialog, { open: true, id: 0, type: "credit", created }); }
 export function openTypedAccount(type: import("./accounts").AccountType) { Object.assign(accountDialog, { open: true, id: 0, type }); }
 import type { DebtView, Installment } from "./api";
 export const cardDialog = $state({ open: false, debt: null as DebtView | null, accountId: 0, lastFour: "" });
@@ -49,3 +51,8 @@ import type { WidgetSpec } from "./api";
 /** `id` null makes a new widget. `start` and `end` are the days Resumen shows, for the preview. */
 export const widgetDialog = $state({ open: false, id: null as number | null, spec: null as WidgetSpec | null, start: "", end: "" });
 export function openWidget(id: number | null, spec: WidgetSpec | null, start: string, end: string) { Object.assign(widgetDialog, { open: true, id, spec, start, end }); }
+import type { Help, HelpFor } from "./api";
+/** `total` is what there is to pay, positive; `help` is who pays part of it now. */
+export interface Helped { target: HelpFor; name: string; total: number; help: Help | null }
+export const helpDialog = $state({ open: false, item: null as Helped | null });
+export function openHelp(item: Helped) { Object.assign(helpDialog, { open: true, item }); }

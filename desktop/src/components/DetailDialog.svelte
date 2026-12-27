@@ -29,6 +29,7 @@
 
 <style>
   .detail { width: min(420px, calc(100vw - 32px)); }
+  .dlg-f { flex-wrap: wrap; }
   .image { margin-right: auto; }
   h2 { min-width: 0; overflow-wrap: anywhere; }
   .lead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }

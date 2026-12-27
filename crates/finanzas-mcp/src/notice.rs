@@ -33,7 +33,7 @@ pub fn change(tool: &str, args: &Value, result: &Value, profile: &str) -> Option
     let (_, what, route) = [
         ("subscription", "suscripción", "suscripciones"), ("family", "gasto familiar", "familia"), ("schedule", "pago programado", "proximos"), ("wish", "deseo", "deseos"),
         ("installment", "compra a meses", "tarjetas"), ("card", "tarjeta", "tarjetas"), ("loan", "préstamo", "resumen"), ("investment", "inversión", "resumen"),
-        ("budget", "presupuesto", "presupuesto"), ("category", "categoría", "presupuesto"), ("pocket", "cajita", "apartados"), ("logo", "imagen", "movimientos"),
+        ("payer", "quién lo paga", "proximos"), ("budget", "presupuesto", "presupuesto"), ("category", "categoría", "presupuesto"), ("pocket", "cajita", "apartados"), ("logo", "imagen", "movimientos"),
         ("transaction", "movimiento", "movimientos"), ("account", "cuenta", "resumen"), ("profile", "perfil", "ajustes/perfil"), ("settings", "ajustes", "ajustes/general"),
     ].into_iter().find(|(word, ..)| tool.contains(word)).unwrap_or(("", "tus datos", "resumen"));
     let name = text(args, "name").or_else(|| text(result, "name"));

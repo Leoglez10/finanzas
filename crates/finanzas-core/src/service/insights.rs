@@ -1,6 +1,6 @@
 //! Read-only views over everything: subscriptions, reports, the month's calendar and the CSV export.
 
-use super::Result;
+use super::{help::yours_signed, yours, Help, HelpFor, Result};
 use crate::{domain::schedule, store::{EntryFilter, EntryRow, Store}, Cents, Frequency, Id};
 use chrono::{Datelike, Months, NaiveDate};
 use serde::Serialize;
@@ -17,6 +17,8 @@ pub struct SubscriptionView {
     pub member: Option<String>, pub member_id: Option<Id>, pub mine: bool,
     /// Your part when a family member pays it: per charge and per month.
     pub covered: Cents, pub covered_monthly: Cents,
+    /// Who pays part of one of yours; the monthly and yearly cost already leave it out.
+    pub help: Option<Help>,
 }
 
 pub fn subscriptions(store: &Store) -> Result<Vec<SubscriptionView>> {
@@ -24,6 +26,7 @@ pub fn subscriptions(store: &Store) -> Result<Vec<SubscriptionView>> {
     let members: HashMap<Id, String> = store.family_members()?.into_iter().map(|m| (m.id, m.name)).collect();
     let (family, external) = (store.personal_family_schedule_members()?, store.family_schedule_ids(true)?);
     let covered = store.covered_subscriptions()?;
+    let helps = store.helps()?;
     let mut posted: HashMap<Id, Vec<Cents>> = HashMap::new();
     for (id, amount) in store.posted_amounts()? { posted.entry(id).or_default().push(amount); }
     let mut owner: HashMap<Id, Id> = family;
@@ -38,12 +41,15 @@ pub fn subscriptions(store: &Store) -> Result<Vec<SubscriptionView>> {
         let per_year = |amount: Cents| amount * per_year / Cents::from(rule.interval.max(1));
         let monthly = |amount: Cents| (per_year(amount) as f64 / 12.0).round() as Cents;
         let covered = covered.get(&s.id).copied().unwrap_or(0);
+        // The price is the whole one; the totals count only your part.
+        let help = helps.get(&HelpFor::Schedule(s.id)).cloned();
+        let mine = yours(amount, help.as_ref());
         list.push(SubscriptionView {
-            schedule_id: s.id, name: s.name.clone(), amount, monthly: monthly(amount), yearly: per_year(amount),
+            schedule_id: s.id, name: s.name.clone(), amount, monthly: monthly(mine), yearly: per_year(mine),
             next_date: schedule::effective_next_date(&s), account: s.account_id.and_then(|id| accounts.get(&id).cloned()),
             previous: posted.get(&s.id).and_then(|a| a.iter().copied().find(|p| *p != amount)),
             member: owner.get(&s.id).and_then(|m| members.get(m).cloned()), member_id: owner.get(&s.id).copied(), mine: !external.contains(&s.id),
-            covered, covered_monthly: monthly(covered),
+            covered, covered_monthly: monthly(covered), help,
         });
     }
     list.sort_by(|a, b| b.yearly.cmp(&a.yearly).then_with(|| a.name.cmp(&b.name)));
@@ -212,12 +218,17 @@ pub fn calendar(store: &Store, date: NaiveDate, today: NaiveDate) -> Result<Vec<
         for (schedule_id, _) in store.family_schedule_labels(member.id)? { payers.insert(schedule_id, member.name.clone()); }
     }
     let schedules = store.list_schedules()?;
+    let helps = store.helps()?;
     for s in &schedules {
-        let family = external.contains(&s.id);
+        let help = helps.get(&HelpFor::Schedule(s.id)).filter(|_| s.amount < 0);
+        // All paid by someone else: shown like the rest of what the family pays. In part: only your part.
+        let amount = yours_signed(s.amount, help).abs();
+        let all_theirs = help.filter(|_| amount == 0);
+        let family = external.contains(&s.id) || all_theirs.is_some();
         let (Some(next), Some(rule)) = (schedule::effective_next_date(s), &s.recurrence) else { continue };
         for date in rule.occurrences(next.max(first), last) {
             let kind = if family { "family" } else if s.amount < 0 { "charge" } else { "income" };
-            events.push(CalendarEvent { date, kind, name: s.name.clone(), amount: Some(s.amount.abs()), payer: payers.get(&s.id).filter(|_| family).cloned(), estimated: false });
+            events.push(CalendarEvent { date, kind, name: s.name.clone(), amount: Some(if all_theirs.is_some() { -s.amount } else { amount }), payer: all_theirs.map(|h| h.name.clone()).or_else(|| payers.get(&s.id).filter(|_| family).cloned()), estimated: false });
         }
     }
     for r in all_entries(store)?.into_iter().filter(|r| r.date >= first && r.date <= last) {

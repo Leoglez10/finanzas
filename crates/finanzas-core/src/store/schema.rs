@@ -1,6 +1,6 @@
 use rusqlite::{Connection, Result};
 
-pub(super) const CURRENT_VERSION: i64 = 17;
+pub(super) const CURRENT_VERSION: i64 = 18;
 
 pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -285,6 +285,26 @@ pub(super) fn migrate(conn: &mut Connection) -> Result<()> {
         let tx = conn.transaction()?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS widget (id INTEGER PRIMARY KEY AUTOINCREMENT, spec TEXT NOT NULL);")?;
         tx.pragma_update(None, "user_version", 17)?;
+        tx.commit()?;
+    }
+    if version < 18 {
+        // What a family member pays of something of yours; the rest is your part.
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS help (
+                id INTEGER PRIMARY KEY,
+                member_id INTEGER NOT NULL REFERENCES family_member(id) ON DELETE RESTRICT,
+                amount INTEGER NOT NULL CHECK(amount > 0),
+                schedule_id INTEGER UNIQUE REFERENCES schedule(id) ON DELETE CASCADE,
+                wish_id INTEGER UNIQUE REFERENCES wish(id) ON DELETE CASCADE,
+                account_id INTEGER UNIQUE REFERENCES account(id) ON DELETE CASCADE,
+                -- Last movement when it was agreed: what reaches a debt later uses it up.
+                since_entry INTEGER NOT NULL DEFAULT 0,
+                CHECK((schedule_id IS NOT NULL) + (wish_id IS NOT NULL) + (account_id IS NOT NULL) = 1)
+            );
+            CREATE INDEX IF NOT EXISTS help_member_idx ON help(member_id);"
+        )?;
+        tx.pragma_update(None, "user_version", 18)?;
         tx.commit()?;
     }
     Ok(())

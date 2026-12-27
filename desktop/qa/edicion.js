@@ -17,6 +17,24 @@
     await wait(1200);
     qa = window.__finanzas; qa.capture = true; // right-click menus are recorded instead of shown
 
+    // Cash: one tap spends everything the wallet holds, and only for expenses from it.
+    const wallet = await window.__TAURI_INTERNALS__.invoke('create_account', { name: 'Cartera', offBudget: false, opening: 209000, date: await window.__TAURI_INTERNALS__.invoke('today'), card: null });
+    await wait(2500);
+    const spendAll = () => $$('dialog[open] button').find(b => b.textContent.includes('Me lo gasté todo'));
+    location.hash = `cuenta-${wallet}`; await wait(1200);
+    $$('.topbar .btn').find(b => b.textContent.trim() === 'Gasto').click(); await wait(500);
+    await ok(spendAll, () => 'an expense from the wallet offers to spend it all');
+    spendAll()?.click(); await wait(200);
+    await ok(() => $('dialog[open] input[aria-label="Monto"]').value === '2090.00', () => `it fills in the balance (${$('dialog[open] input[aria-label="Monto"]').value})`);
+    $('dialog[open] input[value="ingreso"]').click(); await wait(200);
+    await ok(() => !spendAll(), () => 'an income does not offer it');
+    $('dialog[open] input[value="gasto"]').click(); await wait(200);
+    $('dialog[open] button[value="save"]').click();
+    await ok(async () => (await window.__TAURI_INTERNALS__.invoke('accounts_overview')).find(a => a.id === wallet).balance === 0, () => 'saving leaves the wallet at zero');
+    await wait(500); $$('.topbar .btn').find(b => b.textContent.trim() === 'Gasto').click(); await wait(500);
+    await ok(() => $('dialog[open]') && !spendAll(), () => 'an empty wallet does not offer it');
+    await close();
+
     // Próximos: name, right-click, card, account link.
     location.hash = 'proximos'; await wait(1200);
     const upcoming = name => $$('.card .row').find(r => r.querySelector('.date') && r.querySelector('.title')?.textContent.trim() === name);
@@ -24,7 +42,7 @@
     await ok(() => $('dialog[open] input[autofocus]')?.value === 'Renta', () => 'Próximos: the pencil opens the schedule');
     await close();
     rightClick(upcoming('Renta'));
-    await ok(() => menu().join('|') === 'Registrar|Saltar esta vez|—|Editar pago programado…|Abrir Cuenta principal', () => `Próximos: right-click menu ${menu().join(' | ')}`);
+    await ok(() => menu().join('|') === 'Registrar|Saltar esta vez|—|Quién lo paga…|Editar pago programado…|Abrir Cuenta principal', () => `Próximos: right-click menu ${menu().join(' | ')}`);
     pick('Editar pago programado…');
     await ok(() => $('dialog[open] input[autofocus]')?.value === 'Renta', () => 'the menu opens the schedule');
     await close();
@@ -66,7 +84,7 @@
     // Deseos: right-click.
     location.hash = 'deseos'; await wait(1200);
     rightClick($('.card.wish'));
-    await ok(() => menu().join('|') === 'Editar…|—|Archivar', () => `Deseos: right-click menu ${menu().join(' | ')}`);
+    await ok(() => menu().join('|') === 'Editar…|Imagen…|Quién lo paga…|—|Archivar', () => `Deseos: right-click menu ${menu().join(' | ')}`);
 
     // ⌘K: "editar renta" lists the schedule first and opens it.
     qa.runCommand('palette'); await wait(400);

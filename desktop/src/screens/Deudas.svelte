@@ -1,11 +1,12 @@
 <script lang="ts">
   import * as api from "../lib/api";
   import { app, go } from "../lib/app.svelte";
-  import { openCard, openDetail, openInstallment } from "../lib/dialogs.svelte";
+  import { openCard, openDetail, openHelp, openInstallment } from "../lib/dialogs.svelte";
   import { showMenu } from "../lib/contextmenu";
   import { inDays, late, longDate, opens } from "../lib/details";
   import { advice, looksLikeCard, missingText, termsLine } from "../lib/debts";
   import { cardLabel } from "../lib/card-number";
+  import { helpText } from "../lib/help";
   import { daysBetween, isoDay, money, parseDay } from "../lib/format";
   import { toast } from "../lib/undo.svelte";
   import { off, viewIs } from "../lib/views.svelte";
@@ -42,6 +43,10 @@
   <div class="group"><h2>{title}</h2><span class="num muted">{money(total)}</span></div>
 {/snippet}
 
+{#snippet payer(d: api.DebtView)}
+  {#if d.debt > 0}<p class="payer">{#if d.help}{helpText(d.help, d.mine)}{" · "}{/if}<button class="link" type="button" aria-label="Quién paga {d.name}" onclick={() => openHelp({ target: { kind: "account", id: d.accountId }, name: d.name, total: d.debt, help: d.help })}>{d.help ? "Cambiar" : "¿Alguien te ayuda a pagarla?"}</button></p>{/if}
+{/snippet}
+
 <Topbar title="Deudas" sub="Todo lo que debes, en un lugar">
   {#snippet actions()}<button class="btn ghost" onclick={() => go("tarjetas")}><Icon name="card" />Ver tarjetas</button><button class="btn primary" onclick={() => openCard()}><Icon name="plus" />Agregar tarjeta</button>{/snippet}
 </Topbar>
@@ -49,7 +54,7 @@
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if view}
   <section class="kpis" hidden={off("totales")}>
-    <Kpi tone="bad" label="Debes en total" cents={view.total} note="{view.debts.length} deuda{view.debts.length === 1 ? '' : 's'}" />
+    <Kpi tone="bad" label="Debes en total" cents={view.total} note="{view.debts.length} deuda{view.debts.length === 1 ? '' : 's'}{view.mine === view.total ? '' : ` · a ti te tocan ${money(view.mine)}`}" />
     {#if withStatement}<Kpi tone="warn" label="Para no pagar intereses" cents={toPay} note="Suma de este corte" />
     {:else}<Kpi tone="warn" label="Para no pagar intereses" value="—" note="Agrega el día de corte de una tarjeta para verlo" />{/if}
     {#if hasPlans}<Kpi label="Mensualidades a meses" cents={view.monthlyInstallments} />
@@ -123,6 +128,7 @@
           <div><span class="muted">Debes</span> <b class="num">{money(d.debt)}</b></div>
           {#if d.terms?.creditLimit}<span class="muted num">de {money(d.terms.creditLimit)} de límite</span>{/if}
         </div>
+        {@render payer(d)}
         {#if d.terms?.creditLimit}
           <div class="bar" role="img" aria-label="Usas {pct}% del límite"><span style="width:{pct}%;--c:{pct > 30 ? 'var(--warn)' : 'var(--brand)'}"></span></div>
           <p class="muted small">{pct}% usado · disponible {money(d.available ?? 0)}</p>
@@ -174,7 +180,7 @@
           <div class="row">
             <AccountBadge account={look(d.accountId)} size={34} />
             <div class="grow"><button class="name" onclick={() => go(`cuenta-${d.accountId}`)}>{d.name}</button>
-              <p class="meta">{card ? "Parece tarjeta de crédito" : "Saldo negativo"}</p></div>
+              <p class="meta">{card ? "Parece tarjeta de crédito" : "Saldo negativo"}</p>{@render payer(d)}</div>
             <b class="num neg">{money(-d.debt)}</b>
             {#if card}<button class="btn sm" onclick={() => openCard(d)}>Configurar tarjeta</button>
             {:else}<button class="btn sm ghost" onclick={() => openCard(d)}>¿Es tarjeta?</button>{/if}
@@ -186,6 +192,7 @@
 {/if}
 
 <style>
+  .payer { margin: 0; font-size: var(--text-md); color: var(--muted); }
   .tips { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   .tips { gap: var(--space-4); }
   .tips li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--space-3); line-height: 1.45; }

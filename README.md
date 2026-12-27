@@ -372,6 +372,15 @@ Update signatures need the repository secrets `TAURI_SIGNING_PRIVATE_KEY` (the k
 `bash scripts/build.sh` makes the same bundles locally. The website in `site/` is published by `pages.yml`
 whenever `site/` changes on `main`.
 
+The macOS 26+ icon ships precompiled as `desktop/src-tauri/icons/Assets.car`, because the Xcode 26.6 on the CI runner
+crashes on it. After editing `icons/Icon.icon`, rebuild it with Xcode 27 or later, from `desktop/src-tauri/icons`:
+
+```bash
+xcrun actool "$PWD/Icon.icon" --compile "$TMPDIR" --app-icon Icon --include-all-app-icons --platform macosx \
+  --target-device mac --minimum-deployment-target 26.0 --output-partial-info-plist "$TMPDIR/icon.plist"
+cp "$TMPDIR/Assets.car" .
+```
+
 ## Feedback Worker
 
 **Ajustes → Fallas y mejoras** sends a bug report or idea to `worker/feedback`, a Cloudflare Worker that opens a GitHub issue labeled `bug` or `enhancement` plus `desde-la-app`. It sends only the typed text, the app version and the OS, and allows 5 reports per minute per IP. Security issues go through [SECURITY.md](SECURITY.md), never this form.

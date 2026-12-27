@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { ACCOUNT_TYPES, accountType } from "../src/lib/accounts.ts";
 import assert from "node:assert/strict";
-import { accountKind, familyCardItems, personalCardItems } from "../src/lib/cards.ts";
+import { accountKind, familyCardItems, personalCardItems, plasticColor } from "../src/lib/cards.ts";
 
 test("family card lists only its own external charges and subscriptions", () => {
   const items = familyCardItems({ id: 1, alias: "Azul" }, {
@@ -51,4 +51,10 @@ test("the edit dialog reads back the type an account was created with", () => {
     const account = { name: "Cuenta", icon: t.icon ?? "star", offBudget: t.offBudget };
     assert.equal(accountType(account, t.id === "credit", undefined), t.id);
   }
+});
+
+test("a card is painted like its bank's, then with the chosen color, then graphite", () => {
+  assert.equal(plasticColor("Nu Leo Credito", "#3B82F6"), "#820AD1");
+  assert.match(plasticColor("Nubes", "#3B82F6"), /#3B82F6/);
+  assert.equal(plasticColor("Tarjeta", null), "var(--plastic)");
 });

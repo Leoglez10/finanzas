@@ -318,6 +318,18 @@
     cash = card.cash;
   }
 
+  function removeCard() {
+    const id = memberId, card = details?.cards.find(c => c.id === editingCardId);
+    if (id === undefined || !card) return;
+    void run(async () => {
+      await api.deleteFamilyCard(id, card.id);
+      if (details) details.cards = details.cards.filter(c => c.id !== card.id);
+      if (method === `external:${card.id}`) method = "";
+      notice = `«${card.alias}» se eliminó.`;
+      await closeEditor();
+    });
+  }
+
   function addItem(event: SubmitEvent) {
     event.preventDefault();
     const id = memberId;
@@ -455,6 +467,7 @@
         {/if}
         <div class="family-actions form-actions">
           {#if editor === "member" && editingMember}<button class="btn ghost" type="button" disabled={busy} onclick={removeMember}><Icon name="trash" /> Eliminar familiar</button>{/if}
+          {#if editor === "card" && editingCardId !== null}<button class="btn ghost" type="button" disabled={busy} onclick={removeCard}><Icon name="trash" /> Eliminar</button>{/if}
           <button class="btn ghost" type="button" disabled={busy} onclick={closeEditor}>Cancelar</button>
           <button class="btn primary" type="submit" disabled={busy}>{editor === "member" ? "Guardar familiar" : editingCardId === null ? "Guardar" : "Guardar cambios"}</button>
         </div>

@@ -5,12 +5,13 @@
   import { app, refresh } from "../lib/app.svelte";
   import { entryDialog } from "../lib/dialogs.svelte";
   import { isoDay, money, parseDay } from "../lib/format";
-  import { markOf, SHOPS, type Shop } from "../lib/marks";
+  import { SHOPS, type Shop } from "../lib/marks";
   import { parseCents } from "../lib/quick-parse";
   import { remember } from "../lib/undo.svelte";
+  import { removeEntry } from "../lib/remove";
+  import BrandPicker from "./BrandPicker.svelte";
   import DatePicker from "./DatePicker.svelte";
   import Icon from "./Icon.svelte";
-  import Merchant from "./Merchant.svelte";
 
   let dialog: HTMLDialogElement;
   let kind = $state<"gasto" | "ingreso" | "transferencia">("gasto");
@@ -120,6 +121,10 @@
       await refresh();
     } catch (err) { error = String(err); } finally { saving = false; }
   }
+  async function remove() {
+    saving = true;
+    try { await removeEntry(entryDialog.row!); dialog.close(); } catch (err) { error = String(err); } finally { saving = false; }
+  }
 </script>
 
 <dialog bind:this={dialog} aria-labelledby="tx-title" onclose={() => entryDialog.open = false}>
@@ -172,11 +177,11 @@
       </div>
       {/if}
       {#if kind === "gasto" || (kind === "ingreso" && (product || shop))}
-        <label class="field"><span>Producto <span class="opt">· opcional</span></span><input class="input" bind:value={product} placeholder="¿Qué compraste?" autocomplete="off" /></label>
-        <fieldset class="shops"><legend>Tienda</legend>
-          <label><input type="radio" bind:group={shop} value={null} /><Merchant mark={markOf({ name: payee })} />Automática</label>
-          {#each Object.entries(SHOPS) as [id, s] (id)}<label><input type="radio" bind:group={shop} value={id} /><Merchant mark={s.mark} />{s.label}</label>{/each}
-        </fieldset>
+        {#if kind === "gasto"}<BrandPicker of="shop" name={payee} onpick={label => { payee = label; void payeeChosen(); }} />{/if}
+        <div class="two">
+          <label class="field"><span>Producto <span class="opt">· opcional</span></span><input class="input" bind:value={product} placeholder="¿Qué compraste?" autocomplete="off" /></label>
+          <label class="field">Dónde lo compraste<select class="input" bind:value={shop}><option value={null}>Según el comercio</option>{#each Object.entries(SHOPS) as [id, s] (id)}<option value={id}>{s.label}</option>{/each}</select></label>
+        </div>
       {/if}
       <datalist id="payee-list">{#each payees as p (p)}<option value={p}></option>{/each}</datalist>
       {#if goals.length && kind !== "transferencia"}
@@ -192,17 +197,8 @@
       {/if}
       <label class="field"><span>Notas <span class="opt">· opcional</span></span><textarea class="input" bind:value={notes} placeholder="Algo para recordar"></textarea></label>
     </div>
-    <div class="dlg-f"><span class="left"><kbd>esc</kbd> para cerrar</span>
+    <div class="dlg-f">{#if entryDialog.row}<button class="btn ghost del" type="button" disabled={saving} onclick={remove}><Icon name="trash" />Eliminar</button>{:else}<span class="left"><kbd>esc</kbd> para cerrar</span>{/if}
       <button class="btn" type="button" onclick={() => dialog.close()}>Cancelar</button>
       <button class="btn primary" value="save" disabled={saving}>{entryDialog.row ? "Guardar" : "Agregar"} {kind}</button></div>
   </form>
 </dialog>
-
-<style>
-  .shops { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2); border: 0; padding: 0; margin: 0; }
-  .shops legend { padding: 0; margin-bottom: 6px; font-size: var(--text-md); font-weight: 600; }
-  .shops label { position: relative; display: flex; align-items: center; gap: var(--space-2); padding: 6px 8px; border: 1.5px solid var(--border); border-radius: var(--r-panel); cursor: pointer; font-size: var(--text-md); }
-  .shops input { position: absolute; opacity: 0; pointer-events: none; }
-  .shops label:has(input:checked) { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, transparent); font-weight: 600; }
-  .shops label:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
-</style>

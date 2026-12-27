@@ -200,12 +200,12 @@
   .pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pick i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .pick input { margin: 0; }
-  .pick:has(:checked) { border-color: var(--brand); background: var(--brand-soft); }
+  .pick:has(:checked) { border-color: var(--ink); background: var(--surface-2); }
   .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2) var(--space-3); }
   .check { display: flex; align-items: center; gap: var(--space-2); font-weight: 500; cursor: pointer; }
   .swatches { flex-wrap: wrap; }
   .swatches label.auto { background: var(--surface-2); border: 1px solid var(--border); }
   .icons { display: flex; flex-wrap: wrap; gap: 4px; }
-  .icons [aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+  .icons [aria-pressed="true"] { border-color: var(--ink); background: var(--surface-2); }
   @media (width < 760px) { .split { grid-template-columns: 1fr; overflow-y: auto; } .form { overflow: visible; } .preview { border-left: 0; border-top: 1px solid var(--border); order: -1; } }
 </style>

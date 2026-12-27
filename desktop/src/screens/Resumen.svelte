@@ -495,10 +495,13 @@
   .body :global(.card-h .link) { flex: none; }
   .body :global(.list), .spend { flex: 1; min-height: 0; overflow-y: auto; align-content: start; scrollbar-width: thin; }
 
-  .body :global(.hero) { justify-content: center; }
+  .body :global(.hero) { justify-content: safe center; }
   .body :global(.hero .money) { font-size: clamp(24px, min(12cqi, 22cqh), 72px); line-height: 1.25; white-space: nowrap; }
   .body .flow { flex: none; }
   .body .legend { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+  /* One row however many figures there are: a second one does not fit in the default height. */
+  @container widget (width >= 540px) { .body .legend { grid: auto / auto-flow auto; justify-content: space-between; gap: 8px; } }
+  @container widget (width >= 540px) and (width < 680px) { .body .legend b { font-size: var(--text-md); } }
   @container widget (height < 150px) { .hero .note, .hero .flow { display: none; } }
   @container widget (height < 210px) { .hero .legend { display: none; } }
   @container widget (width < 560px) and (height < 300px) { .hero .legend { display: none; } }

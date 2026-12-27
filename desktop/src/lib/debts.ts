@@ -61,15 +61,21 @@ export const debtCandidates = (accounts: { name: string; balance: number; closed
   accounts.filter(a => !a.closed && (a.balance < 0 || CARD_NAME.test(a.name)));
 export const looksLikeCard = (name: string) => CARD_NAME.test(name);
 
-export interface Advice { tone: "bad" | "warn" | "ok" | "info"; text: string }
+/** `compare` is the card whose full payment and minimum are worth seeing side by side. */
+export interface Advice { tone: "bad" | "warn" | "ok" | "info"; text: string; compare?: Comparison }
+export interface Comparison { full: number; minimum: number; left: number; interest: number }
+/** Paying it all against paying only the minimum; the two bars share the scale `full + interest`. */
+export function comparison(d: DebtView): Comparison | undefined {
+  const full = d.toAvoidInterest ?? 0;
+  if (d.minimum === null || !d.interestIfMinimum || d.minimum >= full) return undefined;
+  return { full, minimum: d.minimum, left: full - d.minimum, interest: d.interestIfMinimum };
+}
 /** What to do, most urgent first. */
 export function advice(debts: DebtView[]): Advice[] {
   const out: Advice[] = [];
   for (const d of debts.filter(d => d.overdue)) out.push({ tone: "bad", text: `El pago de ${d.name} venció el ${longDate(d.dueDate!)}: paga ${money(d.toAvoidInterest ?? 0)} cuanto antes para frenar intereses y recargos.` });
   for (const d of debts.filter(d => !d.overdue && (d.toAvoidInterest ?? 0) > 0)) {
-    let text = `Paga ${money(d.toAvoidInterest!)} de ${d.name}${d.dueDate ? ` antes del ${longDate(d.dueDate)}` : ""} para no pagar intereses.`;
-    if (d.minimum !== null && d.interestIfMinimum) text += ` Si pagas solo el mínimo (${money(d.minimum)}), te cobrarían unos ${money(d.interestIfMinimum)} de intereses.`;
-    out.push({ tone: "warn", text });
+    out.push({ tone: "warn", text: `Paga ${money(d.toAvoidInterest!)} de ${d.name}${d.dueDate ? ` antes del ${longDate(d.dueDate)}` : ""} para no pagar intereses.`, compare: comparison(d) });
   }
   for (const d of debts.filter(d => (d.utilization ?? 0) > 0.3)) out.push({ tone: "warn", text: `Usas el ${Math.round(d.utilization! * 100)}% del límite de ${d.name}. Mantenerlo abajo del 30% cuida tu historial crediticio.` });
   const rated = debts.filter(d => d.debt > 0 && d.terms?.annualRate != null);

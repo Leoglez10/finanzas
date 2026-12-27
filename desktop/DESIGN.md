@@ -51,6 +51,8 @@ are migrated screen by screen (see `odd/tasks/redesign-no-slop.md`).
 - `text-transform: uppercase` labels with letter-spacing.
 - Sparkle ✨ icons, marketing taglines under the logo.
 - Stat cards with an icon inside a tinted square.
+- Tinted boxes behind a state, a tip or a chosen option (`-soft` fills with text of the same color). The text or its icon
+  carries the color; a segmented control (`.kind`) raises the chosen side.
 - Pills (`border-radius: 99px`) as the default shape for chips and buttons.
 - Decorative shadows, glows and motion. Motion only explains a change
   (open/close, reorder) and stays under 200ms.

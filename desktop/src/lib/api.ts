@@ -100,6 +100,9 @@ export const categoriesGrouped = () => invoke<CategoryGroup[]>("categories_group
 /** Returns the id of the new category. */
 export const createCategory = (groupId: number, name: string) => invoke<number>("create_category", { groupId, name });
 export const createGroup = (name: string) => invoke<void>("change_group", { id: null, name });
+/** Renames and/or hides a category; `null` keeps that field. Its movements stay. */
+export const changeCategory = (id: number, name: string | null, hidden: boolean | null) => invoke<void>("change_category", { id, name, hidden });
+export const renameGroup = (id: number, name: string) => invoke<void>("change_group", { id, name });
 export const budget = (month: number) => invoke<BudgetView>("budget", { month });
 /** Accepts "800", "+100", "-50" or arithmetic like "550*2"; returns the new cents or null when the text is invalid. */
 export const assignBudget = (month: number, categoryId: number, text: string) => invoke<number | null>("assign_budget", { month, categoryId, text });

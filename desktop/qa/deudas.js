@@ -59,7 +59,7 @@
     const today = new Date();
     set(field(d, 'Día de corte'), '1'); set(field(d, 'Día límite de pago'), '28'); set(field(d, 'Tasa anual'), '60'); set(field(d, 'Pago mínimo'), '10');
     d.querySelector('button[value="save"]').click();
-    await ok(() => main().includes('Saldo al corte') && /Este corte ya está cubierto|para no generar intereses/.test(main()), () => `full terms show the statement facts (today ${today.toDateString()})`);
+    await ok(() => main().includes('Saldo al corte') && /Este corte ya está cubierto|Para no generar intereses/.test(main()), () => `full terms show the statement facts (today ${today.toDateString()})`);
     await ok(() => !main().includes('Completar datos'), () => 'the missing-data notice goes away');
 
     [...document.querySelectorAll('#main .plans button')].find(b => b.textContent.includes('Agregar')).click();

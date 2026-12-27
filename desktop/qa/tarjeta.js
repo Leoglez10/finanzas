@@ -36,11 +36,7 @@
     const sw = [...document.querySelectorAll('label.setting')].find(l => l.textContent.includes('Mostrar la página Deudas'))?.querySelector('input');
     if (sw && !sw.checked) { sw.click(); await wait(500); }
     location.hash = 'deudas'; await wait(1200);
-    const line = () => $('.terms .link');
-    await ok(() => line()?.textContent.trim() === 'Tasa 45.5% · Corte día 12 · Pago día 2 · Mínimo 5% · Límite $10,000.00', () => `Deudas shows the card data (${line()?.textContent.trim()})`);
-    line()?.click();
-    await ok(() => dialogTitle() === 'Tarjeta', () => 'clicking the data line opens the dialog');
-    await close();
+    await ok(() => $('.facts')?.textContent.includes('45.5%') && $('.cycle')?.textContent.includes('Corte'), () => `Deudas shows the card data (${$('.facts')?.textContent.trim()})`);
     const datos = $$('.debt-h .btn').find(b => b.textContent.trim() === 'Datos');
     await ok(() => datos, () => 'the pencil is now a "Datos" button');
     datos?.click();

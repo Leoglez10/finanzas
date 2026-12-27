@@ -29,9 +29,10 @@
     say(['Producto', 'Philips OneBlade, 2 cuchillas', 'Tienda', 'Amazon'].every(t => text($('dialog.detail[open]')).includes(t)), `the detail shows it: ${text($('dialog.detail[open]'))}`);
     $$('dialog[open] button').find(b => text(b) === 'Editar').click(); await wait(800);
     const form = () => $$('dialog[open]')[0], product = () => form().querySelector('input[placeholder="¿Qué compraste?"]');
-    say(product()?.value === 'Philips OneBlade, 2 cuchillas' && form().querySelectorAll('.shops input').length === 5, 'the form has the product and the five shops');
+    const shopOf = () => [...form().querySelectorAll('label.field')].find(l => text(l).startsWith('Dónde lo compraste'))?.querySelector('select');
+    say(product()?.value === 'Philips OneBlade, 2 cuchillas' && shopOf()?.options.length === 5 && form().querySelectorAll('.brands button').length > 15, 'the form has the product, the five shops and the known logos');
     set(product(), 'Rasuradora');
-    [...form().querySelectorAll('.shops label')].find(l => text(l) === 'Tienda física').querySelector('input').click(); await wait(200);
+    { const s = shopOf(); s.selectedIndex = [...s.options].findIndex(o => text(o) === 'Tienda física'); s.dispatchEvent(new Event('change', { bubbles: true })); } await wait(200);
     form().querySelector('button[value=save]').click(); await wait(1200);
     let saved = (await invoke('entries', { filter: { search: 'rasuradora' } })).rows;
     say(saved.length === 1 && saved[0].product === 'Rasuradora' && saved[0].shop === 'physical', `saved and found by product: ${JSON.stringify(saved.map(r => [r.product, r.shop]))}`);

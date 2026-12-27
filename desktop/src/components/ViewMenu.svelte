@@ -59,7 +59,7 @@
   .layouts label { position: relative; display: grid; justify-items: center; align-content: start; gap: var(--space-1); padding: var(--space-3) var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--text-sm); font-weight: 550; text-align: center; color: var(--muted); cursor: pointer; }
   .layouts label :global(svg.i) { width: 28px; height: 28px; stroke-width: 1.4; }
   .layouts label:hover { background: var(--surface-2); color: var(--ink); }
-  .layouts label:has(:checked) { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+  .layouts label:has(:checked) { border-color: var(--ink); background: var(--surface-2); }
   .layouts label:has(:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
   .layouts input { position: absolute; opacity: 0; pointer-events: none; }
   .line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-md); }

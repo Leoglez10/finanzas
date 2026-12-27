@@ -156,6 +156,6 @@
   .types { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--space-2); margin: 0; padding: 0; border: 0; }
   .type { font: inherit; color: var(--ink); background: none; display: grid; justify-items: center; align-content: start; gap: 2px; padding: 10px 6px; text-align: center; border: 1px solid var(--border); border-radius: var(--r-panel); cursor: pointer; }
   .type small { color: var(--muted); font-size: var(--text-sm); }
-  .type[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+  .type[aria-pressed="true"] { border-color: var(--ink); background: var(--surface-2); }
   .type:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 </style>

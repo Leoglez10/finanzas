@@ -7,6 +7,8 @@
   import { openPayment, pay, rememberPosted } from "../lib/payments.svelte";
   import { toast } from "../lib/undo.svelte";
   import { off, viewIs } from "../lib/views.svelte";
+  import { showMenu } from "../lib/contextmenu";
+  import { removeSchedule } from "../lib/remove";
   import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
   import Icon from "../components/Icon.svelte";
   import Merchant from "../components/Merchant.svelte";
@@ -17,7 +19,7 @@
   let list = $state<api.Subscription[] | null>(null);
   let views = $state<api.ScheduleView[]>([]);
   let upcoming = $state<api.UpcomingItem[]>([]);
-  let family = $state<{ memberId: number; subscription: api.FamilySubscription; cards: api.FamilyCard[] } | null>(null);
+  let family = $state<{ memberId: number; subscription: api.FamilySubscription; cards: api.FamilyCard[]; removing?: boolean } | null>(null);
   let error = $state("");
   let busy = $state(false);
   $effect(() => {
@@ -47,13 +49,20 @@
     busy = true;
     try { await work(); } catch (e) { toast(String(e)); } finally { busy = false; }
   }
-  const editSchedule = (s: api.Subscription) => { const view = views.find(v => v.schedule.id === s.scheduleId); if (view) openSchedule(view); };
+  const editSchedule = (s: api.Subscription) => { const view = views.find(v => v.schedule.id === s.scheduleId); if (view) openSchedule(view, true); };
   const familyOf = async (s: api.Subscription, memberId: number) => {
     const details = await api.familyDetails(memberId), subscription = details.subscriptions.find(f => f.id === s.scheduleId);
     return subscription ? { memberId, subscription, cards: details.cards } : null;
   };
   const edit = (s: api.Subscription) => run(async () => {
     if (s.memberId === null) editSchedule(s); else family = await familyOf(s, s.memberId);
+  });
+
+  // Yours can be undone; a family one asks first, in its form.
+  const remove = (s: api.Subscription) => run(async () => {
+    if (s.memberId === null) return removeSchedule(s.scheduleId);
+    const found = await familyOf(s, s.memberId);
+    if (found) family = { ...found, removing: true };
   });
 
   // Clicking a row only shows the subscription; editing it is its own button.
@@ -94,12 +103,13 @@
     <ul class="list">
       {#each subs as s (s.scheduleId)}
         {@const n = left(s)}
-        <li class="row" use:opens={() => open(s)}>
+        <li class="row" use:opens={() => open(s)} oncontextmenu={e => showMenu(e, [["Editar…", () => edit(s)], n <= 0 && ["Ya se pagó", () => paid(s)], null, [s.memberId === null ? "Eliminar" : "Eliminar…", () => remove(s)]])}>
           <Merchant mark={markOf({ name: s.name, fallback: "repeat" })} />
           <div class="grow">
             <p class="title"><button type="button" class="edit-name" title="Ver la suscripción" aria-haspopup="dialog">{s.name}</button>
               {#if s.previous !== null && s.amount > s.previous}<span class="chip warn">Subió de {money(s.previous)}</span>{/if}</p>
-            <p class="meta">{detail(s)}{#if byCost}{" · "}{Math.round(s.monthly / Math.max(1, sum(subs, x => x.monthly)) * 100)}% del total{/if}</p>          </div>
+            <p class="meta">{detail(s)}{#if byCost}{" · "}{Math.round(s.monthly / Math.max(1, sum(subs, x => x.monthly)) * 100)}% del total{/if}</p>
+          </div>
           {#if s.nextDate}
             <div class="when">
               {#if n < 0}<span class="chip warn">{late(-n)}</span>{:else}<span class:soon={n <= 7}>{inDays(n)}</span>{/if}
@@ -109,6 +119,7 @@
           {/if}
           <div class="price"><b class="num">{money(s.amount)}</b><p class="meta"><span class="num">{money(s.yearly)}</span> al año</p></div>
           <button type="button" class="btn icon sm ghost" title="Editar" aria-label="Editar {s.name}" onclick={() => edit(s)}><Icon name="edit" /></button>
+          <button type="button" class="btn icon sm ghost" title="Eliminar" aria-label="Eliminar {s.name}" disabled={busy} onclick={() => remove(s)}><Icon name="trash" /></button>
           {#if byCost}<div class="bar cost" aria-hidden="true"><span style="width:{s.monthly / Math.max(1, subs[0].monthly) * 100}%"></span></div>{/if}
         </li>
       {/each}
@@ -117,7 +128,7 @@
 {/snippet}
 
 <Topbar title="Suscripciones" sub="Lo que se cobra una y otra vez">
-  {#snippet actions()}<button class="btn primary" onclick={() => openSchedule()}><Icon name="plus" />Suscripción</button>{/snippet}
+  {#snippet actions()}<button class="btn primary" onclick={() => openSchedule(null, true)}><Icon name="plus" />Suscripción</button>{/snippet}
 </Topbar>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
@@ -135,7 +146,7 @@
 {/if}
 
 {#if family}
-  <FamilySubscriptionDialog subscription={family.subscription} memberId={family.memberId} cards={family.cards} accounts={app.accounts.filter(a => !a.closed)}
+  <FamilySubscriptionDialog removing={family.removing} subscription={family.subscription} memberId={family.memberId} cards={family.cards} accounts={app.accounts.filter(a => !a.closed)}
     onClose={() => family = null} onSaved={deleted => { toast(deleted ? "Suscripción eliminada" : "Suscripción actualizada"); void refresh(); }} />
 {/if}
 

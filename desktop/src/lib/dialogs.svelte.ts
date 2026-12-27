@@ -10,8 +10,9 @@ export function openEntry(kind: EntryKind, row: EntryRow | null = null, draft: E
   Object.assign(entryDialog, { open: true, kind, row, draft });
 }
 
-export const scheduleDialog = $state({ open: false, view: null as ScheduleView | null });
-export function openSchedule(view: ScheduleView | null = null) { Object.assign(scheduleDialog, { open: true, view }); }
+export const scheduleDialog = $state({ open: false, view: null as ScheduleView | null, subscription: false });
+/** `subscription` asks only what a subscription needs and offers the known logos. */
+export function openSchedule(view: ScheduleView | null = null, subscription = false) { Object.assign(scheduleDialog, { open: true, view, subscription }); }
 export const wishDialog = $state({ open: false, wish: null as Wish | null, items: [] as WishItem[] });
 export function openWish(wish: Wish | null = null, items: WishItem[] = []) { Object.assign(wishDialog, { open: true, wish, items }); }
 import type { CsvFile } from "./api";

@@ -11,6 +11,7 @@
   import { entryMark, entryKind, opens, showEntry } from "../lib/details";
   import { rangeOfParams, inRange, type Range } from "../lib/period";
   import { norm, parseCents } from "../lib/quick-parse";
+  import { removeEntry } from "../lib/remove";
   import { remember, toast } from "../lib/undo.svelte";
   import { off, viewIs } from "../lib/views.svelte";
   import Icon from "../components/Icon.svelte";
@@ -102,19 +103,7 @@
     null,
     ["Eliminar", () => remove(r)],
   ];
-  async function remove(row: api.EntryRow) {
-    const before = api.inputOf(row);
-    try {
-      await api.deleteEntry(row.id);
-      // ponytail: undo re-adds the movement with a new id; a link to its scheduled payment is not restored.
-      // A transfer comes back whole, both sides.
-      const restore = row.transferAccountId
-        ? () => api.saveTransfer(null, { from: row.amount < 0 ? row.accountId! : row.transferAccountId!, to: row.amount < 0 ? row.transferAccountId! : row.accountId!, amount: Math.abs(row.amount), date: row.date, notes: row.notes, categoryId: row.transferCategoryId })
-        : () => api.addEntry(before);
-      remember(`Eliminado: ${row.transferAccountId ? "transferencia" : row.payeeName ?? "movimiento"}`, () => restore().then(refresh));
-      await refresh();
-    } catch (e) { toast(String(e)); }
-  }
+  const remove = (row: api.EntryRow) => removeEntry(row).catch(e => toast(String(e)));
   function commitAmount(row: api.EntryRow, text: string, refocus = false) {
     stopEdit(row.id, "amount", refocus);
     const cents = parseCents(text);

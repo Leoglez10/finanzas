@@ -5,7 +5,7 @@
   import { openAccountEdit, openCard, openCardAccount } from "../lib/dialogs.svelte";
   import { accountColor } from "../lib/accounts";
   import { cardLabel, parseLastFour } from "../lib/card-number";
-  import { accountKind, familyCardItems, personalCardItems, type AccountKind } from "../lib/cards";
+  import { accountKind, familyCardItems, personalCardItems, plasticColor, type AccountKind } from "../lib/cards";
   import { duplicateCard, validateFamilyAlias } from "../lib/family";
   import { money } from "../lib/format";
   import { remember, toast } from "../lib/undo.svelte";
@@ -46,11 +46,11 @@
     const debt = app.cards.find(c => c.accountId === account.id) ?? null;
     const kind = accountKind(account, !!debt, app.debit[account.id]);
     return { key: `p:${account.id}`, kind, name: account.name, lastFour: account.lastFour, owner: KINDS[kind],
-      color: accountColor(account.color) ?? "var(--violet)", account, debt, familyCard: null };
+      color: plasticColor(account.name, accountColor(account.color)), account, debt, familyCard: null };
   }));
   let theirs = $derived(family.flatMap(({ member, details }) => details.cards.filter(card => !card.cash).map((card): Tile => ({
     key: `f:${card.id}`, kind: "family", name: card.alias, lastFour: card.lastFour, owner: member.name,
-    color: "var(--brand)", account: null, debt: null, familyCard: card,
+    color: plasticColor(card.alias, null), account: null, debt: null, familyCard: card,
   }))));
   let plastics = $derived([...accounts.filter(a => a.kind === "credit" || a.kind === "credit-pending" || a.kind === "debit"), ...theirs]);
   let wallets = $derived(accounts.filter(a => a.kind === "wallet"));
@@ -186,7 +186,8 @@
       {#each plastics as item (item.key)}
         <li>
           <button class="plastic" type="button" style="--c:{item.color}" aria-pressed={item.key === card.key} onclick={() => selected = item.key}>
-            <span class="top"><b>{item.name}</b>{#if item.account}<AccountBadge account={item.account} size={28} />{:else}<Icon name="card" />{/if}</span>
+            <span class="top"><b>{item.name}</b>{#if item.account?.image}<AccountBadge account={item.account} size={28} />{/if}</span>
+            <svg class="emv" viewBox="0 0 34 26" aria-hidden="true"><rect width="34" height="26" rx="4" /><path d="M0 9h11v8H0M34 9H23v8h11M11 0v26M23 0v26" /></svg>
             <span class="num digits">•••• {item.lastFour ?? "····"}</span>
             <span class="owner">{item.owner}</span>
           </button>
@@ -295,28 +296,36 @@
 
 <style>
   .deck { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--space-3); }
-  .plastic { width: 100%; aspect-ratio: 1.75; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-2); padding: 16px; text-align: left; font: inherit; cursor: pointer;
-    color: var(--ink); border: 1px solid var(--border); border-radius: var(--r-panel); background: linear-gradient(135deg, color-mix(in srgb, var(--c) 26%, var(--surface)), var(--surface) 75%); }
-  .leather { position: relative; width: 100%; aspect-ratio: 1.75; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-2); padding: 20px; text-align: left; font: inherit; cursor: pointer;
-    color: var(--ink); border: 1px solid var(--border); border-radius: 8px 22px 22px 8px; background: color-mix(in srgb, var(--c) 30%, var(--surface)); }
-  /* Stitching, and the clasp of a folded wallet. */
-  .leather::before { content: ""; position: absolute; inset: 7px; border: 1.5px dashed color-mix(in srgb, var(--c) 60%, transparent); border-radius: 4px 16px 16px 4px; pointer-events: none; }
-  .leather::after { content: ""; position: absolute; right: -1px; top: 50%; translate: 0 -50%; width: 26px; height: 34px; border-radius: 12px 0 0 12px; background: radial-gradient(circle at 45% 50%, var(--surface) 0 5px, var(--c) 6px); }
-  .plastic[aria-pressed="true"], .leather[aria-pressed="true"] { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+  /* Real proportions (ISO 7810) and one flat color, like the plastic itself. */
+  .plastic, .leather { position: relative; width: 100%; aspect-ratio: 1.586; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-4); text-align: left; font: inherit; cursor: pointer;
+    color: var(--plastic-ink); border: 0; border-radius: var(--r-panel); background: var(--c); }
+  .emv { width: 34px; height: 26px; margin-top: var(--space-2); fill: var(--plastic-chip); }
+  .emv path { fill: none; stroke: rgb(0 0 0 / .45); }
+  .digits, .cash { margin-top: auto; }
+  /* The strap that closes a wallet. */
+  .leather::after { content: ""; position: absolute; right: 0; top: 50%; translate: 0 -50%; width: 30px; height: 30px; border-radius: var(--r-control) 0 0 var(--r-control); background: rgb(0 0 0 / .28); }
+  .plastic[aria-pressed="true"], .leather[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--ink); }
   .plastic:focus-visible, .leather:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-  /* Lista and Lado a lado: each card is one line, so many fit without scrolling. */
-  :global(:is([data-view="lista"], [data-view="lado"])) .deck { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
-  :global(:is([data-view="lista"], [data-view="lado"])) :is(.plastic, .leather) { aspect-ratio: auto; flex-flow: row wrap; align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-3); border-radius: var(--r-control); }
-  :global(:is([data-view="lista"], [data-view="lado"])) .leather:is(::before, ::after) { content: none; }
-  :global(:is([data-view="lista"], [data-view="lado"])) .top { flex: 1 1 200px; flex-direction: row-reverse; justify-content: flex-end; align-items: center; }
-  :global(:is([data-view="lista"], [data-view="lado"])) :is(.digits, .cash) { font-size: var(--text-md); }
+  /* Lista and Lado a lado: each card is one plain row with a small plastic in front, so many fit without scrolling. */
+  :global(:is([data-view="lista"], [data-view="lado"])) .deck { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  :global(:is([data-view="lista"], [data-view="lado"])) :is(.plastic, .leather) { aspect-ratio: auto; display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 0; align-items: center; padding: var(--space-2); border-radius: var(--r-control); background: none; color: var(--ink); }
+  :global(:is([data-view="lista"], [data-view="lado"])) :is(.plastic, .leather)::before { content: ""; grid-row: 1 / 3; width: 54px; height: 34px; border-radius: 4px; background: var(--c); }
+  :global(:is([data-view="lista"], [data-view="lado"])) .leather::after { content: none; }
+  :global(:is([data-view="lista"], [data-view="lado"])) .emv { position: absolute; left: 14px; top: 50%; width: 11px; height: 8px; margin: -4px 0 0; }
+  :global(:is([data-view="lista"], [data-view="lado"])) .top { grid-column: 2; grid-row: 1; }
+  :global(:is([data-view="lista"], [data-view="lado"])) .top :global(:is(.badge, svg)) { display: none; }
+  :global(:is([data-view="lista"], [data-view="lado"])) .top b { font-size: var(--text-md); }
+  :global(:is([data-view="lista"], [data-view="lado"])) .owner { grid-column: 2; grid-row: 2; color: var(--muted); }
+  :global(:is([data-view="lista"], [data-view="lado"])) :is(.digits, .cash) { grid-column: 3; grid-row: 1 / 3; margin: 0; font-size: var(--text-md); }
+  :global(:is([data-view="lista"], [data-view="lado"])) :is(.plastic, .leather)[aria-pressed="true"] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--ink); }
   .cash { font-size: var(--text-xl); }
   .hint { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; }
   .group { font-size: var(--text-md); color: var(--muted); margin: 0 4px -8px; }
   .hidden-list { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .top { display: flex; justify-content: space-between; gap: var(--space-2); overflow-wrap: anywhere; }
+  .top b { font-size: var(--text-lg); font-weight: 600; }
   .digits { font-size: var(--text-lg); }
-  .owner { color: var(--muted); font-size: var(--text-md); }
+  .owner { color: var(--plastic-muted); font-size: var(--text-md); }
   .detail-h { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
   .detail-h h2 { margin-right: auto; overflow-wrap: anywhere; }
   .rows { padding: 0; list-style: none; }

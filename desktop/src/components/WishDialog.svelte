@@ -149,7 +149,7 @@
   .kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .kinds button { display: grid; justify-items: center; gap: 6px; padding: 12px 6px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface-2); cursor: pointer; font-size: var(--text-md); font-weight: 550; color: var(--muted); }
   .kinds button:hover { color: inherit; }
-  .kinds button[aria-checked="true"] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+  .kinds button[aria-checked="true"] { border-color: var(--ink); background: var(--surface-2); }
   .kinds :global(.i) { width: 22px; height: 22px; }
   .item-row { display: grid; grid-template-columns: 1fr 140px auto; gap: 8px; margin-bottom: 6px; }
   .item-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

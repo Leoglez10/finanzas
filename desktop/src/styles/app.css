@@ -18,6 +18,7 @@
   --violet-soft: light-dark(#EEEAFE, #26214A);
   --c-vivienda: #3B82F6; --c-alimentacion: #F43F5E; --c-transporte: #10B981;
   --c-ocio: #F59E0B; --c-servicios: #8B5CF6; --c-salud: #06B6D4; --c-sueldo: #0B8F63;
+  --plastic: #2A2F36; --plastic-ink: #FFFFFF; --plastic-muted: rgb(255 255 255 / .72); --plastic-chip: #D2B26A; /* a bank card, the same in light and dark */
   --font: "Funnel Sans", system-ui, sans-serif;
   /* Redesign scale (see desktop/DESIGN.md). New and touched code uses only these. */
   --r-control: 6px; --r-panel: 10px;
@@ -131,7 +132,7 @@ button.avatar:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 30%, tra
 .nav:hover { background: color-mix(in srgb, var(--brand) 8%, transparent); }
 .nav[aria-current="page"] { background: var(--surface); color: var(--brand); font-weight: 600; }
 .nav .bal { margin-left: auto; font-size: var(--text-md); color: var(--muted); white-space: nowrap; }
-.nav .count { margin-left: auto; font-size: var(--text-sm); font-weight: 700; padding: 1px 7px; border-radius: var(--r-control); background: var(--expense-soft); color: var(--expense); }
+.nav .count { margin-left: auto; font-size: var(--text-sm); font-weight: 700; font-family: var(--font-mono); color: var(--expense); }
 .nav.add { color: var(--brand); }
 .spacer { flex: 1; }
 .update { display: grid; gap: 8px; padding: 12px; margin: 8px 0; border-radius: var(--r-panel); background: var(--surface); border: 1px solid var(--border); font-size: var(--text-md); }
@@ -177,11 +178,13 @@ textarea.input { padding: 10px 12px; min-height: 72px; resize: vertical; }
 .chip svg.i { width: 14px; height: 14px; }
 button.chip { cursor: pointer; }
 .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c, var(--muted)); }
-.chip.ok { background: var(--income-soft); color: var(--income); }
-.chip.warn { background: var(--warn-soft); color: var(--warn); }
-.chip.bad { background: var(--expense-soft); color: var(--expense); }
-.chip.violet { background: var(--violet-soft); color: var(--violet); }
-.chip.brand { background: var(--brand-soft); color: var(--brand); }
+.chip.ok { background: none; color: var(--income); }
+.chip.warn { background: none; color: var(--warn); }
+.chip.bad { background: none; color: var(--expense); }
+.chip.violet { background: none; color: var(--violet); }
+/* A state is said by its text color alone: no tinted box behind it. */
+.chip:is(.ok, .warn, .bad, .violet) { padding-inline: 0; }
+.chip.brand { color: var(--ink); }
 
 /* Cards */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); padding: var(--space-4); min-width: 0; }
@@ -258,7 +261,7 @@ button.chip { cursor: pointer; }
 .row .meta { font-size: var(--text-sm); color: var(--muted); }
 .date { width: 46px; height: 50px; border-radius: var(--r-panel); display: grid; place-items: center; align-content: center; background: var(--surface-2); flex: none; line-height: 1.05; }
 .date b { font-size: var(--text-lg); } .date small { font-size: var(--text-sm); color: var(--muted); }
-.date.over { background: var(--expense-soft); color: var(--expense); } .date.over small { color: inherit; }
+.date.over { color: var(--expense); } .date.over small { color: inherit; }
 /* No tinted square behind the icon: color belongs to real logos and to the category dot. */
 .merchant { width: 28px; height: 28px; border-radius: var(--r-control); display: grid; place-items: center; color: var(--c, var(--muted)); flex: none; }
 .merchant svg.i { width: 20px; height: 20px; }
@@ -290,6 +293,8 @@ tr.tx:hover .row-actions, tr.tx:focus-within .row-actions { opacity: 1; }
 .budget-row.head { border: 0; font-size: var(--text-sm); font-weight: 650; color: var(--muted); padding-block: 0 8px; }
 .budget-row .name { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .budget-row .name i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.budget-row .name .btn { margin-block: -6px; opacity: 0; }
+.budget-row:is(:hover, :focus-within) .name .btn { opacity: 1; }
 .budget-row .input { min-height: 34px; text-align: right; }
 .budget-row.group { margin-top: var(--space-3); padding-block: var(--space-2); border: 0; border-radius: var(--r-control); background: var(--surface-2); font-weight: 700; }
 .budget-row.group .num { font-size: var(--text-md); color: var(--muted); font-weight: 600; }
@@ -344,12 +349,16 @@ dialog form { display: contents; }
 .dlg-b { padding: var(--space-4); display: grid; gap: var(--space-4); overflow-y: auto; }
 .dlg-f { display: flex; gap: var(--space-2); justify-content: flex-end; align-items: center; padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 var(--r-panel) var(--r-panel); }
 .dlg-f .left { margin-right: auto; font-size: var(--text-sm); color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.dlg-f .del { margin-right: auto; color: var(--expense); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.kind { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border: 0; padding: 0; margin: 0; }
-.kind label { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border-radius: var(--r-panel); border: 1.5px solid var(--border); cursor: pointer; font-weight: 600; color: var(--muted); }
+/* A segmented control: the chosen side is raised, and only its arrow has the color of the money. */
+.kind { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; min-width: 0; border: 1px solid var(--border); border-radius: var(--r-control); padding: 3px; margin: 0; background: var(--canvas); }
+.kind label { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 32px; border-radius: 4px; cursor: pointer; font-weight: 550; color: var(--muted); }
+.kind label:hover { color: var(--ink); }
 .kind input { position: absolute; opacity: 0; pointer-events: none; }
-.kind label:has(input[value="gasto"]:checked) { border-color: var(--expense); background: var(--expense-soft); color: var(--expense); }
-.kind label:has(input[value="ingreso"]:checked) { border-color: var(--income); background: var(--income-soft); color: var(--income); }
+.kind label:has(input:checked) { background: var(--surface); box-shadow: 0 0 0 1px var(--border); color: var(--ink); font-weight: 600; }
+.kind label:has(input[value="gasto"]:checked) svg { color: var(--expense); }
+.kind label:has(input[value="ingreso"]:checked) svg { color: var(--income); }
 .kind label:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
 .amount { display: flex; align-items: baseline; justify-content: center; gap: 4px; padding: 14px; border-radius: var(--r-panel); background: var(--surface-2); border: 1px solid var(--border); }
 .amount:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); }

@@ -1,4 +1,5 @@
 // What each card on the Tarjetas screen is and what it was charged with. Pure, so it is tested without the app.
+import { norm } from "./quick-parse.ts";
 
 export type AccountKind = "credit" | "credit-pending" | "debit" | "wallet" | "hidden" | "other";
 
@@ -31,4 +32,17 @@ export function personalCardItems<S extends { schedule: { accountId: number | nu
     subscriptions: schedules.filter(s => s.schedule.accountId === accountId && !s.schedule.completed),
     charges: entries.filter(e => e.amount < 0),
   };
+}
+
+// The color of each bank's real card, dark enough for white text. The first match wins.
+const BANKS: [RegExp, string][] = [
+  [/\bnu(bank)?\b/, "#820AD1"], [/\b(bbva|bancomer)\b/, "#004481"], [/\bsantander\b/, "#CC0000"], [/\bbanorte\b/, "#C8102E"],
+  [/\bhsbc\b/, "#2B2B2B"], [/\b(citi)?banamex\b/, "#04538A"], [/\bscotiabank\b/, "#C20E1A"], [/\binbursa\b/, "#003A70"],
+  [/\bazteca\b/, "#00693C"], [/\b(amex|american express)\b/, "#016FD0"], [/\bmercado ?pago\b/, "#006FA8"], [/\brappi\w*\b/, "#C7350F"],
+  [/\bhey\b/, "#1A1A1A"], [/\bbanregio\b/, "#B84A00"], [/\bklar\b/, "#1F1F1F"], [/\buala\b/, "#2F4BD8"], [/\bstori\b/, "#00705A"],
+];
+/** What the plastic is painted with: its bank's color, else the one chosen for the account (darkened), else graphite. */
+export function plasticColor(name: string, chosen: string | null): string {
+  const bank = BANKS.find(([re]) => re.test(norm(name)))?.[1];
+  return bank ?? (chosen ? `color-mix(in oklab, ${chosen} 62%, black)` : "var(--plastic)");
 }

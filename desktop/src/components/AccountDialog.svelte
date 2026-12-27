@@ -80,7 +80,9 @@
     const style = type.icon ?? icon;
     if (style || color) await api.setAccountStyle(id, style, color);
     if (lastFour) await api.setDebitCard(id, lastFour);
-    dialog.close(); await refresh(); go(`cuenta-${id}`);
+    const { created } = accountDialog;
+    dialog.close(); await refresh();
+    if (created) created(id); else go(`cuenta-${id}`);
     toast(`Cuenta creada${cents ? ` con ${money(cents)}` : ""}`);
   }
 
@@ -108,7 +110,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="account-title" onclose={() => accountDialog.open = false}>
+<dialog bind:this={dialog} aria-labelledby="account-title" onclose={() => { accountDialog.open = false; accountDialog.created = null; }}>
   <form method="dialog" novalidate onsubmit={submit}>
     <div class="dlg-h"><div><h2 id="account-title">{editing ? "Editar cuenta" : choosing ? "¿Qué quieres agregar?" : `Nueva cuenta · ${type.label}`}</h2>
         <p>{choosing ? "Cada tipo pide sus propios datos." : type.hint}</p></div>

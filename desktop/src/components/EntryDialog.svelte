@@ -1,5 +1,6 @@
 <script lang="ts">
   import { cardLabel } from "../lib/card-number";
+  import { accountKind } from "../lib/cards";
   import { untrack } from "svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
@@ -50,6 +51,13 @@
     api.wishes(true).then(w => goals = w).catch(() => goals = []);
     if (!dialog.open) dialog.showModal();
   }
+
+  // Cash runs out: one tap fills in everything the wallet holds. An edited expense gives its own amount back first.
+  let cashLeft = $derived.by(() => {
+    const a = app.accounts.find(a => a.id === accountId), row = entryDialog.row;
+    if (kind !== "gasto" || !a || accountKind(a, app.cards.some(c => c.accountId === a.id), app.debit[a.id]) !== "wallet") return 0;
+    return a.balance - (row?.accountId === accountId ? row.amount : 0);
+  });
 
   // Only the day is stored, so a purchase made on the cut day after the cut cannot be told apart:
   // remind to check the statement and offer to move it to the next day.
@@ -146,6 +154,7 @@
         <!-- svelte-ignore a11y_autofocus (inside a modal <dialog> autofocus picks the first field, as intended) -->
         <label class="amount"><span>$</span><input bind:value={amount} inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Monto" aria-describedby="amount-hint" aria-invalid={!!error || undefined} autofocus /></label>
         <p class="hint" id="amount-hint">Coma para miles, punto para centavos: 1,250.50</p>
+        {#if cashLeft > 0}<p class="hint" style="margin-top:8px"><button class="btn sm" type="button" onclick={() => { amount = (cashLeft / 100).toFixed(2); error = ""; }}>Me lo gasté todo · <span class="num">{money(cashLeft)}</span></button></p>{/if}
         {#if error}<p class="err" role="alert" style="text-align:center">{error}</p>{/if}
       </div>
       {#if kind === "transferencia"}

@@ -34,3 +34,12 @@ export function runningTotal(log: { date: string; amount: number }[]): { date: s
   }
   return points;
 }
+
+/** The site a link goes to, without `www.`; null when it is not a web address. */
+export function siteOf(url: string): string | null {
+  try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, "") : null; } catch { return null; }
+}
+/** A note cut into plain text and web addresses, so the addresses can be opened. Closing punctuation stays in the text. */
+export function noteParts(note: string): { text: string; url?: string }[] {
+  return note.split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]])/).filter(Boolean).map(text => siteOf(text) && !/\s/.test(text) ? { text: siteOf(text)!, url: text } : { text });
+}

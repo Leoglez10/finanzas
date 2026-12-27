@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { cardLabel } from "../lib/card-number";
   import { untrack } from "svelte";
   import * as api from "../lib/api";
   import { app, refresh } from "../lib/app.svelte";
@@ -11,6 +10,7 @@
   import BrandPicker from "./BrandPicker.svelte";
   import DatePicker from "./DatePicker.svelte";
   import Icon from "./Icon.svelte";
+  import PaymentMethod from "./PaymentMethod.svelte";
 
   let dialog: HTMLDialogElement;
   let kind = $state<"gasto" | "ingreso">("gasto");
@@ -84,7 +84,8 @@
         <!-- svelte-ignore a11y_autofocus (inside a modal <dialog> autofocus picks the first field, as intended) -->
         <label class="field">Nombre<input class="input" bind:value={name} placeholder={example} autofocus /></label>
         <label class="field">Monto<input class="input num" bind:value={amount} inputmode="decimal" placeholder="1,250.50" aria-describedby="schedule-hint" /><small id="schedule-hint">Coma para miles, punto para centavos</small></label>
-        <label class="field">Cuenta<select class="input" bind:value={accountId}><option value={null}>Todavía no sé</option>{#each app.accounts.filter(a => !a.closed) as a (a.id)}<option value={a.id}>{cardLabel(a.name, a.lastFour)}</option>{/each}</select></label>
+        <PaymentMethod label="Cuenta" empty="Todavía no sé" accounts={app.accounts.filter(a => !a.closed)}
+          bind:value={() => accountId === null ? "" : `personal:${accountId}`, v => accountId = v ? Number(v.split(":")[1]) : null} />
         <label class="field">Categoría
           <select class="input" bind:value={categoryId}>
             <option value={null}>Sin categoría</option>

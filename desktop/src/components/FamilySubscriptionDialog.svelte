@@ -2,12 +2,13 @@
   import { onMount, untrack } from "svelte";
   import * as api from "../lib/api";
   import { emptySplit, familyPayment, familyPaymentKey, parseSplit, splitForm } from "../lib/family";
-  import { cardLabel } from "../lib/card-number";
   import { parseCents } from "../lib/quick-parse";
   import FamilySplit from "./FamilySplit.svelte";
   import Icon from "./Icon.svelte";
+  import PaymentMethod from "./PaymentMethod.svelte";
 
-  let { subscription, memberId, accounts, cards, removing = false, onClose, onSaved }: {
+  let { subscription, memberId, accounts, cards, removing = false, onClose, onSaved, oncard }: {
+    oncard?: () => void;
     /** Opens it already asking to confirm the deletion. */
     removing?: boolean;
     subscription: api.FamilySubscription;
@@ -99,11 +100,7 @@
           {#each Object.entries(frequencyLabels) as [value, label]}<option value={value}>{label}</option>{/each}
         </select></label>
         <label class="field">Inicio del ciclo<input class="input" type="date" bind:value={start} disabled={busy} required /></label>
-        <label class="field">Método de pago<select class="input" bind:value={paymentValue} disabled={busy} required>
-          <option value="">Selecciona un método</option>
-          {#if accounts.length}<optgroup label="Cuentas personales">{#each accounts as account}<option value={`personal:${account.id}`}>{cardLabel(account.name, account.lastFour)}</option>{/each}</optgroup>{/if}
-          {#if cards.length}<optgroup label="Tarjetas y efectivo del familiar">{#each cards as card}<option value={`external:${card.id}`}>{cardLabel(card.alias, card.lastFour)}</option>{/each}</optgroup>{/if}
-        </select></label>
+        <PaymentMethod bind:value={paymentValue} {accounts} {cards} {memberId} disabled={busy} {oncard} />
       </div>
       {#if external}<FamilySplit bind:form={split} payerId={memberId} {amount} disabled={busy} />{/if}
       <label class="auto"><input type="checkbox" bind:checked={autoPost} disabled={busy || !subscription.active} /> Registrar cobros automáticamente</label>

@@ -21,3 +21,5 @@ export function paidWith(item: Pick<UpcomingItem, "date">, form: { amount: strin
   if (!form.date) throw new Error("Elige la fecha");
   return { occurrence: item.date, amount, date: form.date, accountId: source.kind === "personal" ? source.accountId : null, cardId: source.kind === "external" ? source.cardId : null };
 }
+/** Whether the money's origin has to be asked: it is not known, or someone else pays it all. */
+export const asksSource = (u: { accountId: number | null; amount: number; mine: number }) => u.accountId === null || (u.amount < 0 && u.mine === 0);

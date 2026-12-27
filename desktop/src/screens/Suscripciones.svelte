@@ -10,6 +10,7 @@
   import { showMenu } from "../lib/contextmenu";
   import { removeSchedule } from "../lib/remove";
   import FamilySubscriptionDialog from "../components/FamilySubscriptionDialog.svelte";
+  import { asksSource } from "../lib/payments";
   import Icon from "../components/Icon.svelte";
   import Merchant from "../components/Merchant.svelte";
   import { markOf } from "../lib/marks";
@@ -92,8 +93,7 @@
     if (s.memberId !== null) { rememberPosted(await api.postFamilySubscription(s.memberId, s.scheduleId)); return refresh(); }
     const item = upcoming.find(u => u.scheduleId === s.scheduleId && u.date === s.nextDate);
     if (!item) throw new Error("Ese pago ya cambió. Inténtalo de nuevo.");
-    // Not decided yet where it is paid from: ask.
-    if (item.accountId === null) openPayment(item); else await pay(item, { occurrence: item.date });
+    if (asksSource(item)) openPayment(item); else await pay(item, { occurrence: item.date });
   });
 </script>
 
@@ -146,7 +146,7 @@
 {/if}
 
 {#if family}
-  <FamilySubscriptionDialog removing={family.removing} subscription={family.subscription} memberId={family.memberId} cards={family.cards} accounts={app.accounts.filter(a => !a.closed)}
+  <FamilySubscriptionDialog removing={family.removing} subscription={family.subscription} memberId={family.memberId} cards={family.cards} oncard={() => void refresh()} accounts={app.accounts.filter(a => !a.closed)}
     onClose={() => family = null} onSaved={deleted => { toast(deleted ? "Suscripción eliminada" : "Suscripción actualizada"); void refresh(); }} />
 {/if}
 

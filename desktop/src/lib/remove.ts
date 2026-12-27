@@ -4,8 +4,13 @@ import { refresh } from "./app.svelte";
 import { remember } from "./undo.svelte";
 
 export async function removeSchedule(id: number) {
+  const help = (await api.schedules()).find(v => v.schedule.id === id)?.help;
   const before = await api.deleteSchedule(id);
-  remember(`Eliminaste “${before.name}”`, () => api.restoreSchedule(before).then(refresh));
+  remember(`Eliminaste “${before.name}”`, async () => {
+    const back = await api.restoreSchedule(before);
+    if (help) await api.setHelp({ kind: "schedule", id: back }, help);
+    await refresh();
+  });
   await refresh();
 }
 

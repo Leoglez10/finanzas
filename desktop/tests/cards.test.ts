@@ -16,11 +16,13 @@ test("family card lists only its own external charges and subscriptions", () => 
   assert.deepEqual(items.charges.map(c => c.name), ["Cine"]);
 });
 
-test("personal card lists its active schedules and outflows", () => {
-  const schedule = (name: string, accountId: number, completed: boolean) => ({ schedule: { name, accountId, completed } });
-  const items = personalCardItems(5,
-    [schedule("Spotify", 5, false), schedule("Old", 5, true), schedule("Rent", 6, false)],
-    [{ id: 1, amount: -100 }, { id: 2, amount: 500 }]);
+test("personal card lists the payments that repeat on it and its outflows", () => {
+  const monthly = { start: "2026-01-05", endDate: null };
+  const schedule = (name: string, amount = -100, more = {}) => ({ schedule: { name, amount, accountId: 5, completed: false, recurrence: monthly, ...more } });
+  const items = personalCardItems(5, [
+    schedule("Spotify"), schedule("Nómina", 320000), schedule("Old", -100, { completed: true }), schedule("Rent", -100, { accountId: 6 }),
+    schedule("Once", -100, { recurrence: { start: "2026-01-05", endDate: "2026-01-05" } }), schedule("No rule", -100, { recurrence: null }),
+  ], [{ id: 1, amount: -100 }, { id: 2, amount: 500 }]);
   assert.deepEqual(items.subscriptions.map(s => s.schedule.name), ["Spotify"]);
   assert.deepEqual(items.charges.map(c => c.id), [1]);
 });

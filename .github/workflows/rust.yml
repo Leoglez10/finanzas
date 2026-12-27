@@ -14,7 +14,8 @@ jobs:
       - run: echo "FINANZAS_DB=$RUNNER_TEMP/finanzas-ci.db" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
       # The desktop crate needs WebKit and a built frontend; it has its own job below.
-      - run: cargo test --workspace --exclude finanzas-desktop
+      - uses: taiki-e/install-action@nextest
+      - run: cargo nextest run --workspace --exclude finanzas-desktop
       - run: cargo clippy --workspace --exclude finanzas-desktop --all-targets -- -D warnings
 
   desktop:

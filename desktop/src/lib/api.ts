@@ -45,7 +45,7 @@ export interface FamilyCard { lastFour?: string | null; id: number; memberId: nu
 export interface FamilyShare { memberId: number | null; amount: number }
 export interface FamilySplit { categoryId: number | null; shares: FamilyShare[] }
 export interface FamilyCovered { name: string; payer: string; amount: number; total: number; date: string | null; subscription: boolean }
-export interface FamilyCharge { id: number; memberId: number; entryId: number | null; date: string; amount: number; name: string; paymentLabel: string; reimbursedDate: string | null; categoryId: number | null; shares: FamilyShare[] }
+export interface FamilyCharge { id: number; memberId: number; entryId: number | null; date: string; amount: number; name: string; product: string; paymentLabel: string; reimbursedDate: string | null; categoryId: number | null; shares: FamilyShare[] }
 export interface FamilySubscription { id: number; name: string; amount: number; paymentLabel: string; frequency: Frequency | null; nextDate: string | null; autoPost: boolean; start: string | null; accountId: number | null; cardId: number | null; active: boolean; categoryId: number | null; shares: FamilyShare[] }
 export interface FamilyDetails { cards: FamilyCard[]; charges: FamilyCharge[]; subscriptions: FamilySubscription[]; covered: FamilyCovered[] }
 export interface FamilyDraft { name: string; amount: number; payment: import("./family").FamilyPayment; split?: FamilySplit }

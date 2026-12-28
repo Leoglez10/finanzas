@@ -91,9 +91,11 @@
 
     // Family: a charge paid back.
     const member = await inv('add_family_member', { name: 'QA Mamá' });
-    await inv('add_family_charge', { memberId: member.id, draft: { date: day, name: 'QA Súper', amount: 30000, payment: { kind: 'personal', accountId: bank } } });
+    const charge = await inv('add_family_charge', { memberId: member.id, draft: { date: day, name: 'QA Súper', amount: 30000, payment: { kind: 'personal', accountId: bank } } });
+    await inv('update_entry', { id: charge.entryId, entry: { date: day, amount: -30000, accountId: bank, payee: 'QA Súper', categoryId: null, notes: '', product: 'QA Playera', shop: null } });
     await open(`familia?familiar=${member.id}`);
     await ok(() => main().includes('Te debe') && main().includes('$300.00'), 'Familia says what is owed');
+    await ok(() => $('#main .family-row').textContent.includes('QA Playera'), 'and what was bought');
     button('Me lo pagó').click(); await wait(400);
     button('Me lo pagó', '#main .editor').click();
     await ok(async () => (await inv('family_details', { memberId: member.id })).charges[0].reimbursedDate !== null, '"Me lo pagó" marks the charge');

@@ -53,6 +53,8 @@ pub struct FamilyCharge {
     pub date: NaiveDate,
     pub amount: Cents,
     pub name: String,
+    /// What was bought, when your own account paid.
+    pub product: String,
     pub payment_label: String,
     /// When the family member paid this back.
     pub reimbursed_date: Option<NaiveDate>,
@@ -66,8 +68,8 @@ pub struct FamilyCharge {
 const CHARGES: &str =
     "SELECT f.id, f.member_id, f.entry_id, COALESCE(e.date, f.external_date),
             COALESCE(-e.amount, f.external_amount), COALESCE(p.name, f.external_name, NULLIF(e.notes, ''), 'Gasto'),
-            COALESCE(a.name, c.alias, 'Sin cuenta'), f.reimbursed_date, f.category_id
-     FROM family_charge f LEFT JOIN entry e ON e.id = f.entry_id
+            COALESCE(a.name, c.alias, 'Sin cuenta'), f.reimbursed_date, f.category_id, COALESCE(q.product, '')
+     FROM family_charge f LEFT JOIN entry e ON e.id = f.entry_id LEFT JOIN entry_purchase q ON q.entry_id = e.id
      LEFT JOIN account a ON a.id = e.account_id LEFT JOIN payee p ON p.id = e.payee_id
      LEFT JOIN family_card c ON c.id = f.card_id";
 
@@ -75,7 +77,7 @@ fn charge_row(r: &rusqlite::Row<'_>) -> Result<FamilyCharge> {
     Ok(FamilyCharge {
         id: r.get(0)?, member_id: r.get(1)?, entry_id: r.get(2)?,
         date: records::date(r, 3)?.ok_or(rusqlite::Error::InvalidQuery)?, amount: r.get(4)?, name: r.get(5)?, payment_label: r.get(6)?,
-        reimbursed_date: records::date(r, 7)?, category_id: r.get(8)?, shares: Vec::new(),
+        reimbursed_date: records::date(r, 7)?, category_id: r.get(8)?, product: r.get(9)?, shares: Vec::new(),
     })
 }
 

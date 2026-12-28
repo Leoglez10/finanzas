@@ -26,8 +26,8 @@ pub(super) fn specs() -> Vec<ToolSpec> {
         spec("save_family_card", "Add a family member's own card, or their cash with cash=true, or edit one when id is supplied (omitting lastFour clears it).",
             json!({"cash":{"type":"boolean","description":"New entry is their cash, not a card (default false); it has no digits and cannot change later"},"memberId":text("FamilyMember id"),"id":text("FamilyCard id"),"alias":text("Name of the card; never the full number"),"lastFour":text("Last four digits")}), &["memberId","alias"], false, false),
         spec("delete_family_card", "Delete a family card with no charges or subscriptions.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCard id")}), &["memberId","id"], false, true),
-        spec("save_family_charge", "Record a family member's expense, paid with your own account (accountId, creates the movement) or their card (cardId). With id, edits date, name and amount; how it was paid cannot change. When their card or cash pays, shares and categoryId say whose it is; omitted in an edit, the current ones stay.",
-            json!({"shares":shares_schema(),"categoryId":{"type":["string","null"],"description":"Category of your part"},"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"name":text("Concept"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"accountId":text("Your account"),"cardId":text("Their card")}),
+        spec("save_family_charge", "Record a family member's expense, paid with your own account (accountId, creates the movement and they owe it to you) or their card (cardId). With accountId fill it like add_transaction: name is the store, and product, shop, categoryId and notes describe the purchase. With id, edits only what is given besides name and amount; how it was paid cannot change. When their card or cash pays, shares and categoryId say whose it is; omitted in an edit, the current ones stay.",
+            json!({"shares":shares_schema(),"categoryId":{"type":["string","null"],"description":"With accountId, category of the movement; with cardId, category of your part"},"memberId":text("FamilyMember id"),"id":text("FamilyCharge id"),"name":text("With accountId, the store as in payee (H&M), never the product; with cardId, the concept"),"product":text("What was bought (Playera). Only with accountId"),"shop":{"type":["string","null"],"enum":["amazon","mercadolibre","online","physical",null],"description":"Where it was bought. Only with accountId"},"notes":text("Only with accountId"),"amount":{"type":"number","exclusiveMinimum":0},"date":date,"accountId":text("Your account"),"cardId":text("Their card")}),
             &["memberId","name","amount"], false, false),
         spec("delete_family_charge", "Delete a family expense together with the movements it recorded.", json!({"memberId":text("FamilyMember id"),"id":text("FamilyCharge id")}), &["memberId","id"], false, true),
         spec("set_family_reimbursed", "Mark that a family member paid an expense back (with accountId, also records the money coming in). paid=false undoes it.",
@@ -167,8 +167,19 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
             let amount = a.cents("amount")?;
             let date = a.optional_date("date")?;
             let editing = a.id("id", "FamilyCharge")?;
-            let split = split(a, || Ok(store.family_charges(member).map_err(err)?.into_iter().find(|c| Some(c.id) == editing)
-                .map(|c| service::Split { category_id: c.category_id, shares: c.shares })))?;
+            let current = store.family_charges(member).map_err(err)?.into_iter().find(|c| Some(c.id) == editing);
+            let own = current.as_ref().map_or(a.0.get("accountId").is_some(), |c| c.entry_id.is_some());
+            let mut split = split(a, || Ok(current.map(|c| service::Split { category_id: c.category_id, shares: c.shares })))?;
+            // Everything is checked before the charge is saved.
+            let bought = if own {
+                if let Some(s) = &mut split { s.category_id = None; }
+                service::EntryChanges {
+                    category_id: a.0.get("categoryId").map(|_| category(a, store)).transpose()?, product: a.optional_string("product")?.map(str::to_owned),
+                    shop: a.0.get("shop").map(|_| shop(a)).transpose()?, notes: a.optional_string("notes")?.map(str::to_owned), ..Default::default()
+                }
+            } else if ["product", "shop", "notes"].iter().any(|k| a.0.get(k).is_some()) {
+                return Err(ToolError("product, shop and notes describe the movement of your own account (accountId); with cardId, say it in name".into()));
+            } else { service::EntryChanges::default() };
             let charge = match editing {
                 Some(n) => {
                     // Without a date the charge keeps its own.
@@ -184,6 +195,8 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
                     service::add_family_charge(store, member, service::FamilyChargeDraft { split, date: date.unwrap_or(today), name, amount, payment }).map_err(missing("accountId"))?
                 }
             };
+            if let Some(entry) = charge.entry_id { service::update_entry(store, entry, bought).map_err(err)?; }
+            let charge = store.family_charges(member).map_err(err)?.into_iter().find(|c| c.id == charge.id).unwrap_or(charge);
             charge_json(&charge)
         }
         "delete_family_charge" => {
@@ -277,7 +290,7 @@ pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) ->
 }
 
 pub(super) fn charge_json(c: &finanzas_core::store::FamilyCharge) -> Value {
-    json!({"id":id("FamilyCharge",c.id),"date":c.date.to_string(),"name":c.name,"amount":dec(c.amount),"paidWith":c.payment_label,
+    json!({"id":id("FamilyCharge",c.id),"date":c.date.to_string(),"name":c.name,"product":c.product,"transactionId":oid("LedgerEntry",c.entry_id),"amount":dec(c.amount),"paidWith":c.payment_label,
         "ownMoney":c.entry_id.is_some(),"reimbursedDate":c.reimbursed_date.map(|d| d.to_string()),
         "categoryId":oid("Category",c.category_id),"shares":shares_json(&c.shares)})
 }

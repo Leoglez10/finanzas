@@ -56,6 +56,8 @@ Everything stays on your computer: no account, cloud or telemetry.
   list has a + on each group to add a new one on the spot.
 - **Presupuesto** — monthly envelope budget: type an amount, `+100` / `-50` to add or subtract, or math such as `550*2`;
   copy last month's amounts; each category shows its progress and whether it is on track, close or over.
+  The top says what is really free after categories, debts and payments due, and **Sugerencias** proposes the month with the
+  reason for each amount, counting only your part: change or leave out any of them and apply the rest at once.
 - **Próximos pagos** — overdue, this week and later payments with projected balances; register or skip each one,
   and schedule one-off or recurring payments that can register themselves. For the rest, the app asks "did you pay it?"
   when you open it and once a day as a system notification, until you say yes; without an account yet, it asks where
@@ -255,7 +257,8 @@ Every tool accepts an optional `perfil` (default `personal`, or the name of a pr
 | `list_accounts` | List accounts and balances |
 | `get_transactions` | Query transactions by date, account, category or text; each one carries its product and shop |
 | `list_categories` | List category groups and categories |
-| `get_budget_month` | Get a monthly envelope budget |
+| `get_budget_month` | Get a monthly envelope budget: real money, what is left to assign and each category, with what was bought by card |
+| `suggest_budget` | Propose the current month from debts, payments due, who pays them and usual spending; says what is really free. Changes nothing |
 | `spending_by_category` | Summarize outflows by category |
 | `add_transaction` | Add a transaction; a purchase takes `product` and `shop` (`amazon`, `mercadolibre`, `online`, `physical`) |
 | `update_transaction` | Update a transaction, including its account, category (null clears it), product and shop |

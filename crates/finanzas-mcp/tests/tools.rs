@@ -175,7 +175,7 @@ fn bounded_integer_reports_its_range() {
 #[test]
 fn every_spec_has_an_object_schema() {
     let specs = specs();
-    assert_eq!(specs.iter().map(|s| s.name).collect::<Vec<_>>(), ["list_accounts","get_transactions","list_categories","get_budget_month","spending_by_category","add_transaction","update_transaction","delete_transaction","set_budget_amount","list_schedules","skip_schedule","list_wishes","save_wish","reserve_wish","archive_wish","evaluate_wish","get_upcoming","get_debts","set_card_terms","save_installment","delete_installment","create_account","set_account_style","create_category","update_category","save_category_group","save_schedule","post_schedule","delete_schedule","set_wish_item_paid","complete_wish","tag_transaction","get_overview","add_transactions","list_family","save_family_subscription","delete_family_subscription","set_payer","list_profiles","save_transfer","update_account","delete_account","save_loan","save_investment_value","get_assets","save_family_member","delete_family_member","save_family_card","delete_family_card","save_family_charge","delete_family_charge","set_family_reimbursed","get_subscriptions","get_report","get_calendar","restore_wish","restore_schedule","post_family_subscription","stop_family_subscription","get_debit_cards","set_debit_card","list_logos","set_logo","export_csv","create_pocket","get_settings","update_settings","create_profile","switch_profile","rename_profile","delete_profile","get_dashboard","save_widget","delete_widget","arrange_dashboard"]);
+    assert_eq!(specs.iter().map(|s| s.name).collect::<Vec<_>>(), ["list_accounts","get_transactions","list_categories","get_budget_month","suggest_budget","spending_by_category","add_transaction","update_transaction","delete_transaction","set_budget_amount","list_schedules","skip_schedule","list_wishes","save_wish","reserve_wish","archive_wish","evaluate_wish","get_upcoming","get_debts","set_card_terms","save_installment","delete_installment","create_account","set_account_style","create_category","update_category","save_category_group","save_schedule","post_schedule","delete_schedule","set_wish_item_paid","complete_wish","tag_transaction","get_overview","add_transactions","list_family","save_family_subscription","delete_family_subscription","set_payer","list_profiles","save_transfer","update_account","delete_account","save_loan","save_investment_value","get_assets","save_family_member","delete_family_member","save_family_card","delete_family_card","save_family_charge","delete_family_charge","set_family_reimbursed","get_subscriptions","get_report","get_calendar","restore_wish","restore_schedule","post_family_subscription","stop_family_subscription","get_debit_cards","set_debit_card","list_logos","set_logo","export_csv","create_pocket","get_settings","update_settings","create_profile","switch_profile","rename_profile","delete_profile","get_dashboard","save_widget","delete_widget","arrange_dashboard"]);
     assert!(specs.iter().all(|s| s.input_schema["type"] == "object"));
 }
 #[test]
@@ -565,4 +565,17 @@ fn family_subscriptions_are_listed_saved_and_deleted() {
     }
     assert_eq!(s.call("delete_family_subscription", json!({"memberId":member_id,"id":saved["id"]}))["deleted"]["name"], "Max");
     assert_eq!(s.call("list_family", json!({}))[0]["subscriptions"], json!([]));
+}
+#[test]
+fn suggest_budget_proposes_without_saving_and_its_amounts_can_be_assigned() {
+    let mut s=Seed::new();
+    s.store.insert_entry(&Entry { id:0,date:day(10,14),amount:-30000,notes:String::new(),cleared:true,account_id:Some(s.bank),category_id:Some(s.food),payee_id:None,schedule_id:None }).unwrap();
+    let before=s.call("get_budget_month",json!({"month":"2026-10"}));
+    assert_eq!(before["cash"].as_f64().unwrap(), before["toBudget"].as_f64().unwrap()+before["groups"].as_array().unwrap().iter().flat_map(|g| g["categories"].as_array().unwrap()).map(|c| c["available"].as_f64().unwrap()).sum::<f64>());
+    let r=s.call("suggest_budget",json!({}));
+    assert_eq!(r["month"],"2026-10");
+    assert!(!r["categories"].as_array().unwrap().is_empty(), "{r}");
+    assert_eq!(s.call("get_budget_month",json!({"month":"2026-10"})), before);
+    for c in r["categories"].as_array().unwrap() { let set=s.call("set_budget_amount",json!({"month":"2026-10","categoryId":c["categoryId"],"amount":c["assign"]})); assert_eq!(set["budgeted"],c["assign"]); }
+    assert_eq!(s.call("suggest_budget",json!({}))["categories"], json!([]));
 }

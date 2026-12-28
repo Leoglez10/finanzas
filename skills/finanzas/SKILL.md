@@ -1,6 +1,6 @@
 ---
 name: finanzas
-description: "Record and review the user's money in the Finanzas app through its MCP tools. Trigger: gasté, compré, pagué, me pagaron, me depositaron, transferí, compra en Amazon o Mercado Libre, a meses, suscripción, cuánto me queda, presupuesto, créame un widget, pon en el resumen, or a screenshot or receipt of an order, purchase or bank charge."
+description: "Record and review the user's money in the Finanzas app through its MCP tools. Trigger: gasté, compré, pagué, me pagaron, me depositaron, transferí, compra en Amazon o Mercado Libre, a meses, suscripción, cuánto me queda, cuánto puedo gastar, me alcanza, presupuesto, arma mi mes, cuánto pago de la tarjeta, créame un widget, pon en el resumen, or a screenshot or receipt of an order, purchase or bank charge."
 ---
 
 # Finanzas
@@ -21,7 +21,7 @@ If it is not connected, say so and point to **Ajustes › Agentes IA** in the ap
 |---|---|
 | Bought or paid something | `add_transaction`, negative amount |
 | Money came in | `add_transaction`, positive amount |
-| Moved money between own accounts, paid a credit card, saved | `save_transfer`, never two transactions |
+| Moved money between own accounts, paid a credit card, saved | `save_transfer`, never two transactions. For a card, send `categoryId` = `payDebtsWith` of `suggest_budget` |
 | Bought in monthly installments (MSI) | `add_transaction` with the full price, then `save_installment` |
 | Charge of a subscription or scheduled payment | `list_schedules`, then `post_schedule` on it; `save_schedule` if it is new and repeats |
 | A family member paid, or it was for them and they owe it | `list_family`, then `save_family_charge` (see *Bought for someone else*) |
@@ -89,6 +89,31 @@ If the price of each item is not known, ask or say which ones you estimated.
 their part goes down by itself. If they give the money to the user, or their part of a goal gets paid, record it and call
 `set_payer` with `remove: true`. Never remove it from a repeated payment that is still split. If a note says that someone else
 pays and `paidBy` is null, offer to save it.
+
+## Budget: what is free and what to set aside
+
+`suggest_budget` works out the current month from debts, payments due, who pays each one and what the user usually spends. Use its
+numbers; do not add them up yourself.
+
+| The user says | What to do |
+|---|---|
+| ¿Cuánto puedo gastar? ¿Me alcanza para…? | Answer with `free`: what is left after categories, debts and payments due. Never the balance of the accounts, nor `toBudget` |
+| ¿Cuánto pago de la tarjeta? | The `debt` part is what avoids interest, with its date; `extra` is the rest of their part, charged in the next cut |
+| Arma mi presupuesto, organiza mi mes | Show each category with its amount and why, and `free`. After a yes, one `set_budget_amount` per category with `amount` = `assign` |
+| Apártame para… | `get_budget_month`, then `set_budget_amount` with what it has assigned plus the new amount: it replaces, it does not add |
+
+- `short` above zero: the money does not reach. Say how much is missing and what comes first (overspent, payments due, interest).
+- `paidByOthers` and `owedToUser` are not the user's money: mention them, never add them. What someone owes counts once it arrives.
+- `unplaced`: a debt with no category needs one (`create_category`, "Deudas"); a payment needs its `categoryId` (`save_schedule`).
+- `historyMonths` 0: there is no whole month recorded yet, so usual spending is not in the suggestion. Say it, do not guess it.
+- `onCard` in `get_budget_month` was bought with a card off the budget. It counts when the card is paid: do not add it to `spent`
+  when saying what is left. **Pay the card with `categoryId` = `payDebtsWith`**; without it the same money is taken twice, once from
+  the category and once from what is free.
+- `free` changes with anything not recorded. If an income, a payment or a statement is missing, record it first.
+
+Example, "¿cuánto puedo gastar?" with `free: 4374`, a card `debt` of 196.18 and an `extra` of 1565.50: "Libres de verdad tienes
+,374. Ya descontados .18 de Nu, que van antes del 5 de enero, y ## Icons and images
+,565.50 del siguiente corte. ¿Los aparto?"
 
 ## Icons and images
 

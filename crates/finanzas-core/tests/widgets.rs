@@ -261,3 +261,20 @@ fn a_debt_someone_helps_with_shows_your_part_and_the_whole_against_the_limit() {
     assert_eq!((mine.value, mine.goal, mine.rows[0].detail.as_deref()), (4_300, None, Some("Mamá paga $15.00 de $58.00")));
     assert_eq!(s.read(json!({"source": "debts", "accounts": [card], "component": "progress"})).value, 5_800);
 }
+
+#[test]
+fn a_donut_of_one_card_splits_its_limit() {
+    let mut s = seed();
+    let terms = CardTerms { credit_limit: Some(20_000), ..Default::default() };
+    let card = create_account(&mut s.db, "Nu", true, Some(-5_800), day(12, 1), Some(terms)).unwrap().id;
+    let donut = json!({"source": "debts", "component": "donut", "accounts": [card], "limit": 1});
+    assert_eq!(rows(&s.read(donut.clone())), [("Debes", 5_800), ("Disponible", 14_200)]);
+    let mom = s.db.add_family_member("Mamá").unwrap().id;
+    set_help(&mut s.db, HelpFor::Account(card), Some((mom, Some(1_500)))).unwrap();
+    let shared = s.read(donut);
+    assert_eq!((rows(&shared), shared.value, shared.goal), (vec![("Tú", 4_300), ("Mamá", 1_500), ("Disponible", 14_200)], 4_300, Some(20_000)));
+    // Several debts are compared with each other, as before.
+    create_account(&mut s.db, "Otra", true, Some(-200), day(12, 1), None).unwrap();
+    let all = s.read(json!({"source": "debts", "component": "donut", "includeOffBudget": true}));
+    assert_eq!(rows(&all), [("Nu", 4_300), ("Otra", 200)]);
+}

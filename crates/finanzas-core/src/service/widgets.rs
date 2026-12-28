@@ -235,6 +235,8 @@ impl<'a> Reader<'a> {
             _ => self.snapshot(spec)?,
         };
         data.goal = spec.goal.or(data.goal);
+        // The parts of one debt keep their order and are never cut.
+        if spec.source == WidgetSource::Debts && data.rows.first().is_some_and(|r| r.key == "mine") { data.total_rows = data.rows.len(); return Ok(data); }
         sort(&mut data.rows, spec);
         data.total_rows = data.rows.len();
         let limit = spec.limit.map_or(MAX_POINTS, |n| n as usize);
@@ -409,7 +411,18 @@ impl<'a> Reader<'a> {
             WidgetSource::Debts => {
                 // The credit line is taken up by the whole debt; anywhere else what counts is what you pay.
                 let whole = spec.component == WidgetComponent::Progress;
-                data.rows = super::debts(store, self.today)?.debts.into_iter().filter(|d| named(&d.name) && in_account(Some(d.account_id)))
+                let debts: Vec<_> = super::debts(store, self.today)?.debts.into_iter().filter(|d| named(&d.name) && in_account(Some(d.account_id))).collect();
+                // On its own, a debt has nothing to be compared with: its donut is the credit line, by who pays it.
+                if let (WidgetComponent::Donut, [d]) = (spec.component, debts.as_slice()) {
+                    let limit = d.terms.as_ref().and_then(|t| t.credit_limit);
+                    let row = |key: &str, label: &str, value| WidgetRow { key: key.into(), label: label.into(), value, date: d.due_date, account_id: Some(d.account_id), ..Default::default() };
+                    data.rows.push(row("mine", if d.help.is_some() { "Tú" } else { "Debes" }, d.mine));
+                    if let Some(h) = &d.help { data.rows.push(row("help", &h.name, h.amount)); }
+                    if let Some(limit) = limit { data.rows.push(row("free", "Disponible", (limit - d.debt).max(0))); }
+                    (data.value, data.goal) = (d.mine, limit.filter(|l| *l > 0));
+                    return Ok(data);
+                }
+                data.rows = debts.into_iter()
                     .map(|d| WidgetRow { key: d.account_id.to_string(), label: d.name, value: if whole { d.debt } else { d.mine },
                         target: d.terms.and_then(|t| t.credit_limit).filter(|_| whole || d.help.is_none()),
                         detail: d.help.map(|h| format!("{} paga {} de {}", h.name, crate::domain::money::format(h.amount), crate::domain::money::format(d.debt))),

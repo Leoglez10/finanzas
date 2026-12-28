@@ -25,7 +25,10 @@
   let subtitle = $derived(data ? [periodText(spec, data), comparison(data)].filter(Boolean).join(" · ") : "");
   let route = $derived(data && routeOf(spec, data));
   let top = $derived(Math.max(1, ...rows.map(r => Math.abs(r.value)), timeline && spec.goal || 0));
-  const colorOf = (r: WidgetRow, i: number) => spec.color === "auto" && (spec.group === "category" || spec.source === "budget") ? categoryColor(r.categoryId) : shade(spec.color, i);
+  // The donut of a single debt is its credit line: your part, whoever helps, and what is left.
+  let credit = $derived(spec.source === "debts" && rows[0]?.key === "mine");
+  let owed = $derived(rows.reduce((s, r) => s + (r.key === "free" ? 0 : r.value), 0));
+  const colorOf = (r: WidgetRow, i: number) => credit && r.key !== "mine" ? `color-mix(in srgb, ${r.key === "free" ? "var(--ink) 20%" : `${tokenOf(spec.color === "auto" ? "brand" : spec.color)} 52%`}, var(--surface))` : spec.color === "auto" && (spec.group === "category" || spec.source === "budget") ? categoryColor(r.categoryId) : shade(spec.color, i);
   const barColor = (r: WidgetRow) => signed && spec.color === "auto" ? (r.value < 0 ? "var(--expense)" : "var(--income)") : spec.group === "category" && spec.color === "auto" ? categoryColor(r.categoryId) : tokenOf(spec.color);
   let whole = $derived(rows.reduce((s, r) => s + Math.abs(r.value), 0) || 1);
   // What a limit left out is part of the whole too.
@@ -130,11 +133,12 @@
         {:else}<p class="muted">Hace falta más de un punto para dibujar la línea.</p>{/if}
       {:else if spec.component === "donut"}
         <div class="spend">
-          <div class="donut" style="background:conic-gradient({stops})" role="img" aria-label={spec.title}><div>{#if spec.showTotal}<span><b class="num">{total}</b><small>{periodText(spec, data)}</small></span>{/if}</div></div>
+          <div class="donut" style="background:conic-gradient({stops})" role="img" aria-label={spec.title}><div>{#if spec.showTotal}<span><b class="num">{total}</b><small>{credit ? rows.some(r => r.key === "help") ? "debes tú" : "debes" : periodText(spec, data)}</small></span>{/if}</div></div>
           <div class="cats">
             {#each slices as s (s.row?.key ?? "otros")}
               <button class="cat" type="button" style="--c:{s.color}" onclick={() => open(s.row)}><i></i><span>{s.name}</span><span class="muted num">{#if spec.showShare}{(s.value / base * 100).toFixed(0)}%{/if}</span><b class="num">{amountOf(cells, s.value)}</b></button>
             {/each}
+            {#if credit && data.goal}<p class="credit">Límite {amountOf(spec, data.goal)} · {(owed / data.goal * 100).toFixed(0)}% usado{rows[0].date ? ` · vence ${+dayNumber(parseDay(rows[0].date))} ${dayMonth(parseDay(rows[0].date))}` : ""}</p>{/if}
           </div>
         </div>
       {:else if spec.component === "table"}
@@ -172,6 +176,7 @@
   .card-h h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mark { color: var(--c); }
   .soft { background: color-mix(in srgb, var(--c) 10%, var(--surface)); border-color: color-mix(in srgb, var(--c) 24%, var(--border)); }
+  .soft .donut > div { background: color-mix(in srgb, var(--c) 10%, var(--surface)); }
   /* A full color: everything inside becomes shades of white on it, whatever the theme. */
   .solid { --surface: light-dark(color-mix(in srgb, var(--c) 62%, black), color-mix(in srgb, var(--c) 42%, black)); --surface-2: color-mix(in srgb, white 16%, transparent); --border: color-mix(in srgb, white 20%, transparent); --ink: white; --muted: color-mix(in srgb, white 78%, transparent);
     --brand: white; --brand-soft: color-mix(in srgb, white 16%, transparent); --income: white; --expense: white; --warn: white; --line: white; --bar: white; border-color: transparent; color: var(--ink); }
@@ -223,6 +228,7 @@
   .line { flex: 1; min-height: 60px; container-type: size; --plot-height: calc(100cqh - 24px); }
   .own:not(.solid) .line { --line: var(--c); }
   .spend { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; justify-content: center; }
+  .credit { margin: 0; padding: 2px 8px; font-size: var(--text-sm); color: var(--muted); }
 
   @container widget (width < 400px) and (height < 400px) { .spend .donut { display: none; } }
   @container widget (height < 150px) { .own { padding-block: 10px; } .own .card-h { margin-bottom: 2px; } .figure :global(.money), .one .money { font-size: clamp(15px, min(12.5cqi, 24cqh), 32px); } .note, .aimed .when { display: none; } }

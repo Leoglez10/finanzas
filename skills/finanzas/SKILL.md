@@ -126,7 +126,7 @@ you choose data and look; there is no HTML. Call `list_categories` or `list_acco
 | The movements themselves | `component: list`, with `text`, `shop`, `min` or `max` |
 | Which weekday costs more | `group: weekday`, `measure: average`, `component: columns` |
 | What is coming | `source: upcoming`, `days: 15`, `component: list` |
-| How much is owed on one card | `source: debts`, `accounts: [the card]`, `component: figure`: the user's part, and who pays the rest. `progress` shows how full the card is |
+| How much is owed on one card | `source: debts`, `accounts: [the card]`, `component: figure`: the user's part, and who pays the rest. With the limit, `component: donut`, `showShare: true`, `width: 3`, `height: 2`: the user, who helps and what is available |
 | Goals, budget or debts | `source: wishes`, `budget` or `debts`, `component: progress` |
 | A reminder in writing | `source: note`, `component: text`, `note` |
 

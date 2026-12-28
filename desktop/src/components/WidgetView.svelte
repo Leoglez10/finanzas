@@ -77,6 +77,7 @@
       {#snippet number()}
         {#if spec.measure !== "count" && spec.decimals && spec.kind !== "net"}<Money cents={data.value} />{:else}<p class="money">{total}</p>{/if}
         {#if spec.showTotal && subtitle}<p class="sub when">{subtitle}</p>{/if}
+        {#if spec.source === "debts" && rows.length === 1 && rows[0].detail}<p class="sub">{rows[0].detail}</p>{/if}
         {#if data.goal}{@const s = standing(spec, data.value, data.goal)}<p class="sub" style="color:{s.color}">{s.text}</p>{/if}
       {/snippet}
       {#if route}<button class="figure" class:aimed={!!data.goal} type="button" title="Ver de dónde sale" onclick={() => open()}>{@render number()}</button>{:else}<div class="figure" class:aimed={!!data.goal}>{@render number()}</div>{/if}
@@ -97,7 +98,7 @@
             <div class="row goal">
               <div class="pair-of"><button class="edit-name" type="button" onclick={() => open(r)}>{r.label}</button><span class="muted num">{amountOf(spec, Math.max(0, r.value))}{r.target ? ` de ${amountOf(spec, r.target)}` : ""}</span></div>
               {#if s}<div class="bar" role="img" aria-label="{r.label}: {s.share.toFixed(0)}%"><span style="width:{s.share}%;--c:{s.color === tokenOf(spec.color) ? colorOf(r, i) : s.color}"></span></div>
-                <p class="meta">{s.text}{#if spec.showShare}{` · ${s.share.toFixed(0)}%`}{/if}</p>{/if}
+                <p class="meta">{s.text}{#if spec.showShare}{` · ${s.share.toFixed(0)}%`}{/if}{#if spec.source === "debts" && r.detail}{` · ${r.detail}`}{/if}</p>{/if}
             </div>
           {/each}
         </div>

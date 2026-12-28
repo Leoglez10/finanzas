@@ -35,6 +35,16 @@
     await until(() => localStorage.getItem(key) === null);
     say(await inv('save_dashboard_layout', { layout: '[]', profile: 'otro' }) === false && (await inv('dashboard', span)).layout.includes('recientes'), 'an arrangement meant for another profile is not saved');
 
+    // A debt someone helps with: your part is the number, and under it who pays the rest.
+    const card = await inv('create_account', { name: 'Nu QA', offBudget: false, opening: -580000, date: span.start, card: null });
+    const helper = await inv('add_family_member', { name: 'QA Mamá' });
+    await inv('set_help', { of: { kind: 'account', id: card }, memberId: helper.id, amount: 150000 });
+    const owed = await inv('save_widget', { id: null, spec: { title: 'Lo que debo en Nu', source: 'debts', component: 'figure', accounts: [card], icon: 'card', color: 'violet', background: 'soft', width: 3, height: 2 }, restore: false });
+    location.hash = 'proximos'; await wait(300); location.hash = 'resumen';
+    say(await until(() => { const t = titled('Lo que debo en Nu')?.textContent.replace(/\s/g, '') ?? ''; return t.includes('4,300') && t.includes('QAMamápaga$1,500.00de$5,800.00'); }), 'a shared debt shows your part and who pays the rest');
+    say(!cut(titled('Lo que debo en Nu')).length, 'and it fits');
+    await inv('delete_widget', { id: owed });
+
     // A widget of a deleted account can still be changed.
     const account = await inv('create_account', { name: 'Temporal', offBudget: false, opening: null, date: span.start, card: null });
     const orphan = await inv('save_widget', { id: null, spec: { title: 'Huérfano', source: 'accounts', component: 'list', accounts: [account] }, restore: false });

@@ -22,6 +22,8 @@ mod assets;
 pub use assets::*;
 mod insights;
 pub use insights::*;
+mod suggest;
+pub use suggest::*;
 mod widgets;
 pub use widgets::*;
 mod overview;
@@ -62,6 +64,8 @@ pub type Result<T> = std::result::Result<T, ServiceError>;
 pub struct BudgetCategory {
     pub id: Id, pub name: String, pub hidden: bool,
     pub budgeted: Cents, pub activity: Cents, pub available: Cents, pub spent_share: f64,
+    /// Bought with cards kept off the budget; it is not in `activity`.
+    pub on_card: Cents,
 }
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +74,8 @@ pub struct BudgetGroup { pub id: Id, pub name: String, pub is_income: bool, pub 
 #[serde(rename_all = "camelCase")]
 pub struct BudgetView {
     pub month: MonthKey, pub to_budget: Cents, pub income: Cents, pub assigned: Cents,
+    /// Money in the budget accounts at the end of the month: `to_budget` plus what every category has.
+    pub cash: Cents,
     pub hint: String, pub uncategorized_income: Cents, pub groups: Vec<BudgetGroup>,
 }
 
@@ -78,14 +84,16 @@ pub fn budget_month(store: &Store, month: MonthKey) -> Result<BudgetView> {
     let mut groups = store.list_category_groups()?;
     groups.sort_by_key(|g| g.is_income);
     let categories = store.list_categories()?;
+    let cards = store.card_spending(month)?;
+    let cash = budget.to_budget + budget.rows.iter().map(|r| r.available).sum::<Cents>();
     let groups = groups.into_iter().map(|group| BudgetGroup {
         id: group.id, name: group.name, is_income: group.is_income,
         categories: categories.iter().filter(|c| c.group_id == Some(group.id)).filter_map(|c| {
             let row = budget.rows.iter().find(|row| row.category_id == c.id)?;
-            Some(BudgetCategory { id: c.id, name: c.name.clone(), hidden: c.hidden, budgeted: row.budgeted, activity: row.activity, available: row.available, spent_share: row.spent_share() })
+            Some(BudgetCategory { id: c.id, name: c.name.clone(), hidden: c.hidden, budgeted: row.budgeted, activity: row.activity, available: row.available, spent_share: row.spent_share(), on_card: cards.get(&c.id).copied().unwrap_or(0).max(0) })
         }).collect(),
     }).collect();
-    Ok(BudgetView { month, to_budget: budget.to_budget, income: budget.income, assigned: budget.budgeted, hint: summary::to_budget_hint(budget.to_budget), uncategorized_income: store.uncategorized_income(month)?, groups })
+    Ok(BudgetView { month, to_budget: budget.to_budget, income: budget.income, assigned: budget.budgeted, cash, hint: summary::to_budget_hint(budget.to_budget), uncategorized_income: store.uncategorized_income(month)?, groups })
 }
 
 pub fn set_budget_from_text(store: &Store, month: MonthKey, category_id: Id, text: &str) -> Result<Option<Cents>> {

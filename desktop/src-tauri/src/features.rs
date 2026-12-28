@@ -9,6 +9,8 @@ pub fn budget(state: State<'_, AppState>, month: i32) -> Result<service::BudgetV
     state.with_store(|s| service::budget_month(s, month).map_err(|e| e.to_string()))
 }
 #[tauri::command(async)]
+pub fn suggest_budget(state: State<'_, AppState>) -> Result<service::BudgetSuggestion, String> { state.with_store(|s| service::suggest_budget(s, Local::now().date_naive()).map_err(|e| e.to_string())) }
+#[tauri::command(async)]
 pub fn assign_budget(state: State<'_, AppState>, month: i32, category_id: i64, text: String) -> Result<Option<i64>, String> {
     let result = state.with_store(|s| service::set_budget_from_text(s, month, category_id, &text).map_err(|e| e.to_string()))?;
     if result.is_some() { state.changed(); }

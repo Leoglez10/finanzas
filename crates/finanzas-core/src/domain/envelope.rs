@@ -10,6 +10,8 @@ pub struct EnvelopeInputs {
     pub budgeted: HashMap<(MonthKey, Id), Cents>,
     pub carryover: HashSet<(MonthKey, Id)>,
     pub activity: HashMap<(MonthKey, Id), Cents>,
+    /// Money that entered or left the budget without a category: a card payment, a move to savings, an unsorted deposit.
+    pub uncategorized: HashMap<MonthKey, Cents>,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row { pub category_id: Id, pub is_income: bool, pub budgeted: Cents, pub activity: Cents, pub available: Cents }
@@ -29,7 +31,7 @@ pub fn month(inputs: &EnvelopeInputs, target: MonthKey) -> BudgetMonth {
 }
 pub fn months(inputs: &EnvelopeInputs, from: MonthKey, through: MonthKey) -> Vec<BudgetMonth> {
     if from > through { return Vec::new(); }
-    let earliest = inputs.budgeted.keys().chain(inputs.activity.keys()).map(|(m, _)| *m).min().unwrap_or(from);
+    let earliest = inputs.budgeted.keys().chain(inputs.activity.keys()).map(|(m, _)| *m).chain(inputs.uncategorized.keys().copied()).min().unwrap_or(from);
     let mut current = earliest.min(from);
     let mut carry: HashMap<Id, Cents> = HashMap::new();
     let (mut previous_to_budget, mut previous_overspent) = (0, 0);
@@ -49,7 +51,7 @@ pub fn months(inputs: &EnvelopeInputs, from: MonthKey, through: MonthKey) -> Vec
             };
             rows.push(Row { category_id: id, is_income, budgeted, activity, available });
         }
-        let to_budget = income + previous_to_budget - previous_overspent - assigned;
+        let to_budget = income + inputs.uncategorized.get(&current).copied().unwrap_or(0) + previous_to_budget - previous_overspent - assigned;
         previous_to_budget = to_budget; previous_overspent = overspent;
         if current >= from { result.push(BudgetMonth { month: current, to_budget, income, budgeted: assigned, rows }); }
         if current == through { break; }

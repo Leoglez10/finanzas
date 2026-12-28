@@ -69,16 +69,16 @@
 
   let movements = $derived(draft.source === "movements");
   let note = $derived(draft.source === "note");
-  let filtered = $derived([draft.categories.length, draft.accounts.length, draft.text, draft.shop, draft.min !== null, draft.max !== null, draft.includeOffBudget].filter(Boolean).length);
+  let filtered = $derived([draft.categories.length, draft.accounts.length, draft.text, draft.shop, draft.min !== null, draft.max !== null, draft.includeOffBudget, draft.exceptCategories.length, draft.exceptAccounts.length, draft.exceptText, draft.weekdays.length].filter(Boolean).length);
   type Key = keyof api.WidgetSpec;
   type Toggle = { [K in Key]: api.WidgetSpec[K] extends boolean ? K : never }[Key];
   let toggles = $derived(([
-    ["showTitle", "Título", true], ["showTotal", draft.component === "figure" ? "Periodo y cambio" : "Total", !note], ["showIcons", "Iconos", draft.component === "list"],
-    ["showShare", "Porcentajes", ["list", "table", "bars", "donut", "progress"].includes(draft.component)], ["decimals", "Centavos", !note && draft.measure !== "count"], ["dense", "Más compacto", ["list", "table", "bars", "progress"].includes(draft.component)],
+    ["showTitle", "Título", true], ["showTotal", draft.component === "figure" ? "Periodo y cambio" : "Total", !note], ["showIcons", "Iconos", draft.component === "list"], ["center", "Centrado", true], ["showLogo", "Logo de la cuenta", draft.accounts.length === 1],
+    ["showShare", "Porcentajes", ["list", "table", "bars", "donut", "stack", "ring", "gauge", "progress"].includes(draft.component)], ["decimals", "Centavos", !note && draft.measure !== "count"], ["dense", "Más compacto", ["list", "table", "bars", "progress"].includes(draft.component)],
   ] as [Toggle, string, boolean][]).filter(([, , shown]) => shown));
 </script>
 
-{#snippet choose(key: "source" | "period" | "kind" | "group" | "measure" | "sort" | "goalKind" | "link", label: string, options: Record<string, string>, only?: string[])}
+{#snippet choose(key: "source" | "period" | "kind" | "group" | "measure" | "sort" | "goalKind" | "link" | "show", label: string, options: Record<string, string>, only?: string[])}
   <label class="field">{label}<select class="input" value={draft[key]} onchange={e => set({ [key]: e.currentTarget.value })}>
     {#each Object.entries(options).filter(([v]) => !only || only.includes(v)) as [value, text] (value)}<option {value}>{text}</option>{/each}
   </select></label>
@@ -91,8 +91,8 @@
   <label class="field">{label}<input class="input num" type="number" min="1" {max} placeholder="Auto" value={draft[key]}
     onchange={e => { const n = Math.round(e.currentTarget.valueAsNumber); set({ [key]: n >= 1 ? Math.min(max, n) : null }); e.currentTarget.value = String(draft[key] ?? ""); }} /></label>
 {/snippet}
-{#snippet pickMany(key: "categories" | "accounts", label: string, options: { id: number; name: string; color?: string }[])}
-  <fieldset class="field"><legend>{label} <span class="opt">· {draft[key].length ? `${draft[key].length} elegida${draft[key].length === 1 ? "" : "s"}` : "todas"}</span></legend>
+{#snippet pickMany(key: "categories" | "accounts" | "exceptCategories" | "exceptAccounts" | "weekdays", label: string, options: { id: number; name: string; color?: string }[], none = "todas")}
+  <fieldset class="field"><legend>{label} <span class="opt">· {draft[key].length ? `${draft[key].length} elegida${draft[key].length === 1 ? "" : "s"}` : none}</span></legend>
     <div class="many">
       {#each options as o (o.id)}<label class="pick"><input type="checkbox" checked={draft[key].includes(o.id)} onchange={() => set({ [key]: flip($state.snapshot(draft[key]), o.id) })} />{#if o.color}<i style="background:{o.color}"></i>{/if}<span>{o.name}</span></label>{/each}
     </div></fieldset>
@@ -128,6 +128,7 @@
           <label class="field">{note ? "Texto" : "Nota al pie"}<textarea class="input" rows={note ? 5 : 1} maxlength="1000" bind:value={draft.note} placeholder={note ? "Lo que quieras tener a la vista" : "Opcional"}></textarea></label>
 
           {#if !note}
+            {#if w.showsOf(draft.source).length > 1}{@render choose("show", "Qué cifra", w.SHOWS, w.showsOf(draft.source))}{/if}
             {#if movements || draft.source === "upcoming" || draft.source === "netWorth"}
               <details open><summary>Cálculo</summary><div class="part">
                 <div class="two">
@@ -136,17 +137,22 @@
                   {#if movements}{@render choose("measure", "Medida", w.MEASURES)}{/if}
                 </div>
                 {#if movements || draft.source === "netWorth"}<label class="check"><input type="checkbox" class="switch" role="switch" bind:checked={draft.compare} />Comparar con el periodo anterior</label>{/if}
+                {#if movements && ["day", "week", "month", "year"].includes(draft.group) && ["sum", "count"].includes(draft.measure)}<label class="check"><input type="checkbox" class="switch" role="switch" bind:checked={draft.running} />Ir acumulando</label>{/if}
               </div></details>
             {/if}
-            <details open={draft.goal !== null || draft.component === "progress"}><summary>Meta y orden</summary><div class="part">
+            <details open={draft.goal !== null || w.METERS.includes(draft.component)}><summary>Meta y orden</summary><div class="part">
               <div class="two">{#if draft.measure === "count"}{@render whole("goal", "Meta (movimientos)", 1000000)}{:else}{@render amount("goal", "Meta", "Sin meta")}{/if}{#if draft.goal !== null}{@render choose("goalKind", "La meta es", w.GOAL_KINDS)}{/if}</div>
               {#if draft.component !== "figure"}<div class="two">{@render choose("sort", "Orden", w.SORTS)}{@render whole("limit", "Cuántos mostrar", 50)}</div>{/if}
             </div></details>
             <details><summary>Filtros{#if filtered}<span class="chip brand">{filtered}</span>{/if}</summary><div class="part">
               <label class="field">Que contenga<input class="input" maxlength="200" autocomplete="off" bind:value={draft.text} placeholder="Uber, renta, regalo…" /></label>
+              <label class="field">Que no contenga<input class="input" maxlength="200" autocomplete="off" bind:value={draft.exceptText} placeholder="Varios, separados por comas" /></label>
               {#if movements || draft.source === "budget"}{@render pickMany("categories", "Categorías", groups.flatMap(g => g.categories.filter(c => !c.hidden || draft.categories.includes(c.id)).map(c => ({ id: c.id, name: c.name, color: categoryColor(c.id) }))))}{/if}
-              {#if movements || ["accounts", "upcoming", "debts"].includes(draft.source)}{@render pickMany("accounts", "Cuentas", [...draft.accounts.includes(0) ? [{ id: 0, name: "Cuenta eliminada" }] : [], ...app.accounts.filter(a => !a.closed || draft.accounts.includes(a.id)).map(a => ({ id: a.id, name: a.name }))])}{/if}
+              {#if movements || ["accounts", "upcoming", "debts", "installments"].includes(draft.source)}{@render pickMany("accounts", "Cuentas", [...draft.accounts.includes(0) ? [{ id: 0, name: "Cuenta eliminada" }] : [], ...app.accounts.filter(a => !a.closed || draft.accounts.includes(a.id)).map(a => ({ id: a.id, name: a.name }))])}{/if}
+              {#if movements || draft.source === "budget"}{@render pickMany("exceptCategories", "Sin contar estas categorías", groups.flatMap(g => g.categories.filter(c => !c.hidden || draft.exceptCategories.includes(c.id)).map(c => ({ id: c.id, name: c.name, color: categoryColor(c.id) }))), "ninguna")}{/if}
+              {#if movements || ["accounts", "upcoming", "debts", "installments"].includes(draft.source)}{@render pickMany("exceptAccounts", "Sin contar estas cuentas", app.accounts.filter(a => !a.closed || draft.exceptAccounts.includes(a.id)).map(a => ({ id: a.id, name: a.name })), "ninguna")}{/if}
               {#if movements}
+                {@render pickMany("weekdays", "Días de la semana", ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"].map((name, i) => ({ id: i + 1, name })), "todos")}
                 <div class="two">{@render amount("min", "Desde este monto", "Cualquiera")}{@render amount("max", "Hasta este monto", "Cualquiera")}</div>
                 <label class="field">Tienda<select class="input" value={draft.shop ?? ""} onchange={e => set({ shop: (e.currentTarget.value || null) as Shop | null })}><option value="">Cualquiera</option>{#each Object.entries(SHOPS) as [value, shop] (value)}<option {value}>{shop.label}</option>{/each}</select></label>
               {/if}
@@ -157,6 +163,8 @@
             <fieldset class="field"><legend>Color</legend><div class="swatches">
               {#each Object.entries(w.COLORS) as [value, name] (value)}<label title={name} class:auto={value === "auto"} style="--c:{w.tokenOf(value)}"><input type="radio" name="widget-color" {value} bind:group={draft.color} aria-label={name} />{#if value === "auto"}A{/if}</label>{/each}
             </div></fieldset>
+            <div class="exact"><label class="check"><input type="checkbox" class="switch" role="switch" checked={draft.tint !== null} onchange={e => draft.tint = e.currentTarget.checked ? "#820AD1" : null} />Color exacto</label>{#if draft.tint !== null}<input type="color" aria-label="Color exacto" bind:value={draft.tint} />{/if}</div>
+            {#if !note}<label class="field">Texto bajo el número<input class="input" maxlength="80" autocomplete="off" bind:value={draft.caption} placeholder="El periodo" /></label>{/if}
             <div class="field"><span id="widget-bg">Fondo</span><div class="seg" role="group" aria-labelledby="widget-bg">{#each Object.entries(w.BACKGROUNDS) as [value, name] (value)}<button type="button" aria-pressed={draft.background === value} onclick={() => draft.background = value}>{name}</button>{/each}</div></div>
             <div class="field"><span id="widget-icon">Icono</span><div class="icons" role="group" aria-labelledby="widget-icon">
               <button type="button" class="btn sm" aria-pressed={draft.icon === null} onclick={() => draft.icon = null}>Ninguno</button>
@@ -205,6 +213,8 @@
   .check { display: flex; align-items: center; gap: var(--space-2); font-weight: 500; cursor: pointer; }
   .swatches { flex-wrap: wrap; }
   .swatches label.auto { background: var(--surface-2); border: 1px solid var(--border); }
+  .exact { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; }
+  .exact input[type="color"] { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-control); background: none; cursor: pointer; }
   .icons { display: flex; flex-wrap: wrap; gap: 4px; }
   .icons [aria-pressed="true"] { border-color: var(--ink); background: var(--surface-2); }
   @media (width < 760px) { .split { grid-template-columns: 1fr; overflow-y: auto; } .form { overflow: visible; } .preview { border-left: 0; border-top: 1px solid var(--border); order: -1; } }

@@ -231,11 +231,12 @@ export interface WidgetSpec {
   title: string; source: string; component: string;
   period: string; start: string | null; end: string | null; days: number;
   kind: string; categories: number[]; accounts: number[]; text: string; shop: Shop | null; min: number | null; max: number | null; includeOffBudget: boolean;
-  group: string; measure: string; sort: string; limit: number | null; compare: boolean; goal: number | null; goalKind: string;
-  note: string; icon: string | null; color: string; background: string; showTitle: boolean; showTotal: boolean; showIcons: boolean; showShare: boolean; decimals: boolean; dense: boolean;
+  /** Several texts go separated by commas. */ exceptCategories: number[]; exceptAccounts: number[]; exceptText: string; /** 1 is Monday. */ weekdays: number[];
+  show: string; running: boolean; group: string; measure: string; sort: string; limit: number | null; compare: boolean; goal: number | null; goalKind: string;
+  note: string; icon: string | null; color: string; /** #rrggbb instead of `color`. */ tint: string | null; caption: string; center: boolean; showLogo: boolean; background: string; showTitle: boolean; showTotal: boolean; showIcons: boolean; showShare: boolean; decimals: boolean; dense: boolean;
   link: string; width: number | null; height: number | null;
 }
-export interface WidgetRow { key: string; label: string; value: number; target: number | null; count: number; date: string | null; detail: string | null; categoryId: number | null; accountId: number | null; entryId: number | null; shop: Shop | null }
+export interface WidgetRow { key: string; label: string; value: number; previous: number | null; target: number | null; count: number; date: string | null; detail: string | null; categoryId: number | null; accountId: number | null; entryId: number | null; shop: Shop | null }
 /** Cents, except when the widget counts movements. */
 export interface WidgetData { value: number; previous: number | null; goal: number | null; start: string | null; end: string | null; rows: WidgetRow[]; totalRows: number; leftOut: number }
 export interface WidgetView { id: number; spec: WidgetSpec; data: WidgetData | null; error: string | null }

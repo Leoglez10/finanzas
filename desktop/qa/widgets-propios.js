@@ -43,7 +43,12 @@
     location.hash = 'proximos'; await wait(300); location.hash = 'resumen';
     say(await until(() => { const t = titled('Lo que debo en Nu')?.textContent.replace(/\s/g, '') ?? ''; return t.includes('4,300') && t.includes('QAMamápaga$1,500.00de$5,800.00'); }), 'a shared debt shows your part and who pays the rest');
     say(!cut(titled('Lo que debo en Nu')).length, 'and it fits');
-    await inv('delete_widget', { id: owed });
+    await inv('set_card_terms', { accountId: card, terms: { creditLimit: 2000000, cutDay: 25, dueDay: 5, annualRate: null, minPayment: null, lastFour: null } });
+    await inv('save_widget', { id: owed, spec: { title: 'Mi tarjeta Nu', source: 'debts', component: 'donut', accounts: [card], icon: 'card', color: 'violet', background: 'soft', showShare: true, width: 3, height: 2 }, restore: false });
+    location.hash = 'proximos'; await wait(300); location.hash = 'resumen';
+    say(await until(() => { const t = titled('Mi tarjeta Nu')?.textContent.replace(/\s/g, '') ?? ''; return ['Tú', 'QAMamá', 'Disponible', '14,200', 'debestú', '29%usado'].every(x => t.includes(x)); }), 'a donut of one card splits its limit');
+    say(!cut(titled('Mi tarjeta Nu')).length, 'and it fits too');
+        await inv('delete_widget', { id: owed });
 
     // A widget of a deleted account can still be changed.
     const account = await inv('create_account', { name: 'Temporal', offBudget: false, opening: null, date: span.start, card: null });

@@ -10,6 +10,10 @@
     say(await until(() => text('.agent').includes('Claude está usando Finanzas')), 'it says who is working');
     say(await until(() => text('.agent').includes('Claude terminó')), `then what it did: ${text('.agent')}`);
     say(text('.agent').includes('Nuevo: Amazon') && text('.agent').includes('$319.00'), 'with its name and amount');
+    // A long name wraps: the box keeps its width and stays inside the window.
+    document.querySelector('.agent .what').textContent = 'Actualizado: Boleto NSQK, pagar a Misa (quién lo paga)';
+    const see = document.querySelector('.agent li button').getBoundingClientRect(), box = document.querySelector('.agent div.box').getBoundingClientRect();
+    say(box.right <= innerWidth - 20 && see.right <= box.right - 10, `a long name fits: box ${Math.round(box.right)}, button ${Math.round(see.right)}, window ${innerWidth}`);
     if (window.__shot) return invoke('qa_log', { line: 'DONE' });
     document.querySelector('.agent li button').click();
     say(await until(() => text('dialog.detail[open]').includes('Philips OneBlade')), 'Ver opens that movement');

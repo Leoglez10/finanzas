@@ -4,15 +4,18 @@
   import { app, go } from "../lib/app.svelte";
   import { categoryColor, dayMonth, dayNumber, parseDay } from "../lib/format";
   import { markOf } from "../lib/marks";
-  import { amountOf, comparison, labelOf, periodText, routeOf, shade, standing, tokenOf } from "../lib/widgets";
+  import { amountOf, comparison, labelOf, moved, periodText, routeOf, shade, standing, tokenOf } from "../lib/widgets";
   import AccountBadge from "./AccountBadge.svelte";
   import Icon from "./Icon.svelte";
   import Merchant from "./Merchant.svelte";
   import Money from "./Money.svelte";
   import NetWorthChart from "./NetWorthChart.svelte";
 
-  let { spec, data, error = null }: { spec: WidgetSpec; data: WidgetData | null; error?: string | null } = $props();
+  let { spec: given, data, error = null }: { spec: WidgetSpec; data: WidgetData | null; error?: string | null } = $props();
 
+  // An exact color takes the place of the chosen one everywhere.
+  let spec = $derived(given.tint ? { ...given, color: given.tint } : given);
+  let logo = $derived(spec.showLogo && spec.accounts.length === 1 ? app.accounts.find(a => a.id === spec.accounts[0]) : undefined);
   let width = $state(0);
   let rows = $derived(data?.rows ?? []);
   let movements = $derived(spec.source === "movements" && spec.group === "none");
@@ -26,7 +29,7 @@
   let route = $derived(data && routeOf(spec, data));
   let top = $derived(Math.max(1, ...rows.map(r => Math.abs(r.value)), timeline && spec.goal || 0));
   // The donut of a single debt is its credit line: your part, whoever helps, and what is left.
-  let credit = $derived(spec.source === "debts" && rows[0]?.key === "mine");
+  let credit = $derived(["donut", "stack"].includes(spec.component) && spec.source === "debts" && rows[0]?.key === "mine");
   let owed = $derived(rows.reduce((s, r) => s + (r.key === "free" ? 0 : r.value), 0));
   const colorOf = (r: WidgetRow, i: number) => credit && r.key !== "mine" ? `color-mix(in srgb, ${r.key === "free" ? "var(--ink) 20%" : `${tokenOf(spec.color === "auto" ? "brand" : spec.color)} 52%`}, var(--surface))` : spec.color === "auto" && (spec.group === "category" || spec.source === "budget") ? categoryColor(r.categoryId) : shade(spec.color, i);
   const barColor = (r: WidgetRow) => signed && spec.color === "auto" ? (r.value < 0 ? "var(--expense)" : "var(--income)") : spec.group === "category" && spec.color === "auto" ? categoryColor(r.categoryId) : tokenOf(spec.color);
@@ -50,7 +53,10 @@
   // Axis labels: as many as fit, evenly spaced.
   let every = $derived(Math.max(1, Math.ceil(rows.length * 40 / Math.max(120, width - 32))));
   let ticks = $derived(rows.flatMap((r, i) => i % every === 0 && i < rows.length - every / 2 ? [{ i, name: labelOf(named, r) }] : []));
-  const about = (r: WidgetRow) => [r.detail, r.date && !timeline ? `${+dayNumber(parseDay(r.date))} ${dayMonth(parseDay(r.date))}` : "", spec.showShare && !movements ? share(r) : ""].filter(Boolean).join(" · ");
+  // A square per day under its weekday; the darkest is the day with the most.
+  let squares = $derived(spec.component === "heatmap" ? rows.map(r => ({ row: r, day: (parseDay(r.key).getDay() + 6) % 7 + 1, level: r.value ? Math.round(18 + 82 * Math.abs(r.value) / top) : 0 })) : []);
+  let aim = $derived(spec.goal ?? data?.goal ?? null);
+  const about = (r: WidgetRow) => [moved(cells, r) && `${moved(cells, r)} contra antes`, r.detail, r.date && !timeline ? `${+dayNumber(parseDay(r.date))} ${dayMonth(parseDay(r.date))}` : "", spec.showShare && !movements ? share(r) : ""].filter(Boolean).join(" · ");
 </script>
 
 {#snippet mark(r: WidgetRow)}
@@ -65,10 +71,10 @@
 
 <!-- The color comes from outside the card: a solid one redefines the tokens inside, this one included. -->
 <div class="paint" style="--c:{tokenOf(spec.color)}">
-<article class="card own {spec.background}" class:dense={spec.dense} bind:clientWidth={width}>
-  {#if spec.showTitle || spec.icon}
+<article class="card own {spec.background}" class:dense={spec.dense} class:center={spec.center} bind:clientWidth={width}>
+  {#if spec.showTitle || spec.icon || logo}
     <div class="card-h">
-      {#if spec.icon}<span class="ic sm mark"><Icon name={spec.icon} /></span>{/if}
+      {#if logo}<AccountBadge account={logo} size={24} />{:else if spec.icon}<span class="ic sm mark"><Icon name={spec.icon} /></span>{/if}
       {#if spec.showTitle}<h2>{spec.title}</h2>{/if}
       {#if route && spec.component !== "figure"}<button class="link" type="button" aria-label="Ver {spec.title}" onclick={() => open()}>Ver</button>{/if}
     </div>
@@ -85,8 +91,15 @@
       {/snippet}
       {#if route}<button class="figure" class:aimed={!!data.goal} type="button" title="Ver de dónde sale" onclick={() => open()}>{@render number()}</button>{:else}<div class="figure" class:aimed={!!data.goal}>{@render number()}</div>{/if}
     {:else}
-      {#if spec.showTotal && !(spec.component === "progress" && spec.goal) && spec.component !== "donut"}<p class="total"><b class="num">{total}</b> <span class="muted">{subtitle}</span></p>{/if}
-      {#if spec.component === "progress" && spec.goal}
+      {#if spec.showTotal && !(spec.component === "progress" && spec.goal) && !["donut", "ring", "gauge"].includes(spec.component)}<p class="total"><b class="num">{total}</b> <span class="muted">{subtitle}</span></p>{/if}
+      {#if spec.component === "ring" || spec.component === "gauge"}
+        {@const s = aim ? standing(spec, data.value, aim) : null}
+        <div class="meter">
+          <div class="arc {spec.component}" style="--m:{s?.color ?? tokenOf(spec.color)};--p:{s?.share ?? 0}" role="img" aria-label="{spec.title}: {s ? `${s.share.toFixed(0)}%` : total}">
+            <span><b class="num">{spec.showShare && s ? `${s.share.toFixed(0)}%` : total}</b>{#if spec.showTotal && aim}<small>de {amountOf(spec, aim)}</small>{/if}</span></div>
+          <p class="sub">{[s?.text ?? "Falta con qué medirlo", spec.showTotal && subtitle].filter(Boolean).join(" · ")}</p>
+        </div>
+      {:else if spec.component === "progress" && spec.goal}
         {@const s = standing(spec, data.value, spec.goal)}
         <div class="one">
           <p class="money">{total}{" "}<small>de {amountOf(spec, spec.goal)}</small></p>
@@ -105,11 +118,15 @@
             </div>
           {/each}
         </div>
+      {:else if spec.component === "heatmap"}
+        <div class="heat" role="group" aria-label={spec.title}>
+          {#each squares as s (s.row.key)}{@const name = `${labelOf(named, s.row, true)}: ${amountOf(cells, s.row.value, signed)}`}<button type="button" style="grid-row:{s.day};--l:{s.level}%" title={name} aria-label={name} onclick={() => open(s.row)}></button>{/each}
+        </div>
       {:else if spec.component === "bars"}
         <div class="list">
           {#each rows as r (r.key)}
             <div class="row goal">
-              <div class="pair-of"><button class="edit-name" type="button" onclick={() => open(r)}>{labelOf(named, r, true)}</button><span class="num">{#if spec.showShare}<span class="muted share">{share(r)}</span>{/if}{amountOf(cells, r.value, signed)}</span></div>
+              <div class="pair-of"><button class="edit-name" type="button" onclick={() => open(r)}>{labelOf(named, r, true)}</button><span class="num">{#if spec.showShare}<span class="muted share">{share(r)}</span>{/if}{#if r.previous !== null}<span class="muted share">{moved(cells, r)}</span>{/if}{amountOf(cells, r.value, signed)}</span></div>
               <div class="bar" aria-hidden="true"><span style="width:{Math.abs(r.value) / top * 100}%;--c:{barColor(r)}"></span></div>
             </div>
           {/each}
@@ -131,9 +148,10 @@
             title={iso => labelOf(named, { key: iso, label: iso }, true)}
             note={i => i && rows[i - 1].value !== rows[i].value ? `${amountOf(spec, rows[i].value - rows[i - 1].value, true)} contra el anterior` : "Sin cambio"} /></div>
         {:else}<p class="muted">Hace falta más de un punto para dibujar la línea.</p>{/if}
-      {:else if spec.component === "donut"}
-        <div class="spend">
-          <div class="donut" style="background:conic-gradient({stops})" role="img" aria-label={spec.title}><div>{#if spec.showTotal}<span><b class="num">{total}</b><small>{credit ? rows.some(r => r.key === "help") ? "debes tú" : "debes" : periodText(spec, data)}</small></span>{/if}</div></div>
+      {:else if spec.component === "donut" || spec.component === "stack"}
+        <div class="spend" class:stacked={spec.component === "stack"}>
+          {#if spec.component === "stack"}<div class="stack" role="img" aria-label={spec.title}>{#each slices as s (s.row?.key ?? "otros")}<span style="flex:{s.value};background:{s.color}"></span>{/each}</div>{:else}
+          <div class="donut" style="background:conic-gradient({stops})" role="img" aria-label={spec.title}><div>{#if spec.showTotal}<span><b class="num">{total}</b><small>{spec.caption ? spec.caption : credit ? rows.some(r => r.key === "help") ? "debes tú" : "debes" : periodText(spec, data)}</small></span>{/if}</div></div>{/if}
           <div class="cats">
             {#each slices as s (s.row?.key ?? "otros")}
               <button class="cat" type="button" style="--c:{s.color}" onclick={() => open(s.row)}><i></i><span>{s.name}</span><span class="muted num">{#if spec.showShare}{(s.value / base * 100).toFixed(0)}%{/if}</span><b class="num">{amountOf(cells, s.value)}</b></button>
@@ -143,10 +161,10 @@
         </div>
       {:else if spec.component === "table"}
         <div class="scroll"><table>
-          <thead><tr><th scope="col">{movements ? "Movimiento" : "Concepto"}</th>{#if !movements && spec.source === "movements" && spec.measure !== "count"}<th scope="col" class="r">Cuántos</th>{/if}{#if rows.some(r => r.target)}<th scope="col" class="r">De</th>{/if}{#if spec.showShare}<th scope="col" class="r">Parte</th>{/if}<th scope="col" class="r">{cells.measure === "count" ? "Cuántos" : "Monto"}</th></tr></thead>
+          <thead><tr><th scope="col">{movements ? "Movimiento" : "Concepto"}</th>{#if !movements && spec.source === "movements" && spec.measure !== "count"}<th scope="col" class="r">Cuántos</th>{/if}{#if rows.some(r => r.target)}<th scope="col" class="r">De</th>{/if}{#if spec.showShare}<th scope="col" class="r">Parte</th>{/if}{#if rows.some(r => r.previous !== null)}<th scope="col" class="r">Antes</th>{/if}<th scope="col" class="r">{cells.measure === "count" ? "Cuántos" : "Monto"}</th></tr></thead>
           <tbody>
             {#each rows as r (r.key)}
-              <tr><td><button class="edit-name" type="button" onclick={() => open(r)}>{labelOf(named, r, true)}</button></td>{#if !movements && spec.source === "movements" && spec.measure !== "count"}<td class="r num">{r.count}</td>{/if}{#if rows.some(x => x.target)}<td class="r num">{r.target ? amountOf(spec, r.target) : "–"}</td>{/if}{#if spec.showShare}<td class="r num">{share(r)}</td>{/if}<td class="r num" class:pos={signed && r.value > 0}>{amountOf(cells, r.value, signed)}</td></tr>
+              <tr><td><button class="edit-name" type="button" onclick={() => open(r)}>{labelOf(named, r, true)}</button></td>{#if !movements && spec.source === "movements" && spec.measure !== "count"}<td class="r num">{r.count}</td>{/if}{#if rows.some(x => x.target)}<td class="r num">{r.target ? amountOf(spec, r.target) : "–"}</td>{/if}{#if spec.showShare}<td class="r num">{share(r)}</td>{/if}{#if rows.some(x => x.previous !== null)}<td class="r num">{r.previous === null ? "–" : amountOf(cells, r.previous, signed)}</td>{/if}<td class="r num" class:pos={signed && r.value > 0}>{amountOf(cells, r.value, signed)}</td></tr>
             {/each}
           </tbody>
         </table></div>
@@ -199,6 +217,24 @@
   .own .one .money { color: var(--ink); font-size: clamp(14px, min(8cqi, 22cqh), 44px); white-space: normal; }
   .one .money small { font-size: .5em; }
 
+  .meter { flex: 1; min-height: 0; display: grid; justify-items: center; align-content: center; gap: var(--space-2); text-align: center; }
+  .arc { --size: clamp(64px, min(100cqw - 48px, 100cqh - 104px), 240px); --track: color-mix(in srgb, var(--ink) 14%, transparent); width: var(--size); height: var(--size); display: grid; place-items: center; position: relative; }
+  .arc::before { content: ""; position: absolute; inset: 0; height: var(--size); border-radius: 50%; background: conic-gradient(var(--m) calc(var(--p) * 1%), var(--track) 0); mask: radial-gradient(closest-side, transparent 79%, black 80%); }
+  .arc.gauge { --size: clamp(96px, min(100cqw - 48px, 200cqh - 220px), 300px); height: calc(var(--size) / 2); overflow: hidden; align-items: end; }
+  .arc.gauge::before { background: conic-gradient(from 270deg, var(--m) calc(var(--p) * .5%), var(--track) 0 50%, transparent 0); }
+  .solid .arc { --m: white !important; }
+  .arc span { position: relative; max-width: 74%; }
+  .arc b { display: block; font-size: clamp(12px, calc(var(--size) / 9), 26px); line-height: 1.2; white-space: nowrap; }
+  .arc small { display: block; color: var(--muted); font-size: clamp(10px, calc(var(--size) / 15), 13px); white-space: nowrap; }
+  .heat { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, minmax(0, 1fr)); grid-auto-columns: minmax(3px, 1fr); gap: 3px; }
+  .heat button { min-width: 0; padding: 0; border: 0; border-radius: 3px; cursor: pointer; background: color-mix(in srgb, var(--c) var(--l), color-mix(in srgb, var(--ink) 8%, transparent)); }
+  .solid .heat button { background: color-mix(in srgb, white var(--l), color-mix(in srgb, white 10%, transparent)); }
+  .stack { flex: 0 0 18px; display: flex; gap: 2px; border-radius: var(--r-control); overflow: hidden; }
+  .stack span { min-width: 2px; }
+  .spend.stacked { flex-flow: column; flex-wrap: nowrap; align-items: stretch; justify-content: start; }
+  .stacked .cats { flex: none; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+  .center .card-h, .center .total { justify-content: center; text-align: center; }
+  .center .figure, .center .one, .center .note, .center .text { text-align: center; justify-items: center; }
   .list, .spend, .scroll { flex: 1; min-height: 0; overflow-y: auto; align-content: start; scrollbar-width: thin; }
   .row.goal { display: grid; gap: 6px; }
   .row.goal .meta { margin: 0; }
@@ -228,7 +264,7 @@
   .line { flex: 1; min-height: 60px; container-type: size; --plot-height: calc(100cqh - 24px); }
   .own:not(.solid) .line { --line: var(--c); }
   .spend { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; justify-content: center; }
-  .credit { margin: 0; padding: 2px 8px; font-size: var(--text-sm); color: var(--muted); }
+  .credit { grid-column: 1 / -1; margin: 0; padding: 2px 8px; font-size: var(--text-sm); color: var(--muted); }
 
   @container widget (width < 400px) and (height < 400px) { .spend .donut { display: none; } }
   @container widget (height < 150px) { .own { padding-block: 10px; } .own .card-h { margin-bottom: 2px; } .figure :global(.money), .one .money { font-size: clamp(15px, min(12.5cqi, 24cqh), 32px); } .note, .aimed .when { display: none; } }

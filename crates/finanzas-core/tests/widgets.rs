@@ -278,3 +278,92 @@ fn a_donut_of_one_card_splits_its_limit() {
     let all = s.read(json!({"source": "debts", "component": "donut", "includeOffBudget": true}));
     assert_eq!(rows(&all), [("Nu", 4_300), ("Otra", 200)]);
 }
+
+#[test]
+fn filters_leave_things_out_and_take_several_names() {
+    let s = seed();
+    let home = s.db.list_categories().unwrap().into_iter().find(|c| c.name == "Casa").unwrap().id;
+    // "Mis gastos sin la renta", said in three ways.
+    for fields in [json!({"exceptCategories": [home]}), json!({"exceptText": "renta"}), json!({"exceptText": "nada, RENTA"})] { assert_eq!(s.read(fields.clone()).value, 4_700, "{fields}"); }
+    assert_eq!(s.read(json!({"exceptAccounts": [s.bank]})).value, 0);
+    assert_eq!(s.read(json!({"text": "amazon, kiosco"})).value, 2_200);
+    assert_eq!(s.read(json!({"text": " , "})).value, 24_700);
+    // 12 December 2026 is a Saturday; the 9th a Wednesday.
+    assert_eq!(s.read(json!({"weekdays": [6, 7]})).value, 0);
+    assert_eq!(s.read(json!({"weekdays": [3]})).value, 4_000);
+    assert_eq!(rows(&s.read(json!({"source": "accounts", "includeOffBudget": true, "exceptText": "ahorro"}))).len(), 1);
+    assert!(s.refused(json!({"weekdays": [8]})).contains("semana"));
+}
+
+#[test]
+fn periods_people_name_are_the_ones_on_the_calendar() {
+    let s = seed();
+    let span = |period: &str| { let d = s.read(json!({"period": period})); (d.start.unwrap(), d.end.unwrap()) };
+    let on = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+    assert_eq!(span("today"), (today(), today()));
+    assert_eq!(span("yesterday"), (day(12, 15), day(12, 15)));
+    assert_eq!(span("lastWeek"), (day(12, 7), day(12, 13)));
+    assert_eq!(span("thisFortnight"), (day(12, 16), day(12, 31)));
+    assert_eq!(span("lastFortnight"), (day(12, 1), day(12, 15)));
+    assert_eq!(span("lastYear"), (on(2025, 1, 1), on(2025, 12, 31)));
+}
+
+#[test]
+fn measures_answer_the_biggest_the_pace_and_the_running_total() {
+    let s = seed();
+    assert_eq!(s.read(json!({"measure": "biggest"})).value, 20_000);
+    assert_eq!(rows(&s.read(json!({"measure": "biggest", "group": "category"})))[1], ("Comida", 3_000));
+    // 24,700 in 16 of 31 days; a month that is over is what it was.
+    assert_eq!(s.read(json!({"measure": "projected"})).value, 47_856);
+    assert_eq!(s.read(json!({"measure": "projected", "period": "lastMonth"})).value, 2_000);
+    let running = s.read(json!({"group": "day", "component": "line", "running": true}));
+    assert_eq!((running.rows[1].value, running.rows[8].value, running.rows[15].value, running.value), (3_000, 4_000, 24_700, 24_700));
+    assert!(s.refused(json!({"running": true})).contains("acumular"));
+}
+
+#[test]
+fn groups_by_product_and_category_group_and_says_what_changed() {
+    let s = seed();
+    add_entry(&s.db, NewEntry { date: day(12, 5), amount: -900, account_id: s.bank, payee: Some("Zara".into()), category_id: None, product: "Camisa".into(), ..Default::default() }).unwrap();
+    assert_eq!(rows(&s.read(json!({"group": "product"}))), [("Sin producto", 24_700), ("Camisa", 900)]);
+    assert_eq!(rows(&s.read(json!({"group": "categoryGroup"}))), [("Gastos", 24_000), ("Sin categoría", 1_600)]);
+    let changed = s.read(json!({"group": "category", "compare": true}));
+    assert_eq!(changed.rows.iter().map(|r| (r.label.as_str(), r.previous)).collect::<Vec<_>>(), [("Casa", Some(0)), ("Comida", Some(2_000)), ("Sin categoría", Some(0))]);
+    // Food rose 2,000 and what has no category 1,600; sorting by change compares by itself.
+    let id = s.food;
+    let rose = s.read(json!({"group": "category", "sort": "change", "exceptText": "renta"}));
+    assert_eq!((rows(&rose), rose.rows[0].category_id), (vec![("Comida", 4_000), ("Sin categoría", 1_600)], Some(id)));
+    assert!(s.refused(json!({"group": "month", "sort": "change"})).contains("subió"));
+}
+
+#[test]
+fn a_debt_a_goal_and_a_budget_show_the_figure_asked_for() {
+    let mut s = seed();
+    let terms = CardTerms { credit_limit: Some(20_000), cut_day: Some(10), due_day: Some(25), annual_rate: Some(6_000), min_payment: Some(1_000), ..Default::default() };
+    let card = create_account(&mut s.db, "Nu", true, Some(-5_800), day(12, 1), Some(terms)).unwrap().id;
+    let debt = debts(&s.db, today()).unwrap().debts.remove(0);
+    let show = |s: &Seed, what: &str| s.read(json!({"source": "debts", "accounts": [card], "show": what})).value;
+    assert_eq!([show(&s, "whole"), show(&s, "available")], [5_800, 14_200]);
+    assert_eq!([Some(show(&s, "noInterest")), Some(show(&s, "minimum")), Some(show(&s, "statement"))], [debt.to_avoid_interest, debt.minimum, debt.statement]);
+    save_installment(&mut s.db, None, InstallmentDraft { account_id: card, name: "Laptop".into(), total: 1_200, months: 12, start_date: day(12, 2), annual_rate: 0 }).unwrap();
+    let months = s.read(json!({"source": "installments"}));
+    assert_eq!((months.rows[0].label.as_str(), s.read(json!({"source": "installments", "show": "monthly"})).value), ("Laptop", 100));
+    let paid = s.read(json!({"source": "installments", "component": "ring"}));
+    assert_eq!((paid.value + months.value, paid.goal), (1_200, Some(1_200)));
+    let wish = save_wish(&mut s.db, None, WishDraft { name: "Consola".into(), price: 9_000, url: String::new(), notes: String::new(), category_id: Some(s.food), kind: WishKind::Compra, target_date: None, items: None }).unwrap();
+    reserve_wish(&mut s.db, wish.id, 3_000, today()).unwrap();
+    assert_eq!(["auto", "left", "whole"].map(|w| s.read(json!({"source": "wishes", "show": w})).value), [3_000, 6_000, 9_000]);
+    assert_eq!(rows(&s.read(json!({"source": "budget", "show": "left", "categories": [s.food]}))), [("Comida", 6_000)]);
+    assert!(s.refused(json!({"source": "wishes", "show": "minimum"})).contains("cifra"));
+}
+
+#[test]
+fn shapes_and_looks_are_checked() {
+    let s = seed();
+    assert!(s.refused(json!({"component": "ring"})).contains("meta"));
+    assert!(s.refused(json!({"component": "heatmap", "group": "month"})).contains("día"));
+    assert!(s.refused(json!({"tint": "morado"})).contains("#"));
+    for fields in [json!({"component": "gauge", "goal": 5_000}), json!({"component": "heatmap", "group": "day", "tint": "#820AD1"}), json!({"component": "stack", "group": "category", "caption": "este mes", "center": true, "showLogo": true})] {
+        assert!(save_widget(&s.db, None, spec(fields.clone())).is_ok(), "{fields}");
+    }
+}

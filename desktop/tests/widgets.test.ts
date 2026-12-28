@@ -8,10 +8,10 @@ const rust = readFileSync(new URL("../../crates/finanzas-core/src/service/widget
 /** The names of a `choice!` in Rust, in order. */
 const names = (type: string) => [...rust.match(new RegExp(`\\b${type} \\{ (.*?) \\}\\);`, "s"))![1].matchAll(/= "([^"]+)"/g)].map(m => m[1]);
 const data = { value: 0, previous: null, goal: null, start: "2026-12-01", end: "2026-12-31", rows: [], totalRows: 0, leftOut: 0 };
-const row = { key: "7", label: "Oxxo", value: 1, target: null, count: 1, date: null, detail: null, categoryId: null, accountId: null, entryId: null, shop: null };
+const row = { key: "7", label: "Oxxo", value: 1, previous: null, target: null, count: 1, date: null, detail: null, categoryId: null, accountId: null, entryId: null, shop: null };
 
 test("the app offers exactly the choices the service knows", () => {
-  for (const [type, options] of Object.entries({ WidgetSource: w.SOURCES, WidgetComponent: w.COMPONENTS, WidgetPeriod: w.PERIODS, WidgetKind: w.KINDS, WidgetGroup: w.GROUPS, WidgetMeasure: w.MEASURES, WidgetSort: w.SORTS, WidgetGoalKind: w.GOAL_KINDS, WidgetColor: w.COLORS, WidgetBackground: w.BACKGROUNDS, WidgetLink: w.LINKS }))
+  for (const [type, options] of Object.entries({ WidgetSource: w.SOURCES, WidgetComponent: w.COMPONENTS, WidgetPeriod: w.PERIODS, WidgetKind: w.KINDS, WidgetGroup: w.GROUPS, WidgetMeasure: w.MEASURES, WidgetSort: w.SORTS, WidgetShow: w.SHOWS, WidgetGoalKind: w.GOAL_KINDS, WidgetColor: w.COLORS, WidgetBackground: w.BACKGROUNDS, WidgetLink: w.LINKS }))
     assert.deepEqual(Object.keys(options), names(type), type);
   assert.deepEqual([...rust.match(/WIDGET_ICONS: \[&str; \d+\] = \[(.*?)\]/s)![1].matchAll(/"([^"]+)"/g)].map(m => m[1]), w.ICONS);
   const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -28,7 +28,7 @@ test("changing the source or the component always leaves something that can be d
     assert.equal(s.component === "text", source === "note", at);
     if (s.component === "line" && source === "movements") assert.ok(["day", "week", "month", "year"].includes(s.group), at);
     if (source !== "movements") assert.equal(s.measure, "sum", at);
-    if (s.component === "progress") assert.ok(s.goal || ["budget", "wishes", "debts"].includes(source), at);
+    if (w.METERS.includes(s.component)) assert.ok(s.goal || ["budget", "wishes", "debts", "installments"].includes(source), at);
     assert.deepEqual(w.fit(s), s, `${at} is stable`);
   }
   for (const t of w.TEMPLATES) { const s = { ...w.DEFAULTS, ...t.spec }; assert.deepEqual(w.fit(s), s, t.name); }
@@ -75,4 +75,17 @@ test("amounts, changes and goals say what they mean", () => {
 test("a goal keeps its figure when switching between money and movements", () => {
   const money = { ...w.DEFAULTS, goal: 50000 }, count = { ...w.DEFAULTS, measure: "count", goal: 500 };
   assert.deepEqual([w.regoal(money, { ...money, measure: "count" }).goal, w.regoal(count, { ...count, measure: "sum" }).goal, w.regoal(money, { ...money, color: "blue" }).goal], [500, 50000, 50000]);
+});
+
+test("other figures, exact colors and changes per row", () => {
+  // What each source can show is written twice; both have to say the same.
+  const shows = rust.match(/fn shows\(self\).*?\n    \}/s)![0], id = (name: string) => rust.match(new RegExp(`\\b${name} = "([^"]+)"`))![1];
+  for (const [, sources, list] of shows.matchAll(/(Self::[\w: |]+) => &\[(W::[^\]]+)\]/g)) for (const source of sources.split("|"))
+    assert.deepEqual(w.showsOf(id(source.trim().slice(6))), ["auto", ...[...list.matchAll(/W::(\w+)/g)].map(m => id(m[1]))], source);
+  assert.equal(w.fit({ ...w.DEFAULTS, source: "wishes", show: "minimum", component: "ring" }).show, "auto");
+  assert.ok(w.fit({ ...w.DEFAULTS, source: "wishes", show: "left", component: "ring" }).goal);
+  assert.equal(w.periodText({ ...w.DEFAULTS, source: "debts", show: "available" }, data), "Disponible");
+  assert.equal(w.periodText({ ...w.DEFAULTS, caption: "para comida" }, data), "para comida");
+  assert.ok(w.tokenOf("#820AD1").includes("#820AD1"));
+  assert.deepEqual([[300, 100], [100, 300], [5, 5], [5, null]].map(([value, previous]) => w.moved(w.DEFAULTS, { value: value!, previous })), ["+$2.00", "−$2.00", "Igual", ""]);
 });

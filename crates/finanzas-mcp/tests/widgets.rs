@@ -89,3 +89,13 @@ fn a_goal_of_a_count_is_a_number_of_movements_and_its_rows_are_money() {
     let list = ok(&mut db, "save_widget", json!({"title":"Lista","measure":"count","component":"list"}));
     assert_eq!((&list["shows"]["value"], list["shows"]["rows"].as_array().unwrap().iter().map(|r| r["value"].as_f64().unwrap()).sum::<f64>()), (&json!(2), -420.5));
 }
+
+#[test]
+fn an_agent_can_leave_things_out_and_ask_for_other_figures() {
+    let (mut db, food) = seed();
+    let made = ok(&mut db, "save_widget", json!({"title":"Sin tacos","component":"bars","group":"payee","exceptText":"tacos","sort":"change","tint":"#820AD1","caption":"este mes"}));
+    assert_eq!((&made["shows"]["value"], &made["shows"]["rows"][0]["previous"], &made["definition"]["compare"]), (&json!(300.0), &json!(0.0), &json!(true)));
+    let without = ok(&mut db, "save_widget", json!({"id":made["id"],"exceptCategories":[food]}));
+    assert_eq!((&without["shows"]["value"], &without["definition"]["exceptCategories"]), (&json!(0.0), &json!([food])));
+    assert!(fails(&mut db, "save_widget", json!({"title":"x","show":"minimum"})).contains("cifra"));
+}

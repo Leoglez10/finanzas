@@ -19,14 +19,16 @@ macro_rules! choice {
     };
 }
 choice!(/// Where the numbers come from.
-    WidgetSource { #[default] Movements = "movements", Budget = "budget", Accounts = "accounts", NetWorth = "netWorth", Upcoming = "upcoming", Subscriptions = "subscriptions", Wishes = "wishes", Debts = "debts", Family = "family", Note = "note" });
-choice!(WidgetComponent { #[default] Figure = "figure", List = "list", Table = "table", Bars = "bars", Columns = "columns", Line = "line", Donut = "donut", Progress = "progress", Text = "text" });
+    WidgetSource { #[default] Movements = "movements", Budget = "budget", Accounts = "accounts", NetWorth = "netWorth", Upcoming = "upcoming", Subscriptions = "subscriptions", Wishes = "wishes", Debts = "debts", Family = "family", Installments = "installments", Note = "note" });
+choice!(WidgetComponent { #[default] Figure = "figure", List = "list", Table = "table", Bars = "bars", Columns = "columns", Line = "line", Donut = "donut", Progress = "progress", Ring = "ring", Gauge = "gauge", Stack = "stack", Heatmap = "heatmap", Text = "text" });
 choice!(/// `screen` follows the months chosen on Resumen.
-    WidgetPeriod { #[default] Screen = "screen", ThisWeek = "thisWeek", ThisMonth = "thisMonth", LastMonth = "lastMonth", Last3Months = "last3Months", Last6Months = "last6Months", Last12Months = "last12Months", ThisYear = "thisYear", Last7Days = "last7Days", Last30Days = "last30Days", Last90Days = "last90Days", All = "all", Custom = "custom" });
+    WidgetPeriod { #[default] Screen = "screen", Today = "today", Yesterday = "yesterday", ThisWeek = "thisWeek", LastWeek = "lastWeek", ThisFortnight = "thisFortnight", LastFortnight = "lastFortnight", ThisMonth = "thisMonth", LastMonth = "lastMonth", Last3Months = "last3Months", Last6Months = "last6Months", Last12Months = "last12Months", ThisYear = "thisYear", LastYear = "lastYear", Last7Days = "last7Days", Last30Days = "last30Days", Last90Days = "last90Days", All = "all", Custom = "custom" });
 choice!(WidgetKind { #[default] Expenses = "expenses", Income = "income", Net = "net" });
-choice!(WidgetGroup { #[default] None = "none", Category = "category", Payee = "payee", Account = "account", Shop = "shop", Day = "day", Week = "week", Month = "month", Year = "year", Weekday = "weekday" });
-choice!(WidgetMeasure { #[default] Sum = "sum", Count = "count", Average = "average", PerDay = "perDay", PerMonth = "perMonth" });
-choice!(WidgetSort { #[default] Auto = "auto", Most = "most", Least = "least", Name = "name", Newest = "newest", Oldest = "oldest" });
+choice!(WidgetGroup { #[default] None = "none", Category = "category", CategoryGroup = "categoryGroup", Payee = "payee", Product = "product", Account = "account", Shop = "shop", Day = "day", Week = "week", Month = "month", Year = "year", Weekday = "weekday" });
+choice!(WidgetMeasure { #[default] Sum = "sum", Count = "count", Average = "average", PerDay = "perDay", PerMonth = "perMonth", Biggest = "biggest", Projected = "projected" });
+choice!(/// Which figure of a debt, a goal, a budget or a payment is read; `auto` is the main one of its source.
+    WidgetShow { #[default] Auto = "auto", Whole = "whole", Left = "left", Available = "available", NoInterest = "noInterest", Minimum = "minimum", Statement = "statement", Monthly = "monthly", Yearly = "yearly" });
+choice!(WidgetSort { #[default] Auto = "auto", Most = "most", Least = "least", Name = "name", Newest = "newest", Oldest = "oldest", Change = "change" });
 choice!(WidgetGoalKind { #[default] Limit = "limit", Target = "target" });
 choice!(WidgetColor { #[default] Auto = "auto", Brand = "brand", Green = "green", Red = "red", Amber = "amber", Violet = "violet", Blue = "blue", Pink = "pink", Cyan = "cyan", Gray = "gray" });
 choice!(WidgetBackground { #[default] Plain = "plain", Soft = "soft", Solid = "solid" });
@@ -55,12 +57,21 @@ pub struct WidgetSpec {
     #[serde(default)] pub kind: WidgetKind,
     #[serde(default)] pub categories: Vec<Id>,
     #[serde(default)] pub accounts: Vec<Id>,
+    /// Several, separated by commas: any of them is enough.
     #[serde(default)] pub text: String,
+    #[serde(default)] pub except_categories: Vec<Id>,
+    #[serde(default)] pub except_accounts: Vec<Id>,
+    #[serde(default)] pub except_text: String,
+    /// 1 is Monday; empty is every day.
+    #[serde(default)] pub weekdays: Vec<u32>,
     #[serde(default)] pub shop: Option<Shop>,
     #[serde(default)] pub min: Option<Cents>,
     #[serde(default)] pub max: Option<Cents>,
     #[serde(default)] pub include_off_budget: bool,
     // How to add it up.
+    #[serde(default)] pub show: WidgetShow,
+    /// Each point of a timeline adds the ones before it.
+    #[serde(default)] pub running: bool,
     #[serde(default)] pub group: WidgetGroup,
     #[serde(default)] pub measure: WidgetMeasure,
     #[serde(default)] pub sort: WidgetSort,
@@ -73,6 +84,13 @@ pub struct WidgetSpec {
     #[serde(default)] pub note: String,
     #[serde(default)] pub icon: Option<String>,
     #[serde(default)] pub color: WidgetColor,
+    /// An exact color, #rrggbb, instead of `color`.
+    #[serde(default)] pub tint: Option<String>,
+    /// Said under the number instead of the period.
+    #[serde(default)] pub caption: String,
+    #[serde(default)] pub center: bool,
+    /// The image of its only account instead of the icon.
+    #[serde(default)] pub show_logo: bool,
     #[serde(default)] pub background: WidgetBackground,
     #[serde(default = "yes")] pub show_title: bool,
     #[serde(default = "yes")] pub show_total: bool,
@@ -93,6 +111,8 @@ pub struct WidgetRow {
     pub key: String,
     pub label: String,
     pub value: Cents,
+    /// The same in the period before, when the widget compares.
+    pub previous: Option<Cents>,
     /// What `value` is measured against: assigned, price or credit limit.
     pub target: Option<Cents>,
     pub count: u32,
@@ -123,6 +143,27 @@ pub struct Dashboard { pub layout: Option<String>, pub widgets: Vec<WidgetView> 
 impl WidgetGroup {
     fn by_date(self) -> bool { matches!(self, Self::Day | Self::Week | Self::Month | Self::Year) }
 }
+impl WidgetComponent {
+    /// Draws one amount against what it is measured by.
+    fn meter(self) -> bool { matches!(self, Self::Progress | Self::Ring | Self::Gauge) }
+}
+impl WidgetSource {
+    /// Besides `auto`.
+    fn shows(self) -> &'static [WidgetShow] {
+        use WidgetShow as W;
+        match self {
+            Self::Debts => &[W::Whole, W::Available, W::NoInterest, W::Minimum, W::Statement],
+            Self::Budget | Self::Wishes => &[W::Left, W::Whole],
+            Self::Installments => &[W::Whole, W::Monthly],
+            Self::Upcoming => &[W::Whole],
+            Self::Subscriptions => &[W::Yearly],
+            _ => &[],
+        }
+    }
+}
+/// Any of the names in a text separated by commas, ready to compare.
+fn needles(text: &str) -> Vec<String> { text.split(',').map(|t| normalize(t.trim())).filter(|t| !t.is_empty()).collect() }
+fn has_any(fields: &[&str], needles: &[String]) -> bool { fields.iter().any(|f| { let f = normalize(f); needles.iter().any(|n| f.contains(n)) }) }
 
 /// Refuses what could not be drawn, saying what to change.
 fn checked(store: &Store, mut spec: WidgetSpec) -> Result<WidgetSpec> {
@@ -133,6 +174,12 @@ fn checked(store: &Store, mut spec: WidgetSpec) -> Result<WidgetSpec> {
     spec.note = spec.note.trim().into();
     if spec.title.is_empty() || spec.title.chars().count() > 60 { return no("Ponle un título de hasta 60 letras"); }
     if spec.note.chars().count() > 1000 { return no("La nota puede tener hasta 1000 letras"); }
+    (spec.except_text, spec.caption) = (spec.except_text.trim().into(), spec.caption.trim().into());
+    if spec.except_text.chars().count() > 200 { return no("El texto a dejar fuera puede tener hasta 200 letras"); }
+    if spec.caption.chars().count() > 80 { return no("El texto bajo el número puede tener hasta 80 letras"); }
+    if spec.tint.as_deref().is_some_and(|t| t.len() != 7 || !t.starts_with('#') || !t[1..].bytes().all(|b| b.is_ascii_hexdigit())) { return no("Escribe el color exacto como #820AD1"); }
+    if spec.weekdays.iter().any(|d| !(1..=7).contains(d)) { return no("Los días de la semana van de 1 (lunes) a 7 (domingo)"); }
+    if spec.show != WidgetShow::Auto && !spec.source.shows().contains(&spec.show) { return no("Esa fuente no tiene esa cifra"); }
     if spec.text.chars().count() > 200 { return no("El texto a buscar puede tener hasta 200 letras"); }
     if (spec.source == S::Note) != (spec.component == C::Text) { return no("El texto libre solo se usa con la fuente nota, y la nota solo con texto"); }
     if spec.source == S::Note && spec.note.is_empty() { return no("Escribe el texto de la nota"); }
@@ -151,9 +198,19 @@ fn checked(store: &Store, mut spec: WidgetSpec) -> Result<WidgetSpec> {
     let groups = match spec.source { S::Movements => true, S::NetWorth => matches!(spec.group, WidgetGroup::None | WidgetGroup::Day | WidgetGroup::Week | WidgetGroup::Month | WidgetGroup::Year), _ => spec.group == WidgetGroup::None };
     if !groups { return no("Esa fuente no se puede agrupar así"); }
     if spec.component == C::Line && !dated && spec.source != S::NetWorth { return no("Una línea necesita agrupar por día, semana, mes o año"); }
-    if spec.component == C::Progress && spec.goal.is_none() && !matches!(spec.source, S::Budget | S::Wishes | S::Debts) { return no("El avance necesita una meta"); }
+    if spec.component == C::Heatmap && (spec.source != S::Movements || spec.group != WidgetGroup::Day) { return no("El mapa de calor necesita movimientos agrupados por día"); }
+    if spec.running && !(dated && spec.source == S::Movements && matches!(spec.measure, WidgetMeasure::Sum | WidgetMeasure::Count)) { return no("Para acumular, agrupa movimientos por día, semana, mes o año y suma o cuenta"); }
+    if spec.sort == WidgetSort::Change {
+        if spec.source != S::Movements || dated || spec.group == WidgetGroup::None { return no("Para ordenar por lo que más subió, agrupa movimientos por categoría, comercio u otra cosa que no sea fecha"); }
+        spec.compare = true;
+    }
+    // One figure needs one thing to be measured by; other figures of a source only have the goal they are given.
+    let measured = matches!(spec.source, S::Budget | S::Wishes | S::Debts | S::Installments) && matches!(spec.show, WidgetShow::Auto) || spec.source == S::Debts && spec.show == WidgetShow::Whole;
+    if spec.component.meter() && spec.goal.is_none() && !measured { return no("El avance necesita una meta"); }
     if spec.measure != WidgetMeasure::Sum && spec.source != S::Movements { return no("Contar y promediar solo se puede con movimientos"); }
     for id in &spec.categories { if store.get_category(*id)?.is_none() { return no("Una de las categorías no existe"); } }
+    spec.except_categories.retain(|id| matches!(store.get_category(*id), Ok(Some(_))));
+    spec.except_accounts.retain(|id| matches!(store.get_account(*id), Ok(Some(_))));
     // 0 stands for an account that was deleted (see `forget_account`).
     for id in spec.accounts.iter().filter(|id| **id != 0) { if store.get_account(*id)?.is_none() { return no("Una de las cuentas no existe"); } }
     Ok(spec)
@@ -190,9 +247,11 @@ pub fn delete_widget(store: &Store, id: Id) -> Result<WidgetSpec> {
 /// Takes a deleted account out of the widgets that read it, since its id may go to a new one. A widget that read no other
 /// keeps 0, which is no account: with an empty list it would show them all.
 pub(super) fn forget_account(store: &Store, account: Id) -> Result<()> {
-    for (id, mut spec) in widgets(store)?.into_iter().filter(|(_, spec)| spec.accounts.contains(&account)) {
+    for (id, mut spec) in widgets(store)?.into_iter().filter(|(_, spec)| spec.accounts.contains(&account) || spec.except_accounts.contains(&account)) {
+        let chosen = !spec.accounts.is_empty();
         spec.accounts.retain(|a| *a != account);
-        if spec.accounts.is_empty() { spec.accounts.push(0); }
+        spec.except_accounts.retain(|a| *a != account);
+        if chosen && spec.accounts.is_empty() { spec.accounts.push(0); }
         store.put_widget(Some(id), &serde_json::to_string(&spec).expect("a widget is plain data"))?;
     }
     Ok(())
@@ -217,7 +276,13 @@ pub fn this_month(today: NaiveDate) -> (NaiveDate, NaiveDate) { (first_of(today)
 struct Reader<'a> { store: &'a Store, today: NaiveDate, screen: (NaiveDate, NaiveDate), entries: OnceCell<Vec<EntryRow>> }
 
 #[derive(Default)]
-struct Bucket { row: WidgetRow, sum: Cents }
+struct Bucket { row: WidgetRow, sum: Tally }
+/// What the movements of a group add up to.
+#[derive(Clone, Copy, Default)]
+struct Tally { cents: Cents, count: u32, biggest: Cents }
+impl Tally {
+    fn add(self, cents: Cents) -> Self { Self { cents: self.cents + cents, count: self.count + 1, biggest: if self.count == 0 || cents.abs() > self.biggest.abs() { cents } else { self.biggest } } }
+}
 
 impl<'a> Reader<'a> {
     fn new(store: &'a Store, today: NaiveDate, screen: (NaiveDate, NaiveDate)) -> Self { Self { store, today, screen, entries: OnceCell::new() } }
@@ -252,6 +317,12 @@ impl<'a> Reader<'a> {
         let days = |n: u64| (today.checked_sub_days(Days::new(n - 1)).unwrap_or(today), today);
         Ok(match spec.period {
             P::Screen => self.screen,
+            P::Today => (today, today),
+            P::Yesterday => { let day = today.pred_opt().unwrap_or(today); (day, day) }
+            P::LastWeek => { let monday = monday(today); (monday.checked_sub_days(Days::new(7)).unwrap_or(monday), monday.pred_opt().unwrap_or(monday)) }
+            P::ThisFortnight => fortnight(today),
+            P::LastFortnight => fortnight(fortnight(today).0.pred_opt().unwrap_or(today)),
+            P::LastYear => (NaiveDate::from_ymd_opt(today.year() - 1, 1, 1).unwrap_or(today), NaiveDate::from_ymd_opt(today.year() - 1, 12, 31).unwrap_or(today)),
             P::ThisWeek => { let monday = monday(today); (monday, monday.checked_add_days(Days::new(6)).unwrap_or(today)) }
             P::ThisMonth => months(1),
             P::LastMonth => { let last = month.pred_opt().unwrap_or(month); (first_of(last), last) }
@@ -266,9 +337,11 @@ impl<'a> Reader<'a> {
     fn movements(&self, spec: &WidgetSpec) -> Result<WidgetData> {
         let (start, end) = self.range(spec)?;
         let off_budget: HashSet<Id> = self.store.list_accounts()?.into_iter().filter(|a| a.off_budget).map(|a| a.id).collect();
+        let groups: HashMap<Id, String> = self.store.list_category_groups()?.into_iter().map(|g| (g.id, g.name)).collect();
+        let group_of: HashMap<Id, Id> = self.store.list_categories()?.into_iter().filter_map(|c| Some((c.id, c.group_id?))).collect();
         let income_groups: HashSet<Id> = self.store.list_category_groups()?.into_iter().filter(|g| g.is_income).map(|g| g.id).collect();
         let income: HashSet<Id> = self.store.list_categories()?.into_iter().filter(|c| c.group_id.is_some_and(|g| income_groups.contains(&g))).map(|c| c.id).collect();
-        let needle = normalize(&spec.text);
+        let (wanted, unwanted) = (needles(&spec.text), needles(&spec.except_text));
         // The amount as this widget counts it, or None when it does not. A refund lowers its category's spending;
         // money in without a category may be a loan, so it is not income, while money out without one is spent (as in Reportes).
         let counted = |r: &EntryRow| -> Option<Cents> {
@@ -288,23 +361,32 @@ impl<'a> Reader<'a> {
             && (spec.categories.is_empty() || r.category_id.is_some_and(|c| spec.categories.contains(&c)))
             && spec.shop.is_none_or(|s| r.shown_shop == Some(s))
             && spec.min.is_none_or(|m| r.amount.abs() >= m) && spec.max.is_none_or(|m| r.amount.abs() <= m)
-            && (needle.is_empty() || [r.payee_name.as_deref().unwrap_or(""), &r.product, &r.notes, r.category_name.as_deref().unwrap_or("")].iter().any(|t| normalize(t).contains(&needle)));
+            && !r.account_id.is_some_and(|a| spec.except_accounts.contains(&a)) && !r.category_id.is_some_and(|c| spec.except_categories.contains(&c))
+            && (spec.weekdays.is_empty() || spec.weekdays.contains(&r.date.weekday().number_from_monday()))
+            && {
+                let said = [r.payee_name.as_deref().unwrap_or(""), &r.product, &r.notes, r.category_name.as_deref().unwrap_or("")];
+                (wanted.is_empty() || has_any(&said, &wanted)) && (unwanted.is_empty() || !has_any(&said, &unwanted))
+            };
         let entries = self.entries()?;
         let inside = |from: NaiveDate, to: NaiveDate| entries.iter().filter(move |r| r.date >= from && r.date <= to).filter(matches).filter_map(|r| counted(r).map(|cents| (r, cents)));
 
-        let measured = |sum: Cents, count: u32, from: NaiveDate, to: NaiveDate| {
+        let measured = |tally: Tally, from: NaiveDate, to: NaiveDate| {
+            let (sum, count, whole) = (tally.cents, tally.count, (to - from).num_days() + 1);
             // Days that have not come yet do not lower the average.
             let to = to.min(self.today).max(from);
             let over = match spec.measure {
                 WidgetMeasure::Sum => 1,
                 WidgetMeasure::Count => return i64::from(count),
+                WidgetMeasure::Biggest => return tally.biggest,
+                // What it will be at the end if the rest goes like the days so far.
+                WidgetMeasure::Projected => return (sum as f64 * whole as f64 / ((to - from).num_days() + 1) as f64).round() as i64,
                 WidgetMeasure::Average => i64::from(count.max(1)),
                 WidgetMeasure::PerDay => (to - from).num_days() + 1,
                 WidgetMeasure::PerMonth => i64::from((to.year() - from.year()) * 12 + to.month() as i32 - from.month() as i32 + 1),
             };
             (sum as f64 / over as f64).round() as i64
         };
-        let total = |from, to| { let (sum, count) = inside(from, to).filter(|(r, _)| !outside(r)).fold((0, 0), |(s, n), (_, cents)| (s + cents, n + 1)); measured(sum, count, from, to) };
+        let total = |from, to| measured(inside(from, to).filter(|(r, _)| !outside(r)).fold(Tally::default(), |t, (_, cents)| t.add(cents)), from, to);
 
         let mut data = WidgetData { value: total(start, end), start: Some(start), end: Some(end), left_out: inside(start, end).filter(|(r, _)| outside(r)).count(), ..Default::default() };
         if spec.compare && spec.period != WidgetPeriod::All { let (from, to) = before(start, end); data.previous = Some(total(from, to)); }
@@ -324,31 +406,48 @@ impl<'a> Reader<'a> {
             let (mut date, last) = (bucket_of(spec.group, start), end.min(self.today.max(start)).max(ahead.unwrap_or(start)));
             while date <= last { points.push(date); let Some(next) = after(spec.group, date) else { break }; date = next; }
             // ponytail: the latest 400 points; a longer range reads better by week or month.
-            for date in points.into_iter().rev().take(MAX_POINTS) { buckets.insert(date.to_string(), Bucket { row: WidgetRow { key: date.to_string(), label: date.to_string(), date: Some(date), ..Default::default() }, sum: 0 }); }
+            for date in points.into_iter().rev().take(MAX_POINTS) { buckets.insert(date.to_string(), Bucket { row: WidgetRow { key: date.to_string(), label: date.to_string(), date: Some(date), ..Default::default() }, sum: Tally::default() }); }
         }
-        for (r, cents) in inside(start, end).filter(|(r, _)| !outside(r)) {
-            let named = |id: Option<Id>, name: &Option<String>, none: &str| (id.map_or("0".into(), |id| id.to_string()), name.clone().unwrap_or_else(|| none.into()));
-            let (key, label) = match spec.group {
+        let named = |id: Option<Id>, name: &Option<String>, none: &str| (id.map_or("0".into(), |id| id.to_string()), name.clone().unwrap_or_else(|| none.into()));
+        let place = |r: &EntryRow| -> (String, String) {
+            match spec.group {
+                WidgetGroup::CategoryGroup => { let group = r.category_id.and_then(|c| group_of.get(&c).copied()); named(group, &group.and_then(|g| groups.get(&g).cloned()), "Sin categoría") }
+                WidgetGroup::Product => if r.product.is_empty() { ("0".into(), "Sin producto".into()) } else { (normalize(&r.product), r.product.clone()) },
                 WidgetGroup::Category => named(r.category_id, &r.category_name, "Sin categoría"),
                 WidgetGroup::Payee => named(r.payee_id, &r.payee_name, "Sin comercio"),
                 WidgetGroup::Account => named(r.account_id, &r.account_name, "Sin cuenta"),
                 WidgetGroup::Shop => r.shown_shop.map_or(("0".into(), "Sin tienda".into()), |s| (s.as_str().into(), s.label().into())),
                 WidgetGroup::Weekday => { let n = r.date.weekday().number_from_monday(); (n.to_string(), ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"][n as usize - 1].into()) }
-                _ => { let key = bucket_of(spec.group, r.date).to_string(); if !buckets.contains_key(&key) { continue; } (key.clone(), key) }
-            };
+                _ => { let key = bucket_of(spec.group, r.date).to_string(); (key.clone(), key) }
+            }
+        };
+        for (r, cents) in inside(start, end).filter(|(r, _)| !outside(r)) {
+            let (key, label) = place(r);
+            // Older than the points kept.
+            if spec.group.by_date() && !buckets.contains_key(&key) { continue; }
             let slot = buckets.entry(key.clone()).or_default();
-            slot.row.key = key; slot.row.label = label; slot.row.count += 1; slot.sum += cents;
+            slot.row.key = key; slot.row.label = label; slot.row.count += 1; slot.sum = slot.sum.add(cents);
             match spec.group {
                 WidgetGroup::Category => slot.row.category_id = r.category_id,
                 WidgetGroup::Account => slot.row.account_id = r.account_id,
                 WidgetGroup::Shop => slot.row.shop = r.shown_shop,
-                WidgetGroup::Payee => slot.row.detail = slot.row.detail.take().or_else(|| r.category_name.clone()),
+                WidgetGroup::Payee | WidgetGroup::Product => slot.row.detail = slot.row.detail.take().or_else(|| r.category_name.clone()),
                 _ => {}
             }
         }
+        let mut earlier: Option<HashMap<String, Tally>> = None;
+        let (from, to) = before(start, end);
+        if data.previous.is_some() && !spec.group.by_date() {
+            let tallies = earlier.insert(HashMap::new());
+            for (r, cents) in inside(from, to).filter(|(r, _)| !outside(r)) { let slot = tallies.entry(place(r).0).or_default(); *slot = slot.add(cents); }
+        }
+        let mut so_far = 0;
         data.rows = buckets.into_values().map(|b| {
+            let previous = earlier.as_ref().map(|all| measured(all.get(&b.row.key).copied().unwrap_or_default(), from, to));
             let (from, to) = match b.row.date { Some(date) => (date.max(start), after(spec.group, date).and_then(|d| d.pred_opt()).unwrap_or(date).min(end)), None => (start, end) };
-            WidgetRow { value: measured(b.sum, b.row.count, from, to), ..b.row }
+            let value = measured(b.sum, from, to);
+            so_far += value;
+            WidgetRow { value: if spec.running { so_far } else { value }, previous, ..b.row }
         }).collect();
         Ok(data)
     }
@@ -371,17 +470,19 @@ impl<'a> Reader<'a> {
 
     /// Sources that say how things are now, or what comes next.
     fn snapshot(&self, spec: &WidgetSpec) -> Result<WidgetData> {
-        let (store, needle) = (self.store, normalize(&spec.text));
-        let named = |name: &str| needle.is_empty() || normalize(name).contains(&needle);
-        let in_account = |id: Option<Id>| spec.accounts.is_empty() || id.is_some_and(|a| spec.accounts.contains(&a));
+        let (store, wanted, unwanted) = (self.store, needles(&spec.text), needles(&spec.except_text));
+        let named = |name: &str| (wanted.is_empty() || has_any(&[name], &wanted)) && (unwanted.is_empty() || !has_any(&[name], &unwanted));
+        let in_account = |id: Option<Id>| (spec.accounts.is_empty() || id.is_some_and(|a| spec.accounts.contains(&a))) && !id.is_some_and(|a| spec.except_accounts.contains(&a));
+        // Only the main figure is measured against its price, its limit or what was assigned.
+        let main = spec.show == WidgetShow::Auto;
         let mut data = WidgetData::default();
         match spec.source {
             WidgetSource::Budget => {
                 let (_, end) = self.range(spec)?;
                 let month = super::budget_month(store, end.year() * 100 + end.month() as i32)?;
                 data.rows = month.groups.into_iter().filter(|g| !g.is_income).flat_map(|g| g.categories)
-                    .filter(|c| named(&c.name) && if spec.categories.is_empty() { !c.hidden && (c.budgeted > 0 || c.activity < 0) } else { spec.categories.contains(&c.id) })
-                    .map(|c| WidgetRow { key: c.id.to_string(), label: c.name, value: -c.activity, target: Some(c.budgeted), category_id: Some(c.id), ..Default::default() }).collect();
+                    .filter(|c| named(&c.name) && !spec.except_categories.contains(&c.id) && if spec.categories.is_empty() { !c.hidden && (c.budgeted > 0 || c.activity < 0) } else { spec.categories.contains(&c.id) })
+                    .map(|c| WidgetRow { key: c.id.to_string(), label: c.name, value: match spec.show { WidgetShow::Left => c.budgeted + c.activity, WidgetShow::Whole => c.budgeted, _ => -c.activity }, target: main.then_some(c.budgeted), category_id: Some(c.id), ..Default::default() }).collect();
                 (data.start, data.end) = (Some(first_of(end)), Some(last_of(first_of(end))));
             }
             WidgetSource::Accounts => {
@@ -392,28 +493,30 @@ impl<'a> Reader<'a> {
                 data.rows = store.list_accounts()?.into_iter().filter_map(|a| {
                     let balance = balances.get(&a.id).copied().unwrap_or(0);
                     let shown = if spec.accounts.is_empty() { !a.closed && (spec.include_off_budget || on_hand(&a, balance)) } else { spec.accounts.contains(&a.id) };
-                    (shown && named(&a.name)).then(|| WidgetRow { key: a.id.to_string(), label: a.name, value: balance, account_id: Some(a.id), ..Default::default() })
+                    (shown && named(&a.name) && !spec.except_accounts.contains(&a.id)).then(|| WidgetRow { key: a.id.to_string(), label: a.name, value: balance, account_id: Some(a.id), ..Default::default() })
                 }).collect();
             }
             WidgetSource::Upcoming => {
                 data.rows = super::upcoming(store, self.today, i64::from(spec.days))?.into_iter()
                     .filter(|u| named(&u.name) && in_account(u.account_id) && match spec.kind { WidgetKind::Expenses => u.amount < 0, WidgetKind::Income => u.amount > 0, WidgetKind::Net => true })
-                    .map(|u| WidgetRow { key: format!("{}-{}", u.schedule_id, u.date), label: u.name, value: if spec.kind == WidgetKind::Expenses { -u.mine } else { u.mine }, date: Some(u.date), detail: u.account, account_id: u.account_id, count: 1, ..Default::default() }).collect();
+                    .map(|u| (if main { u.mine } else { u.amount }, u))
+                    .map(|(amount, u)| WidgetRow { key: format!("{}-{}", u.schedule_id, u.date), label: u.name, value: if spec.kind == WidgetKind::Expenses { -amount } else { amount }, date: Some(u.date), detail: u.account, account_id: u.account_id, count: 1, ..Default::default() }).collect();
             }
             WidgetSource::Subscriptions => {
                 data.rows = super::subscriptions(store)?.into_iter().filter(|s| s.mine && named(&s.name))
-                    .map(|s| WidgetRow { key: s.schedule_id.to_string(), label: s.name, value: s.monthly, date: s.next_date, detail: s.account, count: 1, ..Default::default() }).collect();
+                    .map(|s| WidgetRow { key: s.schedule_id.to_string(), label: s.name, value: if main { s.monthly } else { s.yearly }, date: s.next_date, detail: s.account, count: 1, ..Default::default() }).collect();
             }
             WidgetSource::Wishes => {
                 data.rows = store_wishes(store)?.into_iter().filter(|w| named(&w.name))
-                    .map(|w| WidgetRow { key: w.id.to_string(), value: (w.reserved + w.price - w.due()).min(w.price), label: w.name, target: Some(w.price), date: w.target_date, category_id: w.category_id, ..Default::default() }).collect();
+                    .map(|w| (((w.reserved + w.price - w.due()).min(w.price)), w))
+                    .map(|(saved, w)| WidgetRow { key: w.id.to_string(), value: match spec.show { WidgetShow::Left => w.price - saved, WidgetShow::Whole => w.price, _ => saved }, label: w.name, target: main.then_some(w.price), date: w.target_date, category_id: w.category_id, ..Default::default() }).collect();
             }
             WidgetSource::Debts => {
                 // The credit line is taken up by the whole debt; anywhere else what counts is what you pay.
-                let whole = spec.component == WidgetComponent::Progress;
+                let whole = spec.show == WidgetShow::Whole || main && spec.component.meter();
                 let debts: Vec<_> = super::debts(store, self.today)?.debts.into_iter().filter(|d| named(&d.name) && in_account(Some(d.account_id))).collect();
                 // On its own, a debt has nothing to be compared with: its donut is the credit line, by who pays it.
-                if let (WidgetComponent::Donut, [d]) = (spec.component, debts.as_slice()) {
+                if let (true, WidgetComponent::Donut | WidgetComponent::Stack, [d]) = (main, spec.component, debts.as_slice()) {
                     let limit = d.terms.as_ref().and_then(|t| t.credit_limit);
                     let row = |key: &str, label: &str, value| WidgetRow { key: key.into(), label: label.into(), value, date: d.due_date, account_id: Some(d.account_id), ..Default::default() };
                     data.rows.push(row("mine", if d.help.is_some() { "Tú" } else { "Debes" }, d.mine));
@@ -422,11 +525,29 @@ impl<'a> Reader<'a> {
                     (data.value, data.goal) = (d.mine, limit.filter(|l| *l > 0));
                     return Ok(data);
                 }
-                data.rows = debts.into_iter()
+                let other = |d: &super::DebtView| match spec.show {
+                    WidgetShow::Available => Some(d.available), WidgetShow::NoInterest => Some(d.to_avoid_interest),
+                    WidgetShow::Minimum => Some(d.minimum), WidgetShow::Statement => Some(d.statement), _ => None,
+                };
+                if spec.show != WidgetShow::Auto && spec.show != WidgetShow::Whole {
+                    // A card without the terms that figure comes from is left out, not shown as zero.
+                    data.rows = debts.into_iter().filter_map(|d| Some(WidgetRow { key: d.account_id.to_string(), value: other(&d)??, label: d.name, date: d.due_date, account_id: Some(d.account_id), ..Default::default() })).collect();
+                } else { data.rows = debts.into_iter()
                     .map(|d| WidgetRow { key: d.account_id.to_string(), label: d.name, value: if whole { d.debt } else { d.mine },
                         target: d.terms.and_then(|t| t.credit_limit).filter(|_| whole || d.help.is_none()),
                         detail: d.help.map(|h| format!("{} paga {} de {}", h.name, crate::domain::money::format(h.amount), crate::domain::money::format(d.debt))),
-                        date: d.due_date, account_id: Some(d.account_id), ..Default::default() }).collect();
+                        date: d.due_date, account_id: Some(d.account_id), ..Default::default() }).collect(); }
+            }
+            WidgetSource::Installments => {
+                for d in super::debts(store, self.today)?.debts.into_iter().filter(|d| in_account(Some(d.account_id))) {
+                    let account = d.name;
+                    data.rows.extend(d.installments.into_iter().filter(|i| named(&i.installment.name)).map(|i| WidgetRow {
+                        key: i.installment.id.to_string(), label: i.installment.name,
+                        value: match spec.show { WidgetShow::Whole => i.installment.total, WidgetShow::Monthly => i.monthly, _ if spec.component.meter() => i.installment.total - i.remaining, _ => i.remaining },
+                        target: (main && spec.component.meter()).then_some(i.installment.total),
+                        detail: Some(format!("{account} · faltan {} de {} pagos", i.left, i.installment.months)), account_id: Some(d.account_id), ..Default::default()
+                    }));
+                }
             }
             WidgetSource::Family => {
                 for m in store.family_members()? {
@@ -463,10 +584,17 @@ fn sort_by(rows: &mut [WidgetRow], sort: WidgetSort) {
         // Without a date they go last.
         WidgetSort::Newest => rows.sort_by_key(|r| std::cmp::Reverse(r.date)),
         WidgetSort::Oldest => rows.sort_by_key(|r| (r.date.is_none(), r.date)),
+        WidgetSort::Change => rows.sort_by_key(|r| std::cmp::Reverse(r.value - r.previous.unwrap_or(0))),
         WidgetSort::Auto => {}
     }
 }
 
+/// The 1st to the 15th, or the 16th to the end of the month.
+fn fortnight(date: NaiveDate) -> (NaiveDate, NaiveDate) {
+    let first = first_of(date);
+    let middle = first.checked_add_days(Days::new(14)).unwrap_or(date);
+    if date <= middle { (first, middle) } else { (middle.succ_opt().unwrap_or(date), last_of(first)) }
+}
 fn monday(date: NaiveDate) -> NaiveDate { date.checked_sub_days(Days::new(u64::from(date.weekday().num_days_from_monday()))).unwrap_or(date) }
 /// First day of the day, week, month or year a date falls in.
 fn bucket_of(group: WidgetGroup, date: NaiveDate) -> NaiveDate {

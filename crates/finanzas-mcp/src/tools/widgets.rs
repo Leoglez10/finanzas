@@ -1,9 +1,9 @@
 //! Resumen: its widgets, the ones the user or an agent made and how they are arranged.
 use super::*;
-use finanzas_core::service::{WidgetBackground, WidgetColor, WidgetComponent, WidgetData, WidgetGoalKind, WidgetGroup, WidgetKind, WidgetLink, WidgetMeasure, WidgetMove, WidgetPeriod, WidgetPlace, WidgetSort, WidgetSource, WidgetSpec, WIDGET_ICONS};
+use finanzas_core::service::{WidgetBackground, WidgetColor, WidgetComponent, WidgetData, WidgetGoalKind, WidgetGroup, WidgetKind, WidgetLink, WidgetMeasure, WidgetMove, WidgetPeriod, WidgetPlace, WidgetShow, WidgetSort, WidgetSource, WidgetSpec, WIDGET_ICONS};
 
 const MONEY: [&str; 3] = ["goal", "min", "max"];
-const LISTS: [(&str, &str); 2] = [("categories", "Category"), ("accounts", "Account")];
+const LISTS: [(&str, &str); 4] = [("categories", "Category"), ("accounts", "Account"), ("exceptCategories", "Category"), ("exceptAccounts", "Account")];
 
 pub(super) fn specs() -> Vec<ToolSpec> {
     let text = |d: &str| json!({"type":"string","description":d});
@@ -15,22 +15,28 @@ pub(super) fn specs() -> Vec<ToolSpec> {
     vec![
         spec("get_dashboard", "The widgets of Resumen, the app's home, in reading order: id, title, hidden, and width and height in cells of a 6-column grid (null: the widget's own size). Widgets made with save_widget (ids Widget/pN) also carry their definition and what they show now.", json!({}), &[], true, false),
         spec("save_widget", "Make a widget for Resumen from what the user asks for, or change one when id is given (only the given fields change; null puts a field back to its default). It is drawn by the app with its own components: choose a source, how to group and filter it, a component and its look. It appears on Resumen at once. Returns the definition and the numbers it shows: check them before answering. \
-Examples: eating out per month as columns with a limit = {title, component:columns, categories:[..], group:month, period:last6Months, goal:3000}; what is left until a savings target = {title, source:wishes, component:progress}; top shops = {title, component:bars, group:payee, limit:5}.", json!({
+Examples: eating out per month as columns with a limit = {title, component:columns, categories:[..], group:month, period:last6Months, goal:3000}; what is left until a savings target = {title, source:wishes, component:progress}; top shops = {title, component:bars, group:payee, limit:5}; spending without rent at this pace = {title, measure:projected, period:thisMonth, exceptCategories:[..]}; what grew most = {title, component:bars, group:category, sort:change}.", json!({
             "id":text("Widget id to change (see get_dashboard)"), "title":text("Up to 60 letters, in the user's language"),
-            "source":one_of(WidgetSource::NAMES, "movements (default): spending, income or both, with every filter and group below. budget: spent against assigned per category. accounts: balances now. netWorth: net worth over time. upcoming: scheduled payments of the next `days`. subscriptions: monthly cost. wishes: set aside against price. debts: what the user pays of each card or loan, with who pays the rest in detail; with component progress, the whole debt against the credit limit; with donut and a single card in accounts, its whole limit: the user, who helps and what is available. family: what each person owes. note: free text, with component text"),
-            "component":one_of(WidgetComponent::NAMES, "figure: one big number. list: rows with icon and amount. table: rows with share and count. bars: horizontal bars, good for categories. columns: vertical bars, good over time. line: over time, needs a date group or netWorth. donut: shares of a total. progress: against goal, or per row against its own target in budget, wishes and debts. text: only for note"),
-            "period":one_of(WidgetPeriod::NAMES, "Default screen: the months the user has chosen on Resumen. all goes back to the first movement; custom needs start and end"),
+            "source":one_of(WidgetSource::NAMES, "movements (default): spending, income or both, with every filter and group below. budget: spent against assigned per category. accounts: balances now. netWorth: net worth over time. upcoming: scheduled payments of the next `days`. subscriptions: monthly cost. wishes: set aside against price. debts: what the user pays of each card or loan, with who pays the rest in detail; with component progress, the whole debt against the credit limit; with donut and a single card in accounts, its whole limit: the user, who helps and what is available. family: what each person owes. installments: what is left of purchases in months (with progress, ring or gauge, what is already paid of the price). note: free text, with component text"),
+            "component":one_of(WidgetComponent::NAMES, "figure: one big number. list: rows with icon and amount. table: rows with share and count. bars: horizontal bars, good for categories. columns: vertical bars, good over time. line: over time, needs a date group or netWorth. donut: shares of a total. progress: against goal, or per row against its own target in budget, wishes, debts and installments. ring and gauge: one amount against goal or the sum of those targets, as a circle or a half dial. stack: one bar split like a donut, good for small widgets. heatmap: a square per day, darker with more; needs group day. text: only for note"),
+            "period":one_of(WidgetPeriod::NAMES, "Default screen: the months the user has chosen on Resumen. thisFortnight is the 1st to the 15th or the 16th to the end; all goes back to the first movement; custom needs start and end"),
             "start":text("YYYY-MM-DD, with period custom"), "end":text("YYYY-MM-DD, with period custom"),
             "days":json!({"type":"integer","minimum":1,"maximum":365,"description":"How far ahead upcoming looks; default 30"}),
             "kind":one_of(WidgetKind::NAMES, "expenses (default, positive, refunds taken off), income, or net (signed). Applies to movements and upcoming. Money in without a category is not income"),
+            "show":one_of(WidgetShow::NAMES, "Which figure; auto is the main one. debts: whole (also what others pay), available, noInterest (left to pay to avoid interest), minimum, statement. budget and wishes: left (to spend, to save), whole (assigned, price). installments: whole, monthly. upcoming: whole (also what others pay). subscriptions: yearly"),
+            "exceptCategories":ids("Category ids to leave out"), "exceptAccounts":ids("Account ids to leave out"), "exceptText":text("Leave out rows with this text; several separated by commas"),
+            "weekdays":json!({"type":"array","items":{"type":"integer","minimum":1,"maximum":7},"description":"Only movements of these days, 1 Monday to 7 Sunday; weekends are [6,7]"}),
+            "running":flag("Each point of a timeline adds the ones before it; needs a date group"),
+            "tint":json!({"type":["string","null"],"description":"Exact color #rrggbb instead of color, for example a bank's"}), "caption":text("Text under the number, or inside the donut, instead of the period; up to 80 letters, never an amount"),
+            "center":flag("Center the number and its text"), "showLogo":flag("The image of its only account instead of the icon"),
             "categories":ids("Category ids to keep; empty is all"), "accounts":ids("Account ids to keep; empty is all the ones in the budget"),
-            "text":text("Keep only rows whose name, product, note or category has this text"),
+            "text":text("Keep only rows whose name, product, note or category has this text; several separated by commas, any is enough"),
             "shop":json!({"type":["string","null"],"enum":["amazon","mercadolibre","online","physical",null]}), "min":money("Smallest amount to count, without sign"), "max":money("Largest amount to count, without sign"),
             "includeOffBudget":flag("Also accounts outside the budget"),
             "group":one_of(WidgetGroup::NAMES, "Only for movements (dates also for netWorth). none lists the movements themselves"),
-            "measure":one_of(WidgetMeasure::NAMES, "Only for movements: sum (default), count of movements, average per movement, perDay or perMonth"),
-            "sort":one_of(WidgetSort::NAMES, "auto: dates in order, the rest largest first"), "limit":json!({"type":["integer","null"],"minimum":1,"maximum":50,"description":"Rows drawn; default as many as fit"}),
-            "compare":flag("Also show the change against the period before"), "goal":money("What to measure against, positive: an amount, or a whole number of movements with measure count"), "goalKind":one_of(WidgetGoalKind::NAMES, "limit: not to go over it (default). target: to reach it"),
+            "measure":one_of(WidgetMeasure::NAMES, "Only for movements: sum (default), count of movements, average per movement, perDay, perMonth, biggest single one, or projected: what the period will end at if it goes on like so far"),
+            "sort":one_of(WidgetSort::NAMES, "auto: dates in order, the rest largest first. change: what grew most against the period before"), "limit":json!({"type":["integer","null"],"minimum":1,"maximum":50,"description":"Rows drawn; default as many as fit"}),
+            "compare":flag("Also show the change against the period before, per row too when grouped by something other than dates"), "goal":money("What to measure against, positive: an amount, or a whole number of movements with measure count"), "goalKind":one_of(WidgetGoalKind::NAMES, "limit: not to go over it (default). target: to reach it"),
             "note":text("Small line under the title; the text itself with source note"), "icon":json!({"type":["string","null"],"enum":WIDGET_ICONS.iter().map(|i| json!(i)).chain([Value::Null]).collect::<Vec<_>>()}),
             "color":one_of(WidgetColor::NAMES, "auto: each category its own, otherwise the app's"), "background":one_of(WidgetBackground::NAMES, "plain, soft tint or solid color"),
             "showTitle":flag("Default true"), "showTotal":flag("The total above rows; default true"), "showIcons":flag("Default true"), "showShare":flag("Percentage of each row"), "decimals":flag("Default true; false rounds to whole units"), "dense":flag("Tighter rows"),
@@ -59,7 +65,11 @@ fn data_json(spec: &WidgetSpec, d: &WidgetData) -> Value {
     // Ungrouped, the rows are the movements themselves.
     let row = |n: i64| if spec.group == WidgetGroup::None { json!(dec(n)) } else { amount(n) };
     json!({"value":amount(d.value),"previous":d.previous.map(amount),"goal":d.goal.map(amount),"startDate":d.start,"endDate":d.end,"totalRows":d.total_rows,"leftOutOffBudget":d.left_out,
-        "rows":d.rows.iter().take(50).map(|r| json!({"label":r.label,"value":row(r.value),"target":r.target.map(dec),"date":r.date,"detail":r.detail})).collect::<Vec<_>>()})
+        "rows":d.rows.iter().take(50).map(|r| {
+            let mut v = json!({"label":r.label,"value":row(r.value),"target":r.target.map(dec),"date":r.date,"detail":r.detail});
+            if let Some(before) = r.previous { v["previous"] = row(before); }
+            v
+        }).collect::<Vec<_>>()})
 }
 
 pub(super) fn call(store: &mut Store, name: &str, a: &Args, today: NaiveDate) -> Result<Value, ToolError> {

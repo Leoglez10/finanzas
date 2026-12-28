@@ -14,10 +14,10 @@
     await wait(1200); location.hash = 'presupuesto'; await wait(1000);
     await ok(() => document.querySelectorAll('.budget-row:not(.head)').length >= 7, () => `rows: ${document.querySelectorAll('.budget-row:not(.head)').length}`);
     await ok(() => !!$('.chip.bad') && !!$('.chip.warn'), () => 'states include Excedido and Casi al límite');
-    const hero = $('.hero .money').textContent;
+    const left = () => $('.unassigned').textContent, hero = left();
     change(input('Vivienda'), '+100'); await wait(1200);
     await ok(() => input('Vivienda').value === '900.00', () => `+100 on 800 gives ${input('Vivienda').value}`);
-    await ok(() => $('.hero .money').textContent !== hero, () => `available to assign updates: ${hero} → ${$('.hero .money').textContent}`);
+    await ok(() => left() !== hero, () => `what is left to assign updates: ${hero} → ${left()}`);
     await ok(() => $('.toast.show')?.textContent.includes('Deshacer'), () => `toast: "${$('.toast.show')?.textContent.trim()}"`);
     $('.toast.show button').click(); await wait(1200);
     await ok(() => input('Vivienda').value === '800.00', () => `undo restores ${input('Vivienda').value}`);

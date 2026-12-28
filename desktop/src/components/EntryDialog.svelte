@@ -25,6 +25,8 @@
   // Optional goal tag: "" none, "w:ID" a goal, "i:ID" one of its line items.
   let goals = $state<api.WishView[]>([]), tag = $state(""), initialTag = "";
   let categoryTouched = false;
+  // Where Presupuesto sets aside the money for debts; paying a card uses it unless another one is chosen.
+  let debtCategory = $state<number | null>(null), filledIn = false;
 
   // Only the open flag triggers this; untrack keeps the 2 s data poll from resetting a half-typed form.
   $effect(() => { if (entryDialog.open) untrack(fill); });
@@ -46,6 +48,8 @@
       [accountId, toId] = row.amount < 0 ? [row.accountId!, row.transferAccountId] : [row.transferAccountId, row.accountId!];
     }
     api.categoriesGrouped().then(g => groups = g);
+    filledIn = false;
+    api.suggestBudget().then(s => debtCategory = s.debtCategory).catch(() => debtCategory = null);
     tag = initialTag = row?.wishItemId ? `i:${row.wishItemId}` : row?.wishId ? `w:${row.wishId}` : "";
     // Archived goals are loaded too: movements recorded when a goal was completed stay tagged with it.
     api.wishes(true).then(w => goals = w).catch(() => goals = []);
@@ -84,6 +88,14 @@
 
   // Money that leaves or enters the budget can be counted against a category.
   let crosses = $derived(!!app.accounts.find(a => a.id === accountId)?.offBudget !== !!app.accounts.find(a => a.id === toId)?.offBudget);
+
+  $effect(() => {
+    const paysCard = entryDialog.open && kind === "transferencia" && !entryDialog.row && crosses && app.cards.some(c => c.accountId === toId), id = debtCategory;
+    untrack(() => {
+      if (paysCard && categoryId === null && !categoryTouched && id !== null) { categoryId = id; filledIn = true; }
+      else if (!paysCard && filledIn) { categoryId = null; filledIn = false; }
+    });
+  });
 
   async function saveTransfer(cents: number) {
     if (!toId || toId === accountId) { error = "Elige dos cuentas distintas"; return; }
@@ -165,7 +177,7 @@
         </div>
         {#if crosses}
           <label class="field">Categoría
-            <select class="input" bind:value={categoryId}>
+            <select class="input" bind:value={categoryId} onchange={() => { categoryTouched = true; filledIn = false; }}>
               <option value={null}>Sin categoría</option>
               {#each groups as g (g.id)}<optgroup label={g.name}>{#each g.categories.filter(c => !c.hidden || c.id === categoryId) as c (c.id)}<option value={c.id}>{c.name}</option>{/each}</optgroup>{/each}
             </select></label>

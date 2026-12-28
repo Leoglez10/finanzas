@@ -162,7 +162,12 @@ impl Store {
         let mut stmt = self.conn.prepare("SELECT c.id, COALESCE(g.is_income, 0) FROM category c LEFT JOIN category_group g ON g.id = c.group_id ORDER BY c.sort_order, c.name, c.id")?;
         let categories = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<Vec<_>>>()?;
         let (budgeted, carryover) = self.budget_rows()?;
-        Ok(crate::domain::envelope::EnvelopeInputs { categories, budgeted, carryover, activity: self.activity_by_month_category()? })
+        let activity = self.activity_by_month_category()?;
+        // Everything the budget accounts moved, less what a category already explains. Transfers between them cancel out.
+        let mut stmt = self.conn.prepare("SELECT CAST(strftime('%Y%m', e.date) AS INTEGER), SUM(e.amount) FROM entry e JOIN account a ON a.id = e.account_id WHERE a.off_budget = 0 GROUP BY 1")?;
+        let mut uncategorized = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<HashMap<MonthKey, Cents>>>()?;
+        for ((month, _), amount) in &activity { *uncategorized.entry(*month).or_default() -= amount; }
+        Ok(crate::domain::envelope::EnvelopeInputs { categories, budgeted, carryover, activity, uncategorized })
     }
 
     pub fn first_run_checks(&self) -> Result<(bool, bool, bool)> {
@@ -225,6 +230,19 @@ impl Store {
         let mut stmt = self.conn.prepare("SELECT CAST(strftime('%Y%m', e.date) AS INTEGER), e.category_id, SUM(e.amount) FROM entry e JOIN account a ON a.id = e.account_id WHERE e.category_id IS NOT NULL AND a.off_budget = 0 AND NOT EXISTS (SELECT 1 FROM transfer t JOIN entry o ON o.id=CASE t.out_id WHEN e.id THEN t.in_id ELSE t.out_id END JOIN account oa ON oa.id=o.account_id WHERE (t.out_id=e.id OR t.in_id=e.id) AND oa.off_budget=0) GROUP BY 1, 2")?;
         let rows = stmt.query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?;
         rows.collect()
+    }
+
+    /// Net purchases per category with credit cards kept off the budget, where they count only when the card is paid.
+    pub fn card_spending(&self, month: MonthKey) -> Result<HashMap<Id, Cents>> {
+        let mut stmt = self.conn.prepare("SELECT e.category_id, -SUM(e.amount) FROM entry e JOIN account a ON a.id = e.account_id JOIN credit_card k ON k.account_id = a.id WHERE a.off_budget = 1 AND e.category_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM transfer t WHERE t.out_id = e.id OR t.in_id = e.id) AND CAST(strftime('%Y%m', e.date) AS INTEGER) = ?1 GROUP BY 1")?;
+        let rows = stmt.query_map([month], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
+    }
+
+    /// The day the budget accounts have their first movement.
+    pub(crate) fn first_budget_entry(&self) -> Result<Option<chrono::NaiveDate>> {
+        let first: Option<String> = self.conn.query_row("SELECT MIN(e.date) FROM entry e JOIN account a ON a.id = e.account_id WHERE a.off_budget = 0", [], |r| r.get(0))?;
+        Ok(first.and_then(|d| d.parse().ok()))
     }
 
     pub fn set_budget(&self, month: MonthKey, category: Id, amount: Cents) -> Result<()> {

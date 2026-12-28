@@ -15,7 +15,7 @@ const TOTALS: [string, string] = ["totales", "Totales"];
 
 export const TABS: Record<string, TabDef> = {
   movimientos: { views: [LIST, TILES, { id: "categorias", label: "Por categoría", icon: "v-groups" }], sections: [TOTALS, ["cajitas", "Cajitas de la cuenta"]] },
-  presupuesto: { views: [{ ...LIST, label: "Tabla" }, TILES, { id: "gasto", label: "Por gasto", icon: "v-bars" }], sections: [["totales", "Resumen del mes"], ["ingresos", "Ingresos"]] },
+  presupuesto: { views: [{ ...LIST, label: "Tabla" }, TILES, { id: "gasto", label: "Por gasto", icon: "v-bars" }], sections: [["totales", "Resumen del mes"], ["sugerencias", "Sugerencias"], ["ingresos", "Ingresos"]] },
   proximos: { views: [LIST, TILES, BOARD], sections: [TOTALS, ["programados", "Pagos programados"]] },
   suscripciones: { views: [LIST, TILES, { id: "costo", label: "Por costo", icon: "v-bars" }], sections: [TOTALS, ["familia", "Las paga tu familia"]] },
   calendario: { views: [{ id: "mes", label: "Mes", icon: "cal" }, { id: "agenda", label: "Agenda", icon: "v-rows" }, SIDE], sections: [["registrados", "Ya registrados"], ["familia", "Lo que paga tu familia"]] },

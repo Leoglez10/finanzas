@@ -33,8 +33,13 @@ export interface WishContribution { wishId: number; date: string; amount: number
 export interface WishSpending { total: number; other: number; items: { itemId: number; spent: number }[] }
 export interface WishView { wish: Wish; evaluation: WishEvaluation; plan: Plan | null; items: WishItem[]; contributions: WishContribution[]; spending: WishSpending }
 export interface WishDraft { name: string; price: number; url: string; notes: string; categoryId: number | null; kind: Kind; targetDate: string | null; items: WishItemDraft[] | null }
-export interface BudgetCategory { id: number; name: string; hidden: boolean; budgeted: number; activity: number; available: number; spentShare: number }
-export interface BudgetView { month: number; toBudget: number; income: number; assigned: number; hint: string; uncategorizedIncome: number; groups: { id: number; name: string; isIncome: boolean; categories: BudgetCategory[] }[] }
+export interface BudgetCategory { id: number; name: string; hidden: boolean; budgeted: number; activity: number; available: number; spentShare: number; /** Bought with cards off the budget; not in `activity`. */ onCard: number }
+export interface BudgetView { month: number; toBudget: number; /** Money in the budget accounts: toBudget plus what every category has. */ cash: number; income: number; assigned: number; hint: string; uncategorizedIncome: number; groups: { id: number; name: string; isIncome: boolean; categories: BudgetCategory[] }[] }
+export type SuggestedKind = "overspent" | "fixed" | "debt" | "usual" | "extra";
+export interface SuggestedCategory { categoryId: number; name: string; before: number; after: number; parts: { kind: SuggestedKind; amount: number; text: string }[] }
+export interface SomeoneElse { name: string; who: string; amount: number }
+/** This month proposed from debts, payments due and habits. `free` is what is left once `pending` is set aside. */
+export interface BudgetSuggestion { month: number; categories: SuggestedCategory[]; unplaced: { name: string; amount: number; text: string }[]; pending: number; free: number; short: number; covered: SomeoneElse[]; receivable: SomeoneElse[]; debtCategory: number | null; historyMonths: number }
 export type Frequency = "daily" | "weekly" | "monthly" | "yearly";
 export interface Recurrence { start: string; frequency: Frequency; interval: number; skipWeekend: boolean; weekendMode: string; endDate: string | null }
 export interface Schedule { id: number; name: string; amount: number; autoPost: boolean; completed: boolean; nextDate: string | null; recurrence: Recurrence | null; accountId: number | null; categoryId: number | null; payeeId: number | null }
@@ -107,6 +112,7 @@ export const createGroup = (name: string) => invoke<void>("change_group", { id: 
 export const changeCategory = (id: number, name: string | null, hidden: boolean | null) => invoke<void>("change_category", { id, name, hidden });
 export const renameGroup = (id: number, name: string) => invoke<void>("change_group", { id, name });
 export const budget = (month: number) => invoke<BudgetView>("budget", { month });
+export const suggestBudget = () => invoke<BudgetSuggestion>("suggest_budget");
 /** Accepts "800", "+100", "-50" or arithmetic like "550*2"; returns the new cents or null when the text is invalid. */
 export const assignBudget = (month: number, categoryId: number, text: string) => invoke<number | null>("assign_budget", { month, categoryId, text });
 export const upcoming = () => invoke<UpcomingItem[]>("upcoming");

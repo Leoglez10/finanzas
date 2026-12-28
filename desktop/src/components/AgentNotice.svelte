@@ -39,7 +39,7 @@
 </div>
 
 <style>
-  .agent { position: fixed; right: 24px; bottom: 24px; z-index: 55; width: min(340px, calc(100vw - 48px)); display: grid; justify-items: end; pointer-events: none; }
+  .agent { position: fixed; right: 24px; bottom: 24px; z-index: 55; width: min(340px, calc(100vw - 48px)); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; pointer-events: none; }
   .box { margin: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-float); pointer-events: auto; }
   div.box { width: 100%; }
   .working { display: flex; align-items: center; gap: 10px; font-weight: 550; }
@@ -49,5 +49,5 @@
   .head { display: flex; align-items: center; justify-content: space-between; }
   ul { list-style: none; margin: 4px 0 0; padding: 0; }
   li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
-  .what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 </style>

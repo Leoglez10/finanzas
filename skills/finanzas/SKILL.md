@@ -72,8 +72,10 @@ pays and `paidBy` is null, offer to save it.
 ## Icons and images
 
 The app draws an icon by itself for well-known brands (Netflix, HBO, Spotify, Uber, Amazon…), the four shops and every kind of
-purchase. For a brand it does not know (Disney+, Rappi, a local shop), or when the user asks, give it an image with
-`set_logo`: it shows wherever that exact name appears. `list_logos` says which names already have one. In order of preference:
+purchase. **After recording a purchase in a store, online or physical, check that the store has its image, without being asked**:
+if the app does not know the brand (H&M, Bershka, Disney+, Rappi, a local shop) and `list_logos` does not have it, give it one with
+`set_logo`, using exactly the `payee` you recorded. Once per name is enough: every purchase there shows it. A family charge is
+found by its own name instead. Skip people, transfers and places with no public logo. In order of preference:
 
 1. **The app's own icon**: do nothing. It is the lightest.
 2. **An SVG link**: `https://cdn.simpleicons.org/<brand>` (lowercase, no spaces: `notion`), or the brand's own site or Wikimedia

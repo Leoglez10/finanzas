@@ -82,3 +82,34 @@ fn save_schedule_cannot_touch_a_family_subscription_nor_stop_automatic_payments(
     run("save_schedule", json!({"name": "Renta", "amount": -10, "accountId": bank, "start": "2026-12-01", "autoPost": true})).unwrap();
     assert_eq!(run("list_accounts", json!({})).unwrap()[0]["balance"], 990.0);
 }
+
+#[test]
+fn what_you_buy_for_someone_is_recorded_like_any_purchase() {
+    let mut db = Store::open_in_memory().unwrap();
+    let today = NaiveDate::from_ymd_opt(2026, 12, 27).unwrap();
+    let nu = format!("Account/p{}", service::create_account(&mut db, "Nu", false, Some(100_000), today, None).unwrap().id);
+    let group = service::save_category_group(&mut db, None, "Gustitos").unwrap().id;
+    let family = format!("Category/p{}", service::create_category(&mut db, group, "Familia").unwrap().id);
+    let mut run = |tool: &str, args: serde_json::Value| call(&mut db, tool, &args, today);
+    let bruno = run("save_family_member", json!({"name": "Bruno"})).unwrap()["id"].clone();
+    let card = run("save_family_card", json!({"memberId": bruno, "alias": "Visa"})).unwrap()["id"].clone();
+
+    let shirt = json!({"memberId": bruno, "name": "H&M", "amount": 699, "accountId": nu, "product": "Playera", "shop": "physical", "categoryId": family, "notes": "Cobro de $948"});
+    let charge = run("save_family_charge", shirt.clone()).unwrap();
+    assert_eq!((charge["name"].as_str(), charge["product"].as_str()), (Some("H&M"), Some("Playera")));
+    let moved = |list: &serde_json::Value| { let t = &list["transactions"][0]; ["payee", "product", "shop", "category", "notes"].map(|k| t[k].as_str().unwrap_or("").to_owned()) };
+    let day = json!({"startDate": "2026-12-27", "endDate": "2026-12-27", "search": "H&M"});
+    let list = run("get_transactions", day.clone()).unwrap();
+    assert_eq!(moved(&list), ["H&M", "Playera", "physical", "Familia", "Cobro de $948"]);
+    assert_eq!(list["transactions"][0]["id"], charge["transactionId"]);
+
+    // An edit changes only what it names.
+    run("save_family_charge", json!({"memberId": bruno, "id": charge["id"], "name": "H&M", "amount": 749, "product": "Playera negra"})).unwrap();
+    assert_eq!(moved(&run("get_transactions", day.clone()).unwrap()), ["H&M", "Playera negra", "physical", "Familia", "Cobro de $948"]);
+    // A wrong value saves nothing, and what a relative pays has no movement of yours to describe.
+    let mut wrong = shirt.clone(); wrong["shop"] = json!("mall");
+    assert!(run("save_family_charge", wrong).is_err());
+    let refused = run("save_family_charge", json!({"memberId": bruno, "name": "H&M", "amount": 5, "cardId": card, "product": "Playera"})).unwrap_err().0;
+    assert!(refused.contains("accountId"), "{refused}");
+    assert_eq!(run("list_family", json!({})).unwrap()[0]["charges"].as_array().unwrap().len(), 1);
+}

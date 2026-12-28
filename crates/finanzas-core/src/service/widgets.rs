@@ -407,8 +407,13 @@ impl<'a> Reader<'a> {
                     .map(|w| WidgetRow { key: w.id.to_string(), value: (w.reserved + w.price - w.due()).min(w.price), label: w.name, target: Some(w.price), date: w.target_date, category_id: w.category_id, ..Default::default() }).collect();
             }
             WidgetSource::Debts => {
+                // The credit line is taken up by the whole debt; anywhere else what counts is what you pay.
+                let whole = spec.component == WidgetComponent::Progress;
                 data.rows = super::debts(store, self.today)?.debts.into_iter().filter(|d| named(&d.name) && in_account(Some(d.account_id)))
-                    .map(|d| WidgetRow { key: d.account_id.to_string(), label: d.name, value: d.debt, target: d.terms.and_then(|t| t.credit_limit), date: d.due_date, account_id: Some(d.account_id), ..Default::default() }).collect();
+                    .map(|d| WidgetRow { key: d.account_id.to_string(), label: d.name, value: if whole { d.debt } else { d.mine },
+                        target: d.terms.and_then(|t| t.credit_limit).filter(|_| whole || d.help.is_none()),
+                        detail: d.help.map(|h| format!("{} paga {} de {}", h.name, crate::domain::money::format(h.amount), crate::domain::money::format(d.debt))),
+                        date: d.due_date, account_id: Some(d.account_id), ..Default::default() }).collect();
             }
             WidgetSource::Family => {
                 for m in store.family_members()? {

@@ -248,3 +248,16 @@ fn an_agent_keeps_the_narrow_arrangement_and_says_what_it_moved() {
     assert!(moved(&after).is_empty());
     assert_eq!(after["narrow"], json!([{"id":"hero","hidden":true,"x":1,"y":3,"w":4,"h":2},{"id":"kpis","hidden":false,"x":0,"y":0,"w":4,"h":1}]));
 }
+
+#[test]
+fn a_debt_someone_helps_with_shows_your_part_and_the_whole_against_the_limit() {
+    let mut s = seed();
+    let card = create_account(&mut s.db, "Nu", true, Some(-5_800), day(12, 1), None).unwrap().id;
+    let debts = json!({"source": "debts", "accounts": [card]});
+    assert_eq!((s.read(debts.clone()).value, s.read(debts.clone()).rows[0].detail.clone()), (5_800, None));
+    let mom = s.db.add_family_member("Mamá").unwrap().id;
+    set_help(&mut s.db, HelpFor::Account(card), Some((mom, Some(1_500)))).unwrap();
+    let mine = s.read(debts);
+    assert_eq!((mine.value, mine.goal, mine.rows[0].detail.as_deref()), (4_300, None, Some("Mamá paga $15.00 de $58.00")));
+    assert_eq!(s.read(json!({"source": "debts", "accounts": [card], "component": "progress"})).value, 5_800);
+}

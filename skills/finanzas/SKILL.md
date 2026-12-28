@@ -24,7 +24,7 @@ If it is not connected, say so and point to **Ajustes › Agentes IA** in the ap
 | Moved money between own accounts, paid a credit card, saved | `save_transfer`, never two transactions |
 | Bought in monthly installments (MSI) | `add_transaction` with the full price, then `save_installment` |
 | Charge of a subscription or scheduled payment | `list_schedules`, then `post_schedule` on it; `save_schedule` if it is new and repeats |
-| A family member paid, or it was for them and they owe it | `list_family`, then `save_family_charge` |
+| A family member paid, or it was for them and they owe it | `list_family`, then `save_family_charge` (see *Bought for someone else*) |
 | Someone else pays a payment, goal or debt of the user, or they split it | `list_family`, then `set_payer` (never only a note) |
 | Refund | `add_transaction`, positive, same payee, category and product |
 | Several purchases at once | `add_transactions` |
@@ -40,7 +40,7 @@ If it is not connected, say so and point to **Ajustes › Agentes IA** in the ap
 | `shop` | `amazon`, `mercadolibre`, `online` (any other site or app) or `physical` (in person) |
 | `accountId` | Account or card that paid |
 | `categoryId` | By what was bought, not by the store: blades go to personal care even when bought in Amazon |
-| `notes` | Only something else worth remembering ("regalo para Ana"). Do not repeat the product or the store |
+| `notes` | Only something else worth remembering ("regalo para Ana"). Never what was bought: that is `product`, even when the store is unknown |
 
 **Online or physical.** A screenshot of an order, shipping, tracking or a web address is online. A paper receipt, "fui a",
 "pasé por" or a card terminal is `physical`. A chain that sells both ways (Walmart, Liverpool) with no clue: omit `shop`.
@@ -48,6 +48,27 @@ Rides, food at a restaurant, tickets, services and fees are not products: omit `
 
 **Several products in one order.** One transaction with the total and the products separated by commas. Split it only when
 they belong to different categories and each price is known; the parts must add up to the total charged.
+
+**Never leave out `categoryId`**, in any tool that takes it. After recording several purchases, add them up and compare the sum with
+the total in the picture before answering.
+
+## Bought for someone else
+
+When the user paid and someone in the family owes it, call `save_family_charge` with `accountId`. It creates the movement, so do
+not add another one. Fill it like any purchase: `name` is the **store**, exactly as in `payee`, and `product`, `shop`,
+`categoryId` (the family one, if there is one) and `notes` say the rest. `amount` is positive here.
+
+One bank charge with things for several people is one record per person, adding up to the charge. "Zara, 900: una camisa mía de
+400 y un pantalón de mi hermana de 500":
+
+```json
+add_transaction    {"accountId": "<Nu>", "payee": "Zara", "product": "Camisa", "shop": "physical", "amount": -400,
+                    "categoryId": "<Ropa>", "notes": "Mía. Cobro de $900"}
+save_family_charge {"accountId": "<Nu>", "memberId": "<hermana>", "name": "Zara", "product": "Pantalón", "shop": "physical",
+                    "amount": 500, "categoryId": "<Familia>", "notes": "De mi hermana, me lo debe. Cobro de $900"}
+```
+
+If the price of each item is not known, ask or say which ones you estimated.
 
 ## When something is missing
 
@@ -74,8 +95,8 @@ pays and `paidBy` is null, offer to save it.
 The app draws an icon by itself for well-known brands (Netflix, HBO, Spotify, Uber, Amazon…), the four shops and every kind of
 purchase. **After recording a purchase in a store, online or physical, check that the store has its image, without being asked**:
 if the app does not know the brand (H&M, Bershka, Disney+, Rappi, a local shop) and `list_logos` does not have it, give it one with
-`set_logo`, using exactly the `payee` you recorded. Once per name is enough: every purchase there shows it. A family charge is
-found by its own name instead. Skip people, transfers and places with no public logo. In order of preference:
+`set_logo`, using exactly the `payee` you recorded. Once per name is enough: every purchase there shows it.
+Skip people, transfers and places with no public logo. In order of preference:
 
 1. **The app's own icon**: do nothing. It is the lightest.
 2. **An SVG link**: `https://cdn.simpleicons.org/<brand>` (lowercase, no spaces: `notion`), or the brand's own site or Wikimedia
@@ -83,6 +104,9 @@ found by its own name instead. Skip people, transfers and places with no public 
 3. **A PNG of about 128 px**: the app icon from the App Store. Open
    `https://itunes.apple.com/search?term=<name>&entity=software&country=mx&limit=3`, take `artworkUrl512` of the right app and
    replace its last part with `128x128bb.png`.
+
+The image sits on a white tile: a white logo on a transparent background cannot be seen. Look at it before setting it, and use a
+version with the brand's background color. If the only name is ambiguous, or no official logo turns up, leave it and say so.
 
 Pass the link of the image file itself as `imageUrl` (https, up to 512 KB), or `imagePath` for a file on the computer. Do not
 put personal data in the link. If a link fails, try the next option once and move on: an image never blocks recording.
@@ -102,6 +126,7 @@ you choose data and look; there is no HTML. Call `list_categories` or `list_acco
 | The movements themselves | `component: list`, with `text`, `shop`, `min` or `max` |
 | Which weekday costs more | `group: weekday`, `measure: average`, `component: columns` |
 | What is coming | `source: upcoming`, `days: 15`, `component: list` |
+| How much is owed on one card | `source: debts`, `accounts: [the card]`, `component: figure`: the user's part, and who pays the rest. `progress` shows how full the card is |
 | Goals, budget or debts | `source: wishes`, `budget` or `debts`, `component: progress` |
 | A reminder in writing | `source: note`, `component: text`, `note` |
 
@@ -109,6 +134,8 @@ you choose data and look; there is no HTML. Call `list_categories` or `list_acco
 - Set look only when asked or when it helps: `color`, `background`, `icon`, `showTitle`, `dense`, `width`, `height`.
 - Check `shows` in the answer. Empty or odd numbers mean a wrong filter: fix the same widget with its `id`, do not make another.
 - `leftOutOffBudget` above zero: some movements are in accounts outside the budget. Mention it, or set `includeOffBudget`.
+- Before making one, look in `get_dashboard`: if there is already one for the same thing, change it.
+- Never write an amount in `title` or `note`: it does not update.
 - To change one, find it with `get_dashboard` and send only what changes. To move, resize or hide any widget, also the app's
   own, use `arrange_dashboard`.
 - Say what the widget shows and its number, and that it can be adjusted in **Resumen › Personalizar**.
@@ -130,6 +157,10 @@ A page of orders usually shows more than one. Record only what the user pointed 
 
 Answer in one or two lines, in the user's language: what was recorded, amount, account and category, plus anything you
 assumed. Check the returned transaction first; an error means nothing was saved.
+
+Then read it as the app shows it: store as the name, product below, category, image. Fix what is missing before answering, so
+the user does not have to ask. When you are asked to tidy up old records, move what was bought from `notes` to `product`
+(`notes: ""` empties it), and leave in the note only people, reasons or doubts.
 
 ## Limits
 

@@ -191,6 +191,7 @@
       name: c.name, mark: markOf({ name: c.name, fallback: "card" }), cents: c.amount, chip: own ? c.reimbursedDate ? { text: "Te lo pagó", tone: "ok" } : { text: "Te lo debe", tone: "warn" } : null,
       facts: [
         ["Fecha", longDate(c.date, app.today)],
+        ["Producto", c.product],
         ["Lo pagó", own ? "Tú" : members.find(m => m.id === c.memberId)?.name],
         ["Salió de", c.paymentLabel],
         ["Se reparte", parts(c.shares)],
@@ -577,6 +578,7 @@
           <li class="row family-row" use:opens={row => showCharge(charge, row)}>
             <Merchant mark={markOf({ name: charge.name, fallback: "card" })} />
             <div class="grow"><p class="title"><button class="edit-name" type="button" title="Ver el gasto" aria-haspopup="dialog">{charge.name}</button></p>
+              {#if charge.product}<p class="meta">{charge.product}</p>{/if}
               <p class="meta">{dateLabel(charge.date)} · {charge.paymentLabel}{charge.entryId === null ? " · Externo" : ""}{charge.reimbursedDate ? ` · Te pagó el ${dateLabel(charge.reimbursedDate)}` : ""}</p>
               {#if charge.shares.length}<p class="meta">{parts(charge.shares)}</p>{/if}</div>
             <b class="num">{money(charge.amount)}</b>

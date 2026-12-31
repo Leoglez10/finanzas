@@ -363,7 +363,12 @@ dialog form { display: contents; }
 .amount { display: flex; align-items: baseline; justify-content: center; gap: 4px; padding: 14px; border-radius: var(--r-panel); background: var(--surface-2); border: 1px solid var(--border); }
 .amount:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); }
 .amount span { font-size: 28px; font-weight: 700; color: var(--muted); }
-.amount input { border: 0; background: none; outline: none; font-size: 40px; font-family: var(--font-mono); font-weight: 500; width: 7ch; font-variant-numeric: tabular-nums; }
+.amount input { border: 0; background: none; outline: none; font-size: 40px; font-family: var(--font-mono); font-weight: 500; width: calc(var(--chars) * 1ch + 4px); max-width: 100%; min-width: 0; padding: 0; font-variant-numeric: tabular-nums; }
+/* A long amount or operation gets smaller type instead of being cut: 34px is the "$" and its gap, .62em a digit. */
+@supports (width: 1cqi) {
+  .amount { container-type: inline-size; }
+  .amount input { font-size: clamp(14px, calc((100cqi - 34px) / (var(--chars) * .62)), 40px); }
+}
 .hint { font-size: var(--text-sm); color: var(--muted); text-align: center; }
 .err { font-size: var(--text-sm); color: var(--expense); font-weight: 500; }
 .steps { display: flex; gap: 6px; padding: 14px 22px 0; }

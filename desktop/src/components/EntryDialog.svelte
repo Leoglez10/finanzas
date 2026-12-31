@@ -7,7 +7,7 @@
   import { entryDialog } from "../lib/dialogs.svelte";
   import { isoDay, money, parseDay } from "../lib/format";
   import { SHOPS, type Shop } from "../lib/marks";
-  import { parseCents } from "../lib/quick-parse";
+  import { calcCents, parseCents } from "../lib/quick-parse";
   import { remember } from "../lib/undo.svelte";
   import { removeEntry } from "../lib/remove";
   import BrandPicker from "./BrandPicker.svelte";
@@ -112,10 +112,18 @@
     } catch (err) { error = String(err); } finally { saving = false; }
   }
 
+  // Enter on "2050 - 300" shows the result; the next Enter saves, as with any amount.
+  function solve(e: KeyboardEvent) {
+    const cents = e.key === "Enter" ? calcCents(amount) : null;
+    if (cents === null) return;
+    e.preventDefault();
+    amount = (cents / 100).toFixed(2); error = "";
+  }
+
   async function save(e: SubmitEvent) {
     if ((e.submitter as HTMLButtonElement | null)?.value !== "save") return;
     e.preventDefault();
-    const cents = parseCents(amount);
+    const cents = calcCents(amount) ?? parseCents(amount);
     if (!cents || cents < 0) { error = "Escribe un monto mayor a cero, por ejemplo 1,250.50"; return; }
     if (!accountId) { error = "Primero crea una cuenta"; return; }
     if (kind === "transferencia") { await saveTransfer(cents); return; }
@@ -164,8 +172,8 @@
       </fieldset>
       <div>
         <!-- svelte-ignore a11y_autofocus (inside a modal <dialog> autofocus picks the first field, as intended) -->
-        <label class="amount"><span>$</span><input bind:value={amount} inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Monto" aria-describedby="amount-hint" aria-invalid={!!error || undefined} autofocus /></label>
-        <p class="hint" id="amount-hint">Coma para miles, punto para centavos: 1,250.50</p>
+        <label class="amount" style:--chars={Math.max(7, amount.length)}><span>$</span><input bind:value={amount} onkeydown={solve} inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Monto" aria-describedby="amount-hint" aria-invalid={!!error || undefined} autofocus /></label>
+        <p class="hint" id="amount-hint">Coma para miles, punto para centavos: 1,250.50. También suma y resta: 2050 - 300 y Enter</p>
         {#if cashLeft > 0}<p class="hint" style="margin-top:8px"><button class="btn sm" type="button" onclick={() => { amount = (cashLeft / 100).toFixed(2); error = ""; }}>Me lo gasté todo · <span class="num">{money(cashLeft)}</span></button></p>{/if}
         {#if error}<p class="err" role="alert" style="text-align:center">{error}</p>{/if}
       </div>

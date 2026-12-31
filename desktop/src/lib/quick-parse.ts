@@ -24,6 +24,24 @@ export function parseCents(raw: string): number | null {
   return m[1] === "-" ? -cents : cents;
 }
 
+const NUMBER = String.raw`\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?`;
+const OPERATION = new RegExp(String.raw`^-?\s*${NUMBER}(?:\s*[-+*/]\s*${NUMBER})+$`);
+/** "2050 - 300" → 175000 cents; × and ÷ go before + and −. Null when it is not an operation (a plain number too). */
+export function calcCents(raw: string): number | null {
+  const text = raw.trim().replace(/[x×]/gi, "*").replace(/÷/g, "/").replace(/[−–]/g, "-");
+  if (!OPERATION.test(text)) return null;
+  let sum = 0, term = 0;
+  for (const [, op, digits] of text.replace(/[\s$,]/g, "").matchAll(/([-+*/]?)([\d.]+)/g)) {
+    const n = parseFloat(digits);
+    if (op === "*") term *= n;
+    else if (op === "/") term /= n;
+    else { sum += term; term = op === "-" ? -n : n; }
+  }
+  // toFixed drops the binary noise first, so 5.025 rounds to 5.03.
+  const cents = Math.round(Number(((sum + term) * 100).toFixed(4)));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
 export interface HistoryItem { payee: string; categoryId: number | null; accountId: number | null }
 export interface QuickDraft { kind: "gasto" | "ingreso"; cents: number | null; payee: string; categoryId: number | null; accountId: number | null; date: Date }
 export interface QuickContext { today: Date; history: HistoryItem[]; accounts: { id: number; name: string }[]; categories: { id: number; name: string }[]; incomeCategoryIds: number[] }
